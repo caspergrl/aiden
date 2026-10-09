@@ -9,6 +9,7 @@ import { User, Shield, Trash2, Save, ArrowRight, Heart, Check, Building2, Users,
 import { Switch } from '@base-ui-components/react/switch';
 import { auth, db, storage } from '../firebase';
 import { useAuth } from '../App';
+import { pendo } from '../pendo';
 import DashboardLayout from './dashboard/DashboardLayout';
 import { C, serif, card, cardOutline } from '../theme';
 import { useFieldErrors, FieldError, errBorder, requiredError, emailError, phoneError, firstError } from '../validation';
@@ -190,6 +191,7 @@ export default function Account() {
     try {
       const updates = { name: fullName.trim() };
       await updateDoc(doc(db, 'users', user.uid), updates);
+      if (updates.name !== origName) pendo.track('profile_name_updated', { is_first_time_set: !origName });
       setProfile(p => ({ ...p, ...updates }));
 
       if (emailEdit.trim() && emailEdit.trim() !== user.email) {
@@ -214,6 +216,7 @@ export default function Account() {
   async function sendReset() {
     setResetting(true);
     await sendPasswordResetEmail(auth, user.email);
+    pendo.track('password_reset_requested', { source: 'account_settings' });
     setResetSent(true); setResetting(false);
   }
 
@@ -224,10 +227,18 @@ export default function Account() {
     setDeleting(true); setDelError('');
     try {
       await httpsCallable(getFunctions(), 'deleteAccount', { timeout: 300000 })();
+      pendo.track('account_deleted', {
+        account_age_days: profile?.createdAt?.toDate ? Math.floor((Date.now() - profile.createdAt.toDate()) / 86400000) : null,
+        role: profile?.role || 'user',
+      });
       await signOut(auth).catch(() => {});
       navigate('/');
     } catch (e) {
       const reason = serverMessage(e);
+      pendo.track('account_deletion_failed', {
+        error_code: e.code || 'unknown',
+        requires_recent_login: reason.includes('recent-login-required'),
+      });
       if (reason.includes('recent-login-required')) {
         setDelError('For security, please sign out and sign in again, then delete your account within 10 minutes.');
       } else if (reason.includes('org-owner-with-members')) {

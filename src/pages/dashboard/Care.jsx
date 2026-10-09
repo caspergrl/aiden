@@ -39,6 +39,7 @@ import RefillTracker from './RefillTracker';
 import { useAuth } from '../../App';
 import { authorMark, spacePath } from '../../space';
 import { db } from '../../firebase';
+import { pendo } from '../../pendo';
 import { doc, getDoc, updateDoc, collection, addDoc, deleteDoc, setDoc, Timestamp } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import {
@@ -820,7 +821,19 @@ function EditRecipientModal({ recipient, onClose, onSave, onDelete }) {
 
   function handleSave() {
     if (!check()) return;
-    onSave({ ...recipient, name: form.name.trim(), nickname: form.nickname.trim() || form.name.split(' ')[0], birthdate: form.birthdate, sex: form.sex, relationship: form.relationship.trim() || (org ? 'Resident' : 'Family'), email: form.email.trim(), phone: form.phone.trim(), ...addressRecord(form), conditions: form.conditions, allergies: form.allergies, notes: form.notes.trim(), photo: form.photo, room: form.room.trim(), ...(org && { careLevels: form.careLevels }), emergencyContacts: cleanContacts(form.emergencyContacts) });
+    const address = addressRecord(form);
+    const updated = { ...recipient, name: form.name.trim(), nickname: form.nickname.trim() || form.name.split(' ')[0], birthdate: form.birthdate, sex: form.sex, relationship: form.relationship.trim() || (org ? 'Resident' : 'Family'), email: form.email.trim(), phone: form.phone.trim(), ...address, conditions: form.conditions, allergies: form.allergies, notes: form.notes.trim(), photo: form.photo, room: form.room.trim(), ...(org && { careLevels: form.careLevels }), emergencyContacts: cleanContacts(form.emergencyContacts) };
+    // Field names only, never values ('' and missing both mean "not set")
+    const fieldsChanged = ['name', 'nickname', 'birthdate', 'sex', 'relationship', 'email', 'phone', ...Object.keys(address), 'conditions', 'allergies', 'notes', 'photo', 'room', 'careLevels', 'emergencyContacts']
+      .filter(k => JSON.stringify(updated[k] || null) !== JSON.stringify(recipient[k] || null));
+    pendo.track('care_recipient_updated', {
+      recipient_id: recipient.id,
+      fields_changed: fieldsChanged,
+      conditions_count: form.conditions.length,
+      guidance_conditions_count: form.conditions.filter(c => CAREGIVING_RECS[c]).length,
+      allergies_count: form.allergies.length,
+    });
+    onSave(updated);
     onClose();
   }
   return (
@@ -1170,7 +1183,17 @@ function ManageInsuranceModal({ recipient, onClose, onSave }) {
   }
   function removeCustom(name) { setCustomPlans(prev => prev.filter(x => x !== name)); }
   function handleSave() {
-    onSave({ ...recipient, insurancePlans: [...checkedIds, ...customPlans] });
+    const prevPlans = recipient.insurancePlans || [];
+    const nextPlans = [...checkedIds, ...customPlans];
+    pendo.track('insurance_plans_updated', {
+      recipient_id: recipient.id,
+      predefined_plans: checkedIds, // keys of INSURANCE_INFO
+      custom_plans_count: customPlans.length, // never send custom plan names (free text)
+      total_plans_count: nextPlans.length,
+      plans_added_count: nextPlans.filter(p => !prevPlans.includes(p)).length,
+      plans_removed_count: prevPlans.filter(p => !nextPlans.includes(p)).length,
+    });
+    onSave({ ...recipient, insurancePlans: nextPlans });
     onClose();
   }
 
@@ -1501,6 +1524,14 @@ export function AddChangeModal({ recipient, recipientId, onClose, onAdd }) {
     if (!checkChange()) return;
     const change = { recipientId, type, title: title.trim(), details: details.trim(), date, createdAt: new Date().toISOString() };
     onAdd(change);
+    // Never send title or details (free-text health information)
+    pendo.track('care_change_logged', {
+      recipient_id: recipientId,
+      change_type: type, // 'health' | 'location' | 'medication' | 'other'
+      has_details: !!details.trim(),
+      is_backdated: !!date && date < today,
+      days_since_change: Math.round((new Date(today) - new Date(date)) / 86400000),
+    });
     setSavedChange(change);
     setStep('saved');
   }
@@ -1525,6 +1556,12 @@ export function AddChangeModal({ recipient, recipientId, onClose, onAdd }) {
       const guidanceId = `_guidance_${savedChange.recipientId}_${savedChange.type}_${savedChange.date}`;
       const result = await fn({ messages: [{ role: 'user', text: context }], conversationId: guidanceId, skipSave: true, today: todayISO() });
       setGuidanceText(result.data.text);
+      // Never send the guidance text: it repeats the change's health details
+      pendo.track('aiden_guidance_viewed', {
+        recipient_id: savedChange.recipientId,
+        change_type: savedChange.type,
+        paragraphs_count: (result.data.text || '').split('\n').filter(l => l.trim()).length,
+      });
     } catch (e) {
       console.error('askAiden guidance error:', e);
       setGuidanceError('Something went wrong getting guidance. Please try again.');
@@ -1844,6 +1881,21 @@ function RecipientDetail({ r, onBack, onEdit, onSaveFields, onDelete, doctors, o
   const visibleUpcoming = showAllAppts ? upcomingAppts : upcomingAppts.slice(0, 4);
   const visiblePrevious = showAllAppts ? previousAppts : previousAppts.slice(0, 2);
 
+  function handleConfirmDelete(id) {
+    // These counts also size the records deleted along with the recipient
+    pendo.track('care_recipient_deleted', {
+      recipient_id: r.id,
+      relationship: r.relationship?.slice(0, 50) || null,
+      care_team_count: myDoctors.length,
+      appointments_count: myAppts.length,
+      upcoming_appointments_count: upcomingAppts.length,
+      changes_logged_count: changes.filter(c => c.recipientId === r.id).length,
+      remaining_recipients: recipients.length - 1,
+    });
+    onDelete(id);
+    onBack();
+  }
+
   return (
     <Tabs.Root value={tab} onValueChange={setTab} style={{ maxWidth: 800 }}>
       <input ref={pdfInputRef} type="file" accept=".pdf" style={{ display: 'none' }} onChange={handlePdfImport} />
@@ -1873,7 +1925,7 @@ function RecipientDetail({ r, onBack, onEdit, onSaveFields, onDelete, doctors, o
           onDelete={medModal === 'new' ? null : async () => { await onDeleteMedication?.(medModal.id); setMedModal(null); }}
         />
       )}
-      {showEdit && <EditRecipientModal recipient={r} onClose={() => setShowEdit(false)} onSave={u => { onEdit(u); setShowEdit(false); }} onDelete={id => { onDelete(id); onBack(); }} />}
+      {showEdit && <EditRecipientModal recipient={r} onClose={() => setShowEdit(false)} onSave={u => { onEdit(u); setShowEdit(false); }} onDelete={handleConfirmDelete} />}
       {showDoctor   && (
         <CareTeamMemberModal recipient={r} recipients={recipients} initial={showDoctor === 'new' ? null : showDoctor}
           onClose={() => setShowDoctor(false)}

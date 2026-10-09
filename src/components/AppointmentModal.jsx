@@ -3,6 +3,7 @@ import { getFunctions, httpsCallable } from 'firebase/functions';
 import { X, Pencil, Trash2, Check, MapPin, Clock, Tag, Share2, Copy, Mail, MessageSquare, Car, Send, ClipboardList, CheckCircle2, XCircle, AlertCircle } from 'lucide-react';
 import { Dialog } from '@base-ui-components/react/dialog';
 import { C, serif, sans } from '../theme';
+import { pendo } from '../pendo';
 import { useFieldErrors, FieldError, errBorder, requiredError, ERROR_RED } from '../validation';
 import PlacesInput from './PlacesInput';
 import { careTeamPlaces } from '../places';
@@ -108,8 +109,21 @@ export default function AppointmentModal({ appt, recipients, onUpdate, onAdd, on
     ].filter(Boolean).join('\n');
   }
 
+  // appointment_shared properties: no title, location text or notes
+  function shareProps(method) {
+    return {
+      share_method: method, // 'email' | 'sms' | 'copy'
+      appointment_id: appt.id,
+      appointment_type: appt.type || null,
+      has_location: !!appt.location,
+      has_notes: !!appt.notes,
+      has_recipient: !!r,
+    };
+  }
+
   function handleCopy() {
     navigator.clipboard?.writeText(buildShareText()).then(() => {
+      pendo.track('appointment_shared', shareProps('copy'));
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     });
@@ -125,6 +139,7 @@ export default function AppointmentModal({ appt, recipients, onUpdate, onAdd, on
     try {
       const fn = httpsCallable(getFunctions(), 'sendEventEmail');
       await fn({ to: shareEmail, notificationType: 'appointment_shared' });
+      pendo.track('appointment_shared', shareProps('email'));
       setEmailSent(true);
       setShareEmail('');
       setTimeout(() => setEmailSent(false), 3000);
@@ -151,6 +166,17 @@ export default function AppointmentModal({ appt, recipients, onUpdate, onAdd, on
     if (isNew) {
       onAdd(data);
     } else {
+      // Field names only, never values ('' and null both mean "not set")
+      const before = { ...appt, transport: appt.transport || EMPTY_TRANSPORT };
+      const fieldsChanged = Object.keys(data).filter(k => JSON.stringify(data[k] || null) !== JSON.stringify(before[k] || null));
+      pendo.track('appointment_updated', {
+        appointment_id: appt.id,
+        fields_changed: fieldsChanged,
+        was_rescheduled: fieldsChanged.includes('date') || fieldsChanged.includes('time'),
+        appointment_type: data.type,
+        location_mode: locMode === 'video' ? 'video' : 'in_person',
+        recipient_changed: fieldsChanged.includes('recipientId'),
+      });
       onUpdate(appt.id, data);
     }
     onClose();
@@ -327,6 +353,7 @@ export default function AppointmentModal({ appt, recipients, onUpdate, onAdd, on
                   </button>
                   {isMobile && (
                     <a href={`sms:?&body=${encodeURIComponent(buildShareText())}`}
+                      onClick={() => pendo.track('appointment_shared', shareProps('sms'))}
                       style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, padding: '10px 0', background: '#eef6f1', borderRadius: 10, textDecoration: 'none', color: '#3a6e58', fontFamily: sans, fontSize: 13, fontWeight: 700 }}>
                       <MessageSquare size={14} /> Text
                     </a>

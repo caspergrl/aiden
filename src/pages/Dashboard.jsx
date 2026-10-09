@@ -5,6 +5,7 @@ import {
   deleteDoc, setDoc, writeBatch, serverTimestamp, deleteField, runTransaction, query, where,
 } from 'firebase/firestore';
 import { db } from '../firebase';
+import { pendo } from '../pendo';
 import DashboardLayout from './dashboard/DashboardLayout';
 import Home        from './dashboard/Home';
 import Care        from './dashboard/Care';
@@ -26,6 +27,8 @@ import Resources      from './dashboard/Resources';
 import Chat        from './dashboard/Chat';
 import SettingsPage from './dashboard/Settings';
 import { useAuth } from '../App';
+import { apptMs } from '../components/RecipientCard';
+import { COMMON_MEDICATIONS, CAREGIVING_RECS } from '../data';
 
 import { SAMPLE_RECIPIENT, SAMPLE_TODO } from '../sampleData';
 import { isSharedWithAll, memberAppliesTo, withoutRecipient } from '../careTeam';
@@ -231,6 +234,7 @@ function AccountDashboard() {
       setHandoffNotes(handoffSnap.docs.map(d => ({ ...d.data(), id: d.id })));
     } catch (e) {
       console.error('Failed to load data:', e);
+      pendo.track('data_sync_failed', { operation: 'loadData', error_code: e?.code || 'unknown', section: active });
     }
     setDataLoading(false);
   }
@@ -238,6 +242,7 @@ function AccountDashboard() {
   // ── Generic Firestore error handler ──────────────────────────────────────────
   function fsError(op, e) {
     console.error(`Firestore ${op} failed:`, e?.code, e?.message);
+    pendo.track('data_sync_failed', { operation: op, error_code: e?.code || 'unknown', section: active });
     setSaveError(`Save failed (${e?.code || 'unknown error'}). Changes were not saved. Please try again.`);
     setTimeout(() => setSaveError(null), 5000);
   }
@@ -284,6 +289,24 @@ function AccountDashboard() {
         .filter(r => !removable.some(s => s.id === r.id)));
       removeSamples('recipients', removable);
       logActivity('added', 'recipient', data.name);
+      // Profile-depth counts only: never names, conditions or medication names (PHI)
+      const { conditions = [], allergies = [], medications = [] } = data;
+      pendo.track('care_recipient_added', {
+        recipient_id: ref.id,
+        section: active, // 'care' | 'home'
+        is_first_recipient: recipients.length === 0,
+        total_recipients: recipients.length + 1,
+        relationship: data.relationship?.slice(0, 50) || null,
+        age: data.age || null, // 0 = not provided
+        conditions_count: conditions.length,
+        guidance_conditions_count: conditions.filter(c => CAREGIVING_RECS[c]).length,
+        allergies_count: allergies.length,
+        medications_count: medications.length,
+        custom_medications_count: medications.filter(m => !COMMON_MEDICATIONS.includes(typeof m === 'string' ? m : m?.name)).length,
+        has_email: !!data.email,
+        has_phone: !!data.phone,
+        has_notes: !!data.notes,
+      });
       return ref.id;
     } catch (e) {
       fsError('addRecipient', e);
@@ -422,6 +445,17 @@ function AccountDashboard() {
       const ref = await addDoc(sharedCol('doctors'), firestoreData);
       setDoctors(prev => prev.map(d => d.id === tempId ? { ...d, id: ref.id } : d));
       logActivity('added', 'doctor', data.name);
+      // Booleans only: no provider names, phone numbers or specialties
+      pendo.track('care_team_member_added', {
+        doctor_id: ref.id,
+        section: active, // 'care' (profile Care team) | 'todo' (Doctors tab)
+        is_linked_to_recipient: !!data.recipientId,
+        has_specialty: !!data.specialty,
+        has_phone: !!data.phone,
+        has_address: !!data.address,
+        has_notes: !!data.notes,
+        care_team_size: doctors.length + 1,
+      });
       return true;
     } catch (e) {
       fsError('addDoctor', e);
@@ -435,6 +469,12 @@ function AccountDashboard() {
     try {
       await deleteDoc(sharedDoc('doctors', id));
       logActivity('deleted', 'doctor', d?.name || '');
+      pendo.track('care_team_member_removed', {
+        doctor_id: id,
+        section: active, // 'care' (one-click trash) | 'todo' (confirmed delete)
+        was_linked_to_recipient: !!d?.recipientId,
+        care_team_size_after: doctors.filter(d => d.id !== id).length,
+      });
     } catch (e) { fsError('deleteDoctor', e); }
   }
   async function updateDoctor(id, changes) {
@@ -443,6 +483,14 @@ function AccountDashboard() {
     try {
       await updateDoc(sharedDoc('doctors', id), changes);
       logActivity('updated', 'doctor', d?.name || changes.name || '');
+      // Field names only, never values
+      const fieldsChanged = Object.keys(changes)
+        .filter(k => JSON.stringify(changes[k] || null) !== JSON.stringify(d?.[k] || null));
+      pendo.track('care_team_member_updated', {
+        doctor_id: id,
+        fields_changed: fieldsChanged,
+        recipient_changed: fieldsChanged.some(k => ['recipientId', 'recipientIds', 'sharedWithAll'].includes(k)),
+      });
     } catch (e) { fsError('updateDoctor', e); }
   }
 
@@ -506,6 +554,20 @@ function AccountDashboard() {
       setAppointments(prev => prev.map(a => a.id === tempId ? { ...a, id: ref.id } : a));
       const rName = recipients.find(r => r.id === data.recipientId)?.name || '';
       logActivity('added', 'appointment', data.title || data.type || 'Appointment', rName);
+      // No title, location text or notes
+      pendo.track('appointment_created', {
+        appointment_id: ref.id,
+        section: active, // 'calendar' | 'care'
+        appointment_type: data.type || null,
+        is_for_self: !data.recipientId,
+        location_mode: data.location?.startsWith('http') ? 'video' : data.location ? 'in_person' : 'none',
+        has_time: !!data.time,
+        has_doctor: !!data.doctor,
+        has_notes: !!data.notes,
+        reminders_enabled: data.reminders ?? null, // only set by the Calendar modal
+        days_until_appointment: Math.round((new Date(data.date + 'T00:00:00') - new Date().setHours(0, 0, 0, 0)) / 86400000),
+        total_appointments: appointments.length + 1,
+      });
       return true;
     } catch (e) {
       fsError('addAppointment', e);
@@ -530,6 +592,13 @@ function AccountDashboard() {
       await deleteDoc(sharedDoc('appointments', id));
       const rName = recipients.find(r => r.id === appt?.recipientId)?.name || '';
       logActivity('deleted', 'appointment', appt?.title || appt?.type || 'Appointment', rName);
+      pendo.track('appointment_deleted', {
+        appointment_id: id,
+        section: active, // 'home' | 'calendar' | 'care'
+        appointment_type: appt?.type || null,
+        was_upcoming: appt ? apptMs(appt) >= Date.now() : null,
+        is_for_self: appt ? !appt.recipientId : null,
+      });
     } catch (e) { fsError('deleteAppointment', e); }
   }
 
