@@ -18,6 +18,12 @@ import RecipientPill from '../../components/chat/RecipientPill';
 import { sharingFields } from '../../careTeam';
 import { renderMarkdown } from '../../renderMarkdown';
 
+// ─── Pendo Agent Analytics ─────────────────────────────────────────────────────
+const PENDO_AGENT_ID = 'YyDQbe2g0wvyaQLp2r1VFIx9RFI';
+
+// crypto.randomUUID() only exists in secure contexts (HTTPS / localhost)
+const newMessageId = prefix => crypto.randomUUID?.() ?? `${prefix}_${Date.now()}`;
+
 const GREETING = (name) =>
   `Hi${name ? ` ${name}` : ''}! I'm Aiden, your personal caregiving assistant. I'm here to help you navigate caring for your loved ones — from medical questions to legal documents, insurance, and emotional support. What can I help you with?`;
 
@@ -175,15 +181,35 @@ export default function Chat({ conversationId: propConvId, onNewChat, services }
     return aiAllowed();
   }
 
-  async function send(text) {
+  // Pendo: Aiden's reply was added to the conversation
+  function trackAgentResponse(messageId, content) {
+    window.pendo?.trackAgent?.('agent_response', {
+      agentId: PENDO_AGENT_ID,
+      conversationId: convId,
+      messageId,
+      content,
+    });
+  }
+
+  async function send(text, suggestedPrompt = false) {
     if (!text.trim() || waiting || !messages || pendingAction) return;
     setError(null);
     if (!(await mayAsk(text))) return;
 
-    const userMsg = { role: 'user', text, ts: Date.now() };
+    const promptId = newMessageId('prompt');
+    const userMsg = { id: promptId, role: 'user', text, ts: Date.now() };
     const updated = [...messages, userMsg];
     setMessages(updated);
     setWaiting(true);
+
+    // Pendo: user sent a prompt (typed or suggested)
+    window.pendo?.trackAgent?.('prompt', {
+      agentId: PENDO_AGENT_ID,
+      conversationId: convId,
+      messageId: promptId,
+      content: text,
+      suggestedPrompt,
+    });
 
     // Save title + recipientId on first user message
     if (!titledRef.current) {
@@ -206,12 +232,16 @@ export default function Chat({ conversationId: propConvId, onNewChat, services }
         // Claude wants to call a tool — show confirm card
         const pa = result.data.pendingAction;
         // Show Claude's pre-tool text if any
+        const preTextId = pa.preText ? newMessageId('agent_response') : null;
         if (pa.preText) {
-          setMessages(prev => [...prev, { role: 'assistant', text: pa.preText, ts: Date.now() }]);
+          setMessages(prev => [...prev, { id: preTextId, role: 'assistant', text: pa.preText, ts: Date.now() }]);
+          trackAgentResponse(preTextId, pa.preText);
         }
-        setPendingAction({ ...pa, sentMessages: updated });
+        setPendingAction({ ...pa, preTextId, sentMessages: updated });
       } else {
-        setMessages(prev => [...prev, { role: 'assistant', text: result.data.text, ts: Date.now() }]);
+        const replyId = newMessageId('agent_response');
+        setMessages(prev => [...prev, { id: replyId, role: 'assistant', text: result.data.text, ts: Date.now() }]);
+        trackAgentResponse(replyId, result.data.text);
       }
     } catch (e) {
       console.error('askAiden error:', e);
@@ -240,6 +270,8 @@ export default function Chat({ conversationId: propConvId, onNewChat, services }
 
     // Saved. Losing Aiden's reply now must not invite a second save.
     let reply = 'Done!';
+    const replyId = newMessageId('agent_response');
+    let replyFromAiden = false;
     try {
       const fn = httpsCallable(getFunctions(), 'askAiden');
       const result = await fn({
@@ -255,16 +287,18 @@ export default function Chat({ conversationId: propConvId, onNewChat, services }
         },
       });
       reply = result.data.text;
+      replyFromAiden = true;
     } catch (e) {
       console.error('askAiden confirmation error:', e);
     }
     setMessages([
       ...pendingAction.sentMessages,
-      ...(pendingAction.preText ? [{ role: 'assistant', text: pendingAction.preText }] : []),
+      ...(pendingAction.preText ? [{ id: pendingAction.preTextId, role: 'assistant', text: pendingAction.preText }] : []),
       { role: 'assistant', text: `✓ ${pendingAction.summary}`, ts: Date.now() },
-      { role: 'assistant', text: reply, ts: Date.now() },
+      { id: replyId, role: 'assistant', text: reply, ts: Date.now() },
     ]);
     setPendingAction(null);
+    if (replyFromAiden) trackAgentResponse(replyId, reply);
     setConfirmingAction(false);
   }
 
@@ -285,12 +319,14 @@ export default function Chat({ conversationId: propConvId, onNewChat, services }
           cancelled: true,
         },
       });
+      const replyId = newMessageId('agent_response');
       setMessages([
         ...pendingAction.sentMessages,
-        ...(pendingAction.preText ? [{ role: 'assistant', text: pendingAction.preText }] : []),
-        { role: 'assistant', text: result.data.text, ts: Date.now() },
+        ...(pendingAction.preText ? [{ id: pendingAction.preTextId, role: 'assistant', text: pendingAction.preText }] : []),
+        { id: replyId, role: 'assistant', text: result.data.text, ts: Date.now() },
       ]);
       setPendingAction(null);
+      trackAgentResponse(replyId, result.data.text);
     } catch (e) {
       setError('Something went wrong. Please try again.');
     } finally {
@@ -419,7 +455,7 @@ export default function Chat({ conversationId: propConvId, onNewChat, services }
           <p style={{ fontSize: 13, fontWeight: 500, color: C.muted, marginBottom: 10 }}>Suggested questions</p>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             {SUGGESTIONS.map((s, i) => (
-              <button key={i} onClick={() => send(s)} style={{ background: '#f0ece8', border: 'none', borderRadius: 20, padding: '8px 16px', fontSize: 13, color: C.text, cursor: 'pointer', fontWeight: 500 }}>
+              <button key={i} onClick={() => send(s, true)} style={{ background: '#f0ece8', border: 'none', borderRadius: 20, padding: '8px 16px', fontSize: 13, color: C.text, cursor: 'pointer', fontWeight: 500 }}>
                 {s}
               </button>
             ))}
