@@ -12,6 +12,7 @@ import { checkEmergency } from '../../lib/emergencyCheck';
 import EmergencyBanner from '../../components/chat/EmergencyBanner';
 import ConfirmActionCard from '../../components/chat/ConfirmActionCard';
 import RecipientPill from '../../components/chat/RecipientPill';
+import { sharingFields } from '../../careTeam';
 
 // Lightweight markdown → React renderer
 function renderMarkdown(text) {
@@ -159,7 +160,7 @@ export default function Chat({ conversationId: propConvId, onNewChat, services }
     create_logistic_item:   (args) => services.addLogistic({ ...args, completed: false }),
     complete_logistic_item: ({ logisticId }) => services.updateLogistic(logisticId, { completed: true }),
     create_care_change:     (args) => services.addChange(args),
-    add_doctor:             (args) => services.addDoctor(args),
+    add_doctor:             ({ recipientId, ...rest }) => services.addDoctor({ role: 'Doctor', ...rest, ...sharingFields(false, [recipientId]) }),
   } : {};
 
   const firstName = profile?.name?.split(' ')[0] || '';

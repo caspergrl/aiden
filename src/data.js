@@ -149,3 +149,32 @@ export function getResponse(text) {
   if (t.includes("burnout") || t.includes("overwhelm") || t.includes("stress") || t.includes("tired")) return CHAT_RESPONSES.burnout;
   return CHAT_RESPONSES.default;
 }
+
+// ── US states (+ DC) for address dropdowns ─────────────────────────────────────
+export const US_STATES = [
+  ['AL', 'Alabama'], ['AK', 'Alaska'], ['AZ', 'Arizona'], ['AR', 'Arkansas'], ['CA', 'California'],
+  ['CO', 'Colorado'], ['CT', 'Connecticut'], ['DE', 'Delaware'], ['DC', 'District of Columbia'], ['FL', 'Florida'],
+  ['GA', 'Georgia'], ['HI', 'Hawaii'], ['ID', 'Idaho'], ['IL', 'Illinois'], ['IN', 'Indiana'],
+  ['IA', 'Iowa'], ['KS', 'Kansas'], ['KY', 'Kentucky'], ['LA', 'Louisiana'], ['ME', 'Maine'],
+  ['MD', 'Maryland'], ['MA', 'Massachusetts'], ['MI', 'Michigan'], ['MN', 'Minnesota'], ['MS', 'Mississippi'],
+  ['MO', 'Missouri'], ['MT', 'Montana'], ['NE', 'Nebraska'], ['NV', 'Nevada'], ['NH', 'New Hampshire'],
+  ['NJ', 'New Jersey'], ['NM', 'New Mexico'], ['NY', 'New York'], ['NC', 'North Carolina'], ['ND', 'North Dakota'],
+  ['OH', 'Ohio'], ['OK', 'Oklahoma'], ['OR', 'Oregon'], ['PA', 'Pennsylvania'], ['RI', 'Rhode Island'],
+  ['SC', 'South Carolina'], ['SD', 'South Dakota'], ['TN', 'Tennessee'], ['TX', 'Texas'], ['UT', 'Utah'],
+  ['VT', 'Vermont'], ['VA', 'Virginia'], ['WA', 'Washington'], ['WV', 'West Virginia'], ['WI', 'Wisconsin'],
+  ['WY', 'Wyoming'],
+].map(([code, name]) => ({ code, name }));
+
+// Split a legacy "City, ST" / "City, State Name" string into { city, state }.
+export function parseCityState(location = '') {
+  const s = String(location).trim();
+  if (!s) return { city: '', state: '' };
+  const i = s.lastIndexOf(',');
+  const tail = (i >= 0 ? s.slice(i + 1) : '').trim().toLowerCase();
+  const match = tail && US_STATES.find(st => st.code.toLowerCase() === tail || st.name.toLowerCase() === tail);
+  return match ? { city: s.slice(0, i).trim(), state: match.code } : { city: s, state: '' };
+}
+
+export function formatCityState(city = '', state = '') {
+  return [city.trim(), state].filter(Boolean).join(', ');
+}

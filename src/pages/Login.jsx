@@ -9,6 +9,18 @@ import { Eye, EyeOff } from 'lucide-react';
 import { auth, db } from '../firebase';
 import { useAuth } from '../App';
 import { serif, sans } from '../theme';
+import { sendBrandedVerification } from '../sendVerification';
+import { useFieldErrors, FieldError, errBorder, requiredError, emailError, firstError } from '../validation';
+
+// Which field each auth error belongs under
+const ERR_FIELD = {
+  'auth/user-not-found':       'email',
+  'auth/email-already-in-use': 'email',
+  'auth/invalid-email':        'email',
+  'auth/wrong-password':       'password',
+  'auth/weak-password':        'password',
+  'auth/invalid-credential':   'password',
+};
 
 const ERR = {
   'auth/user-not-found':      'No account found with that email.',
@@ -45,38 +57,66 @@ export default function Login() {
 
   useEffect(() => { if (user) navigate('/home', { replace: true }); }, [user]);
 
+  // Errors from Firebase that belong under a specific field
+  const [serverErr, setServerErr] = useState({ field: null, msg: '' });
+  const srv = f => (serverErr.field === f ? serverErr.msg : '');
+  const pwMeetsRules = password.length >= 8 && /[A-Z]/.test(password) && /[0-9]/.test(password);
+  const { errors, check, reset: resetErrors } = useFieldErrors(sub => ({
+    email:    firstError(requiredError(email, 'Email', sub), emailError(email, sub), srv('email')),
+    password: mode === 'forgot' ? '' : firstError(
+      requiredError(password, 'Password', sub),
+      mode === 'signup' && sub && password && !pwMeetsRules ? 'Password doesn\'t meet the requirements below' : '',
+      srv('password'),
+    ),
+  }));
+  function showAuthError(code) {
+    const msg = ERR[code] || 'Something went wrong. Please try again.';
+    if (ERR_FIELD[code]) setServerErr({ field: ERR_FIELD[code], msg });
+    else setError(msg);
+  }
+
   async function handleSubmit(e) {
     e.preventDefault();
     if (loading) return;
+    setServerErr({ field: null, msg: '' });
+    if (!check()) return;
     setLoading(true); setError('');
     try {
       if (mode === 'signin') {
         await signInWithEmailAndPassword(auth, email.trim(), password);
       } else {
         const { user: u } = await createUserWithEmailAndPassword(auth, email.trim(), password);
+        // Send the verification email first so a profile-save problem can't stop
+        // it. If sending fails, the account still exists — the verify screen
+        // shows the reason and lets them resend.
+        try {
+          await sendBrandedVerification(u);
+        } catch (verr) {
+          console.error('Verification email failed:', verr?.code, verr?.message);
+        }
         await setDoc(doc(db, 'users', u.uid), {
           uid: u.uid, email: u.email, name: name.trim() || '',
           role: 'user', status: 'active', createdAt: serverTimestamp(),
         });
-        await sendEmailVerification(u, { url: 'https://aidencare.co', handleCodeInApp: false });
       }
       navigate('/home');
     } catch (e) {
-      setError(ERR[e.code] || 'Something went wrong. Please try again.');
+      showAuthError(e.code);
     }
     setLoading(false);
   }
 
   async function handleForgot(e) {
     e.preventDefault();
-    if (!email.trim()) return;
+    setServerErr({ field: null, msg: '' });
+    if (!check()) return;
     setLoading(true); setError('');
     try {
       await sendPasswordResetEmail(auth, email.trim());
     } catch (e) {
       // Treat user-not-found the same as success to prevent email enumeration
       if (e.code !== 'auth/user-not-found') {
-        setError(ERR[e.code] || 'Something went wrong. Please try again.');
+        showAuthError(e.code);
         setLoading(false);
         return;
       }
@@ -85,7 +125,7 @@ export default function Login() {
     setLoading(false);
   }
 
-  const switchMode = (m) => { setMode(m); setError(''); setResetSent(false); };
+  const switchMode = (m) => { setMode(m); setError(''); setResetSent(false); setServerErr({ field: null, msg: '' }); resetErrors(); };
 
   return (
     <div style={{ minHeight: '100vh', background: 'linear-gradient(160deg, #fdf6f5 0%, #ffffff 60%)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '60px 24px 48px', fontFamily: sans }}>
@@ -135,11 +175,13 @@ export default function Login() {
             </p>
 
             {!resetSent && (
-              <form onSubmit={handleForgot}>
+              <form onSubmit={handleForgot} noValidate>
                 <label style={labelStyle}>Email</label>
-                <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" style={{ ...inputStyle, marginBottom: 16 }} />
+                <input type="email" value={email} onChange={e => { setEmail(e.target.value); setServerErr({ field: null, msg: '' }); }} placeholder="you@example.com" autoComplete="email" style={{ ...inputStyle, ...errBorder(errors.email) }} />
+                <FieldError msg={errors.email} />
+                <div style={{ height: 16 }} />
                 {error && <p style={{ fontSize: 12, color: '#904848', background: '#fdf6f5', padding: '8px 12px', borderRadius: 8, marginBottom: 14, fontFamily: sans }}>{error}</p>}
-                <button type="submit" disabled={loading || !email.trim()} style={{ width: '100%', background: loading || !email.trim() ? '#ede5d8' : '#904848', color: '#fff', border: 'none', borderRadius: 14, padding: '15px 0', fontSize: 15, fontWeight: 700, cursor: loading || !email.trim() ? 'default' : 'pointer', transition: 'background 0.2s', fontFamily: sans }}>
+                <button type="submit" disabled={loading} style={{ width: '100%', background: loading ? '#ede5d8' : '#904848', color: '#fff', border: 'none', borderRadius: 14, padding: '15px 0', fontSize: 15, fontWeight: 700, cursor: loading || !email.trim() ? 'default' : 'pointer', transition: 'background 0.2s', fontFamily: sans }}>
                   {loading ? 'Sending…' : 'Send reset link'}
                 </button>
               </form>
@@ -155,7 +197,7 @@ export default function Login() {
               {mode === 'signin' ? 'Sign in' : 'Create an account'}
             </p>
 
-            <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <form onSubmit={handleSubmit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               {mode === 'signup' && (
                 <div>
                   <label style={labelStyle}>Your name</label>
@@ -165,17 +207,19 @@ export default function Login() {
 
               <div>
                 <label style={labelStyle}>Email</label>
-                <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" style={inputStyle} />
+                <input type="email" value={email} onChange={e => { setEmail(e.target.value); setServerErr({ field: null, msg: '' }); }} placeholder="you@example.com" autoComplete="email" style={{ ...inputStyle, ...errBorder(errors.email) }} />
+                <FieldError msg={errors.email} />
               </div>
 
               <div>
                 <label style={labelStyle}>Password</label>
                 <div style={{ position: 'relative' }}>
-                  <input type={showPw ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••••" autoComplete={mode === 'signin' ? 'current-password' : 'new-password'} style={{ ...inputStyle, paddingRight: 44 }} />
+                  <input type={showPw ? 'text' : 'password'} value={password} onChange={e => { setPassword(e.target.value); setServerErr({ field: null, msg: '' }); }} placeholder="••••••••" autoComplete={mode === 'signin' ? 'current-password' : 'new-password'} style={{ ...inputStyle, paddingRight: 44, ...errBorder(errors.password) }} />
                   <button type="button" onClick={() => setShowPw(p => !p)} style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#b4aca2' }}>
                     {showPw ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
                 </div>
+                <FieldError msg={errors.password} />
                 {mode === 'signup' && password.length > 0 && (
                   <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 5 }}>
                     {[
@@ -203,8 +247,8 @@ export default function Login() {
 
               {error && <p style={{ fontSize: 12, color: '#904848', background: '#fdf6f5', padding: '8px 12px', borderRadius: 8, fontFamily: sans, margin: 0 }}>{error}</p>}
 
-              <button type="submit" disabled={loading || !email.trim() || !password.trim() || (mode === 'signup' && !(password.length >= 8 && /[A-Z]/.test(password) && /[0-9]/.test(password)))}
-                style={{ width: '100%', background: loading || !email.trim() || !password.trim() || (mode === 'signup' && !(password.length >= 8 && /[A-Z]/.test(password) && /[0-9]/.test(password))) ? '#ede5d8' : '#904848', color: '#fff', border: 'none', borderRadius: 14, padding: '15px 0', fontSize: 15, fontWeight: 700, cursor: 'pointer', transition: 'background 0.2s', fontFamily: sans, marginTop: 4 }}>
+              <button type="submit" disabled={loading}
+                style={{ width: '100%', background: loading ? '#ede5d8' : '#904848', color: '#fff', border: 'none', borderRadius: 14, padding: '15px 0', fontSize: 15, fontWeight: 700, cursor: 'pointer', transition: 'background 0.2s', fontFamily: sans, marginTop: 4 }}>
                 {loading ? 'Please wait…' : mode === 'signin' ? 'Sign in' : 'Create account'}
               </button>
             </form>

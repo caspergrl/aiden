@@ -350,7 +350,12 @@ exports.askAiden = functions
     const recipientContext = recipients.length === 0
       ? 'No care recipients have been added yet.'
       : profileRecipients.map(r => {
-          const myDoctors = doctors.filter(d => d.recipientId === r.id);
+          // Care team members can be shared: recipientIds[] / sharedWithAll, with
+          // legacy single recipientId (empty = not assigned = everyone).
+          const myDoctors = doctors.filter(d => {
+            const ids = Array.isArray(d.recipientIds) && d.recipientIds.length ? d.recipientIds.map(String) : (d.recipientId ? [String(d.recipientId)] : []);
+            return d.sharedWithAll || ids.length === 0 || ids.includes(String(r.id));
+          });
           const myChanges = careChanges
             .filter(c => c.recipientId === r.id)
             .slice(0, 15);
@@ -703,6 +708,7 @@ exports.parseMedicationsPDF = functions
       console.error('parseMedicationsPDF error:', e);
       return { diff: { new: [], changed: [], removed: [], unchanged: [] } };
     }
+  });
 
 // ── Send event details by email ────────────────────────────────────────────────
 exports.sendEventEmail = functions
@@ -737,4 +743,95 @@ exports.sendEventEmail = functions
     });
     return { sent: true };
   });
+
+// ── Branded email verification ────────────────────────────────────────────────
+// Replaces Firebase's plain verification email with an Aiden-styled one: logo,
+// a rose "Verify my email" button, and a link that opens aidencare.co's own
+// /verify-email page (which applies the code) instead of firebaseapp.com.
+const APP_URL         = 'https://aidencare.co';
+const EMAIL_LOGO_URL  = `${APP_URL}/email/aiden-logo.png`;
+const VERIFY_COOLDOWN = 60 * 1000;
+
+function escapeHtml(s = '') {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function buildVerificationEmail({ name, verifyUrl }) {
+  const hello = name ? `Hi ${escapeHtml(name.split(' ')[0])},` : 'Hi there,';
+  const url = escapeHtml(verifyUrl);
+  return `<!doctype html>
+<html>
+  <body style="margin:0;padding:0;background:#faf6f4;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#faf6f4;padding:32px 16px;">
+      <tr><td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:20px;box-shadow:0 4px 24px rgba(80,40,30,0.06);">
+          <tr><td align="center" style="padding:36px 32px 8px;">
+            <a href="${APP_URL}" style="text-decoration:none;"><img src="${EMAIL_LOGO_URL}" width="110" height="48" alt="Aiden" style="display:block;border:0;outline:none;"></a>
+          </td></tr>
+          <tr><td style="padding:20px 36px 0;font-family:Georgia,'Times New Roman',serif;font-size:24px;line-height:1.3;color:#211810;text-align:center;">
+            Confirm your email
+          </td></tr>
+          <tr><td style="padding:14px 36px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:15px;line-height:1.65;color:#6b5c52;text-align:center;">
+            ${hello}<br>Welcome to Aiden. Tap the button below to verify your email address and finish setting up your account.
+          </td></tr>
+          <tr><td align="center" style="padding:28px 36px 8px;">
+            <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+              <td align="center" bgcolor="#c85c55" style="border-radius:14px;">
+                <a href="${url}" target="_blank" style="display:inline-block;padding:14px 32px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:14px;">Verify my email</a>
+              </td>
+            </tr></table>
+          </td></tr>
+          <tr><td style="padding:18px 36px 24px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;line-height:1.6;color:#a09080;text-align:center;">
+            Button not working? Copy and paste this link into your browser:<br>
+            <a href="${url}" style="color:#c85c55;word-break:break-all;">${url}</a>
+          </td></tr>
+          <tr><td style="padding:24px 36px 32px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;line-height:1.6;color:#a09080;text-align:center;border-top:1px solid #f1e8e1;">
+            If you didn't create an Aiden account, you can safely ignore this email.<br>
+            <a href="${APP_URL}" style="color:#c85c55;text-decoration:none;">aidencare.co</a> · Your caregiving companion
+          </td></tr>
+        </table>
+      </td></tr>
+    </table>
+  </body>
+</html>`;
+}
+
+exports.sendVerificationEmail = functions
+  .runWith({ secrets: ['RESEND_API_KEY'] })
+  .https.onCall(async (data, context) => {
+    if (!context.auth) {
+      throw new functions.https.HttpsError('unauthenticated', 'Login required');
+    }
+    const uid  = context.auth.uid;
+    const user = await admin.auth().getUser(uid);
+    if (!user.email) throw new functions.https.HttpsError('failed-precondition', 'This account has no email address');
+    if (user.emailVerified) return { alreadyVerified: true };
+
+    // Simple per-user throttle so the button can't be used to spam an inbox
+    const userRef = admin.firestore().doc(`users/${uid}`);
+    const snap    = await userRef.get();
+    const last    = snap.exists ? snap.get('lastVerificationEmailAt') : null;
+    if (last && Date.now() - last < VERIFY_COOLDOWN) {
+      throw new functions.https.HttpsError('resource-exhausted', 'Please wait a minute before requesting another email');
+    }
+
+    // Firebase builds the secure one-time code; we point the link at our own page
+    const firebaseLink = await admin.auth().generateEmailVerificationLink(user.email, { url: APP_URL });
+    const oobCode      = new URL(firebaseLink).searchParams.get('oobCode');
+    const verifyUrl    = `${APP_URL}/verify-email?mode=verifyEmail&oobCode=${encodeURIComponent(oobCode)}`;
+
+    const resend = new Resend(process.env.RESEND_API_KEY);
+    const { error } = await resend.emails.send({
+      from: 'Aiden <noreply@aidencare.co>',
+      to: user.email,
+      subject: 'Confirm your email for Aiden',
+      html: buildVerificationEmail({ name: user.displayName || (snap.exists ? snap.get('name') : ''), verifyUrl }),
+      text: `Welcome to Aiden. Verify your email address by opening this link:\n\n${verifyUrl}\n\nIf you didn't create an Aiden account, you can ignore this email.`,
+    });
+    if (error) {
+      console.error('Resend error (verification):', error);
+      throw new functions.https.HttpsError('internal', 'Could not send the verification email');
+    }
+    await userRef.set({ lastVerificationEmailAt: Date.now() }, { merge: true });
+    return { sent: true };
   });

@@ -312,6 +312,7 @@ export default function Dashboard() {
             onDeleteRecipient={deleteRecipient}
             doctors={doctors}
             onAddDoctor={addDoctor}
+            onUpdateDoctor={updateDoctor}
             onDeleteDoctor={deleteDoctor}
             appointments={appointments}
             onAddAppointment={addAppointment}
@@ -335,10 +336,6 @@ export default function Dashboard() {
             setLogistics={setLogistics}
             onUpdateLogistic={updateLogistic}
             onAddLogistic={addLogistic}
-            doctors={doctors}
-            onAddDoctor={addDoctor}
-            onUpdateDoctor={updateDoctor}
-            onDeleteDoctor={deleteDoctor}
             recipients={recipients}
           />
         );

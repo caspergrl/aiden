@@ -5,6 +5,7 @@ import { C, serif, shadow, shadowSm, radius } from '../../theme';
 import { INSURANCE_INFO } from '../../data';
 import { SAMPLE_BADGE_STYLE } from '../../sampleData';
 import { AddRecipientModal } from './Care';
+import EmptyState from '../../components/EmptyState';
 
 function rColor(id) { return id === 1 ? C.rose : C.primary; }
 function calcAge(birthdate) {
@@ -86,7 +87,17 @@ export default function Home({ recipients, appointments, logistics, onNavigate, 
               <Plus size={12} /> Add
             </button>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: recipients.length === 1 ? '1fr' : 'repeat(2, 1fr)', gap: 20, padding: '24px' }}>
+          {recipients.length === 0 && (
+            <EmptyState
+              art="people"
+              title="Who are you caring for?"
+              body="Add the people in your care — a parent, sibling, partner, or anyone you support. Your home screen will show their next appointments, to-dos and medications."
+              actionLabel="Add your first care recipient"
+              onAction={() => setShowAddRecipient(true)}
+              style={{ padding: '16px 24px 40px' }}
+            />
+          )}
+          {recipients.length > 0 && <div style={{ display: 'grid', gridTemplateColumns: recipients.length === 1 ? '1fr' : 'repeat(2, 1fr)', gap: 20, padding: '24px' }}>
             {recipients.map((r) => {
               const col = rColor(r.id);
               const nextAppt = [...appointments]
@@ -174,7 +185,7 @@ export default function Home({ recipients, appointments, logistics, onNavigate, 
                 </div>
               );
             })}
-          </div>
+          </div>}
         </div>
       {activeAppt && (
         <AppointmentModal

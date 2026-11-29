@@ -1,7 +1,9 @@
 import { useState, useRef } from 'react';
-import { ChevronLeft, ChevronRight, Plus, Clock, MapPin, X, Check, Video, Share2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Clock, MapPin, X, Check, Video, Share2, CalendarDays } from 'lucide-react';
+import EmptyState from '../../components/EmptyState';
 import { Dialog } from '@base-ui-components/react/dialog';
 import { C, serif, sans } from '../../theme';
+import { useFieldErrors, FieldError, errBorder, requiredError } from '../../validation';
 import { FULL_MONTHS, DAYS_OF_WEEK } from '../../data';
 import AppointmentModal from '../../components/AppointmentModal';
 import PlacesInput from '../../components/PlacesInput';
@@ -92,9 +94,10 @@ function AddAppointmentModal({ recipients, onSave, onClose, initialDate }) {
     setType(t);
     if (autoTitle) setTitle(t);
   }
+  const { errors: dateErrors, check: checkDate } = useFieldErrors(sub => ({ date: requiredError(date, 'Date', sub) }));
 
   function handleSave() {
-    if (!date) return;
+    if (!checkDate()) return;
     onSave({
       title:       title.trim() || type || 'Appointment',
       date,
@@ -182,7 +185,8 @@ function AddAppointmentModal({ recipients, onSave, onClose, initialDate }) {
           <div>
             <p style={labelStyle}>Date & Time</p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <input type="date" value={date} onChange={e => setDate(e.target.value)} style={{ ...inputStyle, fontSize: 13 }} />
+              <input type="date" value={date} onChange={e => setDate(e.target.value)} style={{ ...inputStyle, fontSize: 13, ...errBorder(dateErrors.date) }} />
+              <FieldError msg={dateErrors.date} />
               <div style={{ display: 'flex', gap: 6 }}>
                 <select value={t24ToH(time24)} onChange={e => setTime24(hmpTo24(e.target.value, t24ToM(time24), t24ToP(time24)))} style={{ flex: 1, background: '#f7f5f2', border: `1px solid ${C.border}`, borderRadius: 10, padding: '10px 6px', fontSize: 13, fontFamily: sans, color: C.text, outline: 'none' }}>
                   {['1','2','3','4','5','6','7','8','9','10','11','12'].map(h => <option key={h} value={h}>{h}</option>)}
@@ -258,11 +262,11 @@ function AddAppointmentModal({ recipients, onSave, onClose, initialDate }) {
         </div>
 
         {/* Footer */}
-        <div style={{ display: 'flex', gap: 10, padding: '16px 24px', position: 'sticky', bottom: 0, background: '#fff' }}>
+        <div style={{ display: 'flex', gap: 10, padding: '16px 24px', position: 'sticky', bottom: 0, background: '#fff', borderTop: `1px solid ${C.border}`, zIndex: 10 }}>
           <button onClick={onClose} style={{ flex: 1, background: C.bgWarm, color: C.muted, border: 'none', borderRadius: 12, padding: '13px 0', fontSize: 14, fontWeight: 600, fontFamily: sans, cursor: 'pointer' }}>
             Cancel
           </button>
-          <button onClick={handleSave} disabled={!date} style={{ flex: 2, background: date ? `linear-gradient(135deg, ${C.rose}, ${C.roseDark})` : C.border, color: 'white', border: 'none', borderRadius: 12, padding: '13px 0', fontSize: 14, fontWeight: 700, fontFamily: sans, cursor: date ? 'pointer' : 'default' }}>
+          <button onClick={handleSave} style={{ flex: 2, background: `linear-gradient(135deg, ${C.rose}, ${C.roseDark})`, color: 'white', border: 'none', borderRadius: 12, padding: '13px 0', fontSize: 14, fontWeight: 700, fontFamily: sans, cursor: 'pointer' }}>
             Save appointment
           </button>
         </div>
@@ -320,9 +324,10 @@ function DateClickModal({ selectedDate, appointments, recipients, onAdd, onSelec
   const selectedRecipient = recipients.find(r => r.id === recipientId) || null;
 
   function pickType(t) { setType(t); if (autoTitle) setTitle(t); }
+  const { errors: dateErrors, check: checkDate } = useFieldErrors(sub => ({ date: requiredError(formDate, 'Date', sub) }));
 
   function handleSave() {
-    if (!formDate) return;
+    if (!checkDate()) return;
     onAdd({
       title: title.trim() || type || 'Appointment',
       date: formDate, time: from24h(time24),
@@ -386,7 +391,7 @@ function DateClickModal({ selectedDate, appointments, recipients, onAdd, onSelec
                     </>
                   )}
                 </div>
-                <div style={{ padding: '16px 24px', position: 'sticky', bottom: 0, background: '#fff' }}>
+                <div style={{ padding: '16px 24px', position: 'sticky', bottom: 0, background: '#fff', borderTop: `1px solid ${C.border}`, zIndex: 10 }}>
                   <button onClick={() => setView('create')} style={{ width: '100%', background: `linear-gradient(135deg, ${C.rose}, ${C.roseDark})`, color: 'white', border: 'none', borderRadius: 12, padding: '13px 0', fontSize: 14, fontWeight: 700, fontFamily: sans, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
                     <Plus size={15} /> Create new event
                   </button>
@@ -433,7 +438,8 @@ function DateClickModal({ selectedDate, appointments, recipients, onAdd, onSelec
                   <div>
                     <p style={labelStyle}>Date & Time</p>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                      <input type="date" value={formDate} onChange={e => setFormDate(e.target.value)} style={{ ...inputStyle, fontSize: 13 }} />
+                      <input type="date" value={formDate} onChange={e => setFormDate(e.target.value)} style={{ ...inputStyle, fontSize: 13, ...errBorder(dateErrors.date) }} />
+                      <FieldError msg={dateErrors.date} />
                       <div style={{ display: 'flex', gap: 6 }}>
                         <select value={t24ToH(time24)} onChange={e => setTime24(hmpTo24(e.target.value, t24ToM(time24), t24ToP(time24)))} style={{ flex: 1, background: '#f7f5f2', border: `1px solid ${C.border}`, borderRadius: 10, padding: '10px 6px', fontSize: 13, fontFamily: sans, color: C.text, outline: 'none' }}>
                           {['1','2','3','4','5','6','7','8','9','10','11','12'].map(h => <option key={h} value={h}>{h}</option>)}
@@ -480,11 +486,11 @@ function DateClickModal({ selectedDate, appointments, recipients, onAdd, onSelec
                     <textarea value={notes} onChange={e => setNotes(e.target.value)} placeholder="Any additional details…" rows={3} style={{ ...inputStyle, resize: 'none', lineHeight: 1.6 }} />
                   </div>
                 </div>
-                <div style={{ display: 'flex', gap: 10, padding: '16px 24px', position: 'sticky', bottom: 0, background: '#fff' }}>
+                <div style={{ display: 'flex', gap: 10, padding: '16px 24px', position: 'sticky', bottom: 0, background: '#fff', borderTop: `1px solid ${C.border}`, zIndex: 10 }}>
                   <button onClick={hasEvents ? () => setView('list') : onClose} style={{ flex: 1, background: C.bgWarm, color: C.muted, border: 'none', borderRadius: 12, padding: '13px 0', fontSize: 14, fontWeight: 600, fontFamily: sans, cursor: 'pointer' }}>
                     {hasEvents ? '← Back' : 'Cancel'}
                   </button>
-                  <button onClick={handleSave} disabled={!formDate} style={{ flex: 2, background: formDate ? `linear-gradient(135deg, ${C.rose}, ${C.roseDark})` : C.border, color: 'white', border: 'none', borderRadius: 12, padding: '13px 0', fontSize: 14, fontWeight: 700, fontFamily: sans, cursor: formDate ? 'pointer' : 'default' }}>
+                  <button onClick={handleSave} style={{ flex: 2, background: `linear-gradient(135deg, ${C.rose}, ${C.roseDark})`, color: 'white', border: 'none', borderRadius: 12, padding: '13px 0', fontSize: 14, fontWeight: 700, fontFamily: sans, cursor: 'pointer' }}>
                     Save appointment
                   </button>
                 </div>
@@ -607,7 +613,17 @@ export default function CalendarView({ appointments, recipients, onAddAppointmen
             {selected && <button onClick={() => setSelected(null)} style={{ background: 'none', border: 'none', color: C.muted, fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Show all</button>}
           </div>
           <div style={{ overflowY: 'auto', maxHeight: 480 }}>
-            {upcoming.length === 0 && past.length === 0 ? (
+            {appointments.length === 0 ? (
+              <EmptyState
+                size="sm"
+                icon={CalendarDays}
+                title="Your calendar is clear"
+                body="Add appointments for the people you care for and Aiden will keep track of times, places and reminders."
+                actionLabel="Add an appointment"
+                onAction={() => setClickedDate(selected && selected >= todayISO() ? selected : todayISO())}
+                style={{ padding: '28px 16px 24px' }}
+              />
+            ) : upcoming.length === 0 && past.length === 0 ? (
               <div style={{ padding: 32, textAlign: 'center', color: C.mutedLight }}>
                 <p style={{ fontSize: 14 }}>No appointments {selected ? 'on this day' : 'this month'}</p>
                 {(!selected || selected >= todayISO()) && (

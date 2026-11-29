@@ -13,6 +13,9 @@ import { useAuth } from '../App';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import { C, serif, shadow } from '../theme';
+import ModalFooter from '../components/ModalFooter';
+import EmptyState from '../components/EmptyState';
+import { useFieldErrors, FieldError, errBorder, requiredError, emailError, firstError } from '../validation';
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 const ROLES    = ['user', 'admin'];
@@ -48,10 +51,20 @@ function UserModal({ user: u, onClose, onSave }) {
   const [notes,    setNotes]    = useState(u?.notes    || '');
   const [saving,   setSaving]   = useState(false);
   const [error,    setError]    = useState('');
+  const [serverErr, setServerErr] = useState({ field: null, msg: '' });
+  const srv = f => (serverErr.field === f ? serverErr.msg : '');
+  const { errors, check } = useFieldErrors(sub => ({
+    email:    isNew ? firstError(requiredError(email, 'Email', sub), emailError(email, sub), srv('email')) : '',
+    password: isNew ? firstError(
+      requiredError(password, 'Password', sub),
+      sub && password && password.length < 6 ? 'Password must be at least 6 characters' : '',
+      srv('password'),
+    ) : '',
+  }));
 
   async function handleSave() {
-    if (!email.trim()) { setError('Email is required.'); return; }
-    if (isNew && !password.trim()) { setError('Password is required for new users.'); return; }
+    setServerErr({ field: null, msg: '' });
+    if (!check()) return;
     setSaving(true); setError('');
     try {
       if (isNew) {
@@ -67,12 +80,13 @@ function UserModal({ user: u, onClose, onSave }) {
       }
       onClose();
     } catch (e) {
-      const msgs = {
-        'auth/email-already-in-use': 'An account with this email already exists.',
-        'auth/weak-password': 'Password must be at least 6 characters.',
-        'auth/invalid-email': 'Invalid email address.',
+      const fieldMsgs = {
+        'auth/email-already-in-use': ['email', 'An account with this email already exists.'],
+        'auth/invalid-email':        ['email', 'Invalid email address.'],
+        'auth/weak-password':        ['password', 'Password must be at least 6 characters.'],
       };
-      setError(msgs[e.code] || e.message || 'Something went wrong.');
+      if (fieldMsgs[e.code]) setServerErr({ field: fieldMsgs[e.code][0], msg: fieldMsgs[e.code][1] });
+      else setError(e.message || 'Something went wrong.');
     }
     setSaving(false);
   }
@@ -83,7 +97,7 @@ function UserModal({ user: u, onClose, onSave }) {
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(38,32,26,0.5)', zIndex: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}
       onClick={e => e.target === e.currentTarget && onClose()}>
-      <div style={{ background: '#fff', borderRadius: 20, padding: 32, width: '100%', maxWidth: 480, maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 24px 80px rgba(40,30,20,0.22)' }}>
+      <div style={{ background: '#fff', borderRadius: 20, padding: '32px 32px 0', width: '100%', maxWidth: 480, maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 24px 80px rgba(40,30,20,0.22)' }}>
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
           <h2 style={{ fontFamily: serif, fontSize: 22, color: C.text }}>{isNew ? 'Add user' : 'Edit user'}</h2>
@@ -97,12 +111,14 @@ function UserModal({ user: u, onClose, onSave }) {
           </div>
           <div>
             <label style={labelStyle}>Email {!isNew && <span style={{ fontWeight: 400, textTransform: 'none', letterSpacing: 0 }}>(read only)</span>}</label>
-            <input value={email} onChange={e => setEmail(e.target.value)} placeholder="user@example.com" disabled={!isNew} style={{ ...inputStyle, opacity: isNew ? 1 : 0.6 }} />
+            <input type="email" value={email} onChange={e => { setEmail(e.target.value); setServerErr({ field: null, msg: '' }); }} placeholder="user@example.com" disabled={!isNew} style={{ ...inputStyle, opacity: isNew ? 1 : 0.6, ...errBorder(errors.email) }} />
+            <FieldError msg={errors.email} />
           </div>
           {isNew && (
             <div>
               <label style={labelStyle}>Password</label>
-              <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Min 6 characters" style={inputStyle} />
+              <input type="password" value={password} onChange={e => { setPassword(e.target.value); setServerErr({ field: null, msg: '' }); }} placeholder="Min 6 characters" style={{ ...inputStyle, ...errBorder(errors.password) }} />
+              <FieldError msg={errors.password} />
             </div>
           )}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
@@ -133,7 +149,7 @@ function UserModal({ user: u, onClose, onSave }) {
           </div>
         )}
 
-        <div style={{ display: 'flex', gap: 10, marginTop: 24 }}>
+        <ModalFooter>
           <button onClick={handleSave} disabled={saving}
             style={{ flex: 1, background: C.roseDark, color: '#fff', border: 'none', borderRadius: 10, padding: 13, fontSize: 14, fontWeight: 700, cursor: saving ? 'default' : 'pointer' }}>
             {saving ? 'Saving…' : isNew ? 'Create user' : 'Save changes'}
@@ -141,7 +157,7 @@ function UserModal({ user: u, onClose, onSave }) {
           <button onClick={onClose} style={{ flex: 1, background: C.bgWarm, color: C.muted, border: `1px solid ${C.border}`, borderRadius: 10, padding: 13, fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>
             Cancel
           </button>
-        </div>
+        </ModalFooter>
       </div>
     </div>
   );
@@ -163,7 +179,7 @@ function DeleteModal({ user: u, onClose, onDelete }) {
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(38,32,26,0.5)', zIndex: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}
       onClick={e => e.target === e.currentTarget && onClose()}>
-      <div style={{ background: '#fff', borderRadius: 20, padding: 32, width: '100%', maxWidth: 420, boxShadow: '0 24px 80px rgba(40,30,20,0.22)' }}>
+      <div style={{ background: '#fff', borderRadius: 20, padding: '32px 32px 0', width: '100%', maxWidth: 420, maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 24px 80px rgba(40,30,20,0.22)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
           <h2 style={{ fontFamily: serif, fontSize: 20, color: C.text }}>Delete user</h2>
           <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: C.muted }}><X size={20} /></button>
@@ -174,7 +190,7 @@ function DeleteModal({ user: u, onClose, onDelete }) {
         <p style={{ fontSize: 13, color: C.muted, marginBottom: 10 }}>Type <strong>{u.email}</strong> to confirm:</p>
         <input value={confirm} onChange={e => setConfirm(e.target.value)} placeholder={u.email}
           style={{ width: '100%', background: C.bgWarm, border: `1px solid ${C.border}`, borderRadius: 10, padding: '10px 14px', fontSize: 14, color: C.text, outline: 'none', marginBottom: 16 }} />
-        <div style={{ display: 'flex', gap: 10 }}>
+        <ModalFooter>
           <button onClick={handleDelete} disabled={confirm !== u.email || deleting}
             style={{ flex: 1, background: confirm === u.email ? C.coral : C.border, color: '#fff', border: 'none', borderRadius: 10, padding: 13, fontSize: 14, fontWeight: 700, cursor: confirm === u.email ? 'pointer' : 'default' }}>
             {deleting ? 'Deleting…' : 'Delete user'}
@@ -182,7 +198,7 @@ function DeleteModal({ user: u, onClose, onDelete }) {
           <button onClick={onClose} style={{ flex: 1, background: C.bgWarm, color: C.muted, border: `1px solid ${C.border}`, borderRadius: 10, padding: 13, fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>
             Cancel
           </button>
-        </div>
+        </ModalFooter>
       </div>
     </div>
   );
@@ -325,11 +341,14 @@ export default function Admin() {
               <p>Loading users…</p>
               <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
             </div>
-          ) : filtered.length === 0 ? (
+          ) : filtered.length === 0 ? (search || roleFilter !== 'all' || statusFilter !== 'all' ? (
             <div style={{ padding: 48, textAlign: 'center', color: C.mutedLight }}>
-              <Users size={32} style={{ marginBottom: 12, opacity: 0.4 }} />
-              <p style={{ fontSize: 15, fontWeight: 600 }}>{search || roleFilter !== 'all' || statusFilter !== 'all' ? 'No users match your filters.' : 'No users yet. Add one above.'}</p>
+              <p style={{ fontSize: 15, fontWeight: 600 }}>No users match your filters.</p>
             </div>
+          ) : (
+            <EmptyState icon={Users} title="No users yet" body="People who sign up for Aiden will appear here. You can also add someone yourself."
+              actionLabel="Add user" onAction={() => setEditUser(false)} />
+          )
           ) : (
             <>
               {/* Table header */}

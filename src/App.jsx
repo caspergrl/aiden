@@ -19,6 +19,7 @@ import PrivacyPolicy from './pages/PrivacyPolicy';
 import Terms         from './pages/Terms';
 import PublicMeds    from './pages/PublicMeds';
 import VerifyEmail   from './pages/VerifyEmail';
+import { sendBrandedVerification } from './sendVerification';
 
 // ─── Auth context ──────────────────────────────────────────────────────────────
 export const AuthCtx = createContext(null);
@@ -119,13 +120,26 @@ function VerifyEmailWall({ user }) {
   const [sent, setSent]       = useState(false);
   const [checking, setChecking] = useState(false);
   const [cooldown, setCooldown] = useState(false);
+  const [sendError, setSendError] = useState('');
 
   async function resend() {
     if (cooldown) return;
-    try { await sendEmailVerification(user, { url: 'https://aidencare.co', handleCodeInApp: false }); } catch { /* rate-limited */ }
-    setSent(true);
-    setCooldown(true);
-    setTimeout(() => setCooldown(false), 60000);
+    setSendError(''); setSent(false);
+    try {
+      await sendBrandedVerification(user);
+      setSent(true);
+      setCooldown(true);
+      setTimeout(() => setCooldown(false), 60000);
+    } catch (e) {
+      console.error('Verification email failed:', e?.code, e?.message);
+      const msgs = {
+        'auth/too-many-requests':          "We've sent several emails already. Please wait a few minutes, then try again.",
+        'auth/unauthorized-continue-uri':  "We couldn't send the email because of a setup problem on our side. Please contact support.",
+        'auth/invalid-continue-uri':       "We couldn't send the email because of a setup problem on our side. Please contact support.",
+        'auth/network-request-failed':     'Check your internet connection and try again.',
+      };
+      setSendError(msgs[e?.code] || `We couldn't send the email (${e?.code || 'unknown error'}). Please try again.`);
+    }
   }
 
   async function checkVerified() {
@@ -149,11 +163,16 @@ function VerifyEmailWall({ user }) {
         </div>
         <h2 style={{ fontFamily: '"Lora", Georgia, serif', fontSize: 22, color: '#26201a', marginBottom: 10 }}>Verify your email</h2>
         <p style={{ fontSize: 14, color: '#8a7a6a', lineHeight: 1.65, marginBottom: 28 }}>
-          We sent a verification link to <strong>{user.email}</strong>. Click the link in that email to continue.
+          We sent a verification link to <strong>{user.email}</strong>. Click the link in that email to continue. If you don't see it within a few minutes, check your spam or junk folder.
         </p>
         {sent && (
           <p style={{ fontSize: 13, color: '#5a8a6a', background: '#f0f7f4', borderRadius: 10, padding: '10px 14px', marginBottom: 16 }}>
-            Verification email sent — check your inbox.
+            Verification email sent — check your inbox, and your spam or junk folder.
+          </p>
+        )}
+        {sendError && (
+          <p role="alert" style={{ fontSize: 13, color: '#c0392b', background: '#fdf5f5', borderRadius: 10, padding: '10px 14px', marginBottom: 16 }}>
+            {sendError}
           </p>
         )}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>

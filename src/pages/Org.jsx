@@ -13,6 +13,9 @@ import { useAuth } from '../App';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import { C, serif, shadow } from '../theme';
+import ModalFooter from '../components/ModalFooter';
+import EmptyState from '../components/EmptyState';
+import { useFieldErrors, FieldError, errBorder, requiredError, emailError, firstError, ERROR_RED } from '../validation';
 
 export const ORG_TYPES = [
   { value: 'personal_care_home',    label: 'Personal care home' },
@@ -54,8 +57,13 @@ export function UpgradeModal({ onClose, onUpgraded }) {
   const [loading, setLoading] = useState(false);
   const [error,   setError]   = useState('');
 
+  const { errors: orgErrors, check: checkOrg } = useFieldErrors(sub => ({
+    name: requiredError(orgName, 'Organization name', sub),
+    type: requiredError(orgType, 'Organization type', sub),
+  }));
+
   async function handleCreate() {
-    if (!orgName.trim() || !orgType) return;
+    if (!checkOrg()) return;
     setLoading(true); setError('');
     try {
       const orgId    = crypto.randomUUID();
@@ -87,11 +95,11 @@ export function UpgradeModal({ onClose, onUpgraded }) {
     setLoading(false);
   }
 
-  const ready = !loading && orgName.trim() && orgType;
+  const ready = !loading;
 
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(40,30,20,0.45)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 24 }}>
-      <div style={{ background: '#fff', borderRadius: 24, padding: '40px 36px', maxWidth: 480, width: '100%', boxShadow: shadow }}>
+      <div style={{ background: '#fff', borderRadius: 24, padding: '40px 36px 0', maxWidth: 480, width: '100%', maxHeight: '90vh', overflowY: 'auto', boxShadow: shadow }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24 }}>
           <div>
             <p style={{ fontSize: 11, fontWeight: 800, letterSpacing: 1, color: C.roseDark, textTransform: 'uppercase', marginBottom: 6 }}>Business Account</p>
@@ -122,21 +130,23 @@ export function UpgradeModal({ onClose, onUpgraded }) {
           <div>
             <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: C.mutedLight, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 8 }}>Organization name</label>
             <input value={orgName} onChange={e => setOrgName(e.target.value)} placeholder="Sunrise Care Home"
-              style={{ width: '100%', background: C.bgWarm, border: `1px solid ${C.border}`, borderRadius: 10, padding: '11px 14px', fontSize: 14, color: C.text, outline: 'none', boxSizing: 'border-box' }} />
+              style={{ width: '100%', background: C.bgWarm, border: `1px solid ${orgErrors.name ? ERROR_RED : C.border}`, borderRadius: 10, padding: '11px 14px', fontSize: 14, color: C.text, outline: 'none', boxSizing: 'border-box' }} />
+            <FieldError msg={orgErrors.name} />
           </div>
           <div>
             <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: C.mutedLight, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 8 }}>Organization type</label>
             <select value={orgType} onChange={e => setOrgType(e.target.value)}
-              style={{ width: '100%', background: C.bgWarm, border: `1px solid ${C.border}`, borderRadius: 10, padding: '11px 14px', fontSize: 14, color: orgType ? C.text : C.mutedLight, outline: 'none', cursor: 'pointer', boxSizing: 'border-box' }}>
+              style={{ width: '100%', background: C.bgWarm, border: `1px solid ${orgErrors.type ? ERROR_RED : C.border}`, borderRadius: 10, padding: '11px 14px', fontSize: 14, color: orgType ? C.text : C.mutedLight, outline: 'none', cursor: 'pointer', boxSizing: 'border-box' }}>
               <option value="" disabled>Select type…</option>
               {ORG_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
             </select>
+            <FieldError msg={orgErrors.type} />
           </div>
         </div>
 
         {error && <p style={{ fontSize: 13, color: C.coral, marginTop: 12 }}>{error}</p>}
 
-        <div style={{ display: 'flex', gap: 10, marginTop: 24 }}>
+        <ModalFooter pad={36}>
           <button onClick={onClose}
             style={{ flex: 1, background: 'none', border: `1px solid ${C.border}`, borderRadius: 12, padding: '13px 0', fontSize: 14, fontWeight: 600, color: C.muted, cursor: 'pointer' }}>
             Cancel
@@ -145,7 +155,7 @@ export function UpgradeModal({ onClose, onUpgraded }) {
             style={{ flex: 2, background: ready ? C.roseDark : C.border, color: '#fff', border: 'none', borderRadius: 12, padding: '13px 0', fontSize: 14, fontWeight: 700, cursor: ready ? 'pointer' : 'default', transition: 'background 0.2s' }}>
             {loading ? 'Creating…' : 'Create organization'}
           </button>
-        </div>
+        </ModalFooter>
       </div>
     </div>
   );
@@ -166,6 +176,7 @@ export default function Org() {
   const [settingsSaved,  setSettingsSaved]  = useState(false);
 
   const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteEmailErr, setInviteEmailErr] = useState('');
   const [inviteRole,  setInviteRole]  = useState('caregiver');
   const [inviting,    setInviting]    = useState(false);
   const [inviteMsg,   setInviteMsg]   = useState({ type: '', text: '' });
@@ -214,17 +225,17 @@ export default function Org() {
 
   async function handleInvite() {
     const email = inviteEmail.trim().toLowerCase();
-    if (!email) return;
-    setInviting(true); setInviteMsg({ type: '', text: '' });
+    setInviteMsg({ type: '', text: '' });
+    const fieldErr = firstError(
+      requiredError(email, 'Email address'),
+      emailError(email),
+      members.find(m => m.email?.toLowerCase() === email) ? 'This person is already a member.' : '',
+      pendingInvites.find(i => i.email?.toLowerCase() === email) ? 'An invite is already pending for this email.' : '',
+    );
+    setInviteEmailErr(fieldErr);
+    if (fieldErr) return;
+    setInviting(true);
     try {
-      if (members.find(m => m.email?.toLowerCase() === email)) {
-        setInviteMsg({ type: 'error', text: 'This person is already a member.' });
-        setInviting(false); return;
-      }
-      if (pendingInvites.find(i => i.email?.toLowerCase() === email)) {
-        setInviteMsg({ type: 'error', text: 'An invite is already pending for this email.' });
-        setInviting(false); return;
-      }
       const ref = await addDoc(collection(db, 'orgInvites'), {
         orgId: org.id, orgName: org.name, email,
         role: inviteRole, invitedBy: user.uid, invitedByEmail: user.email,
@@ -376,7 +387,8 @@ export default function Org() {
           ))}
 
           {!loadingMembers && members.length === 0 && (
-            <p style={{ fontSize: 13, color: C.mutedLight }}>No members yet.</p>
+            <EmptyState size="sm" icon={Users} title="No team members yet"
+              body="Invite caregivers and staff below — they'll join automatically when they sign in with that email." />
           )}
         </Card>
 
@@ -390,10 +402,13 @@ export default function Org() {
             <p style={{ fontSize: 14, color: C.muted, marginBottom: 16, lineHeight: 1.65 }}>
               They'll automatically join your organization the next time they sign in to Aiden with that email address.
             </p>
-            <div style={{ display: 'flex', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
-              <input value={inviteEmail} onChange={e => setInviteEmail(e.target.value)} placeholder="colleague@example.com" type="email"
-                onKeyDown={e => e.key === 'Enter' && handleInvite()}
-                style={{ flex: 1, minWidth: 200, background: C.bgWarm, border: `1px solid ${C.border}`, borderRadius: 10, padding: '11px 14px', fontSize: 14, color: C.text, outline: 'none' }} />
+            <div style={{ display: 'flex', gap: 10, marginBottom: 12, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+              <div style={{ flex: 1, minWidth: 200 }}>
+                <input value={inviteEmail} onChange={e => { setInviteEmail(e.target.value); setInviteEmailErr(''); }} placeholder="colleague@example.com" type="email"
+                  onKeyDown={e => e.key === 'Enter' && handleInvite()}
+                  style={{ width: '100%', boxSizing: 'border-box', background: C.bgWarm, border: `1px solid ${inviteEmailErr ? ERROR_RED : C.border}`, borderRadius: 10, padding: '11px 14px', fontSize: 14, color: C.text, outline: 'none' }} />
+                <FieldError msg={inviteEmailErr} />
+              </div>
               <select value={inviteRole} onChange={e => setInviteRole(e.target.value)}
                 style={{ background: C.bgWarm, border: `1px solid ${C.border}`, borderRadius: 10, padding: '11px 14px', fontSize: 13, color: C.text, outline: 'none', cursor: 'pointer', flexShrink: 0 }}>
                 <option value="admin">Admin</option>
@@ -401,8 +416,8 @@ export default function Org() {
                 <option value="viewer">Viewer</option>
               </select>
             </div>
-            <button onClick={handleInvite} disabled={inviting || !inviteEmail.trim()}
-              style={{ display: 'flex', alignItems: 'center', gap: 7, background: inviting || !inviteEmail.trim() ? C.border : C.roseDark, color: '#fff', border: 'none', borderRadius: 10, padding: '11px 20px', fontSize: 13, fontWeight: 700, cursor: inviting || !inviteEmail.trim() ? 'default' : 'pointer', transition: 'background 0.2s' }}>
+            <button onClick={handleInvite} disabled={inviting}
+              style={{ display: 'flex', alignItems: 'center', gap: 7, background: inviting ? C.border : C.roseDark, color: '#fff', border: 'none', borderRadius: 10, padding: '11px 20px', fontSize: 13, fontWeight: 700, cursor: inviting || !inviteEmail.trim() ? 'default' : 'pointer', transition: 'background 0.2s' }}>
               <Plus size={15} /> {inviting ? 'Sending…' : 'Send invite'}
             </button>
             {inviteMsg.text && (

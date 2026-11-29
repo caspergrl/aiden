@@ -1,10 +1,14 @@
 import { useState } from 'react';
 import {
   Link2, Plus, Trash2, Share2, ExternalLink, X,
-  Search, Mail, MessageSquare, Pencil, Check, ChevronDown, HelpCircle,
+  Search, Mail, MessageSquare, Pencil, Check, ChevronDown, HelpCircle, BookMarked, FileText,
 } from 'lucide-react';
 import { Dialog } from '@base-ui-components/react/dialog';
 import { C, serif, shadowSm, radius } from '../../theme';
+import ModalFooter from '../../components/ModalFooter';
+import EmptyState from '../../components/EmptyState';
+// import DocumentsPanel from '../../components/DocumentsPanel'; — enable when documents launch
+import { useFieldErrors, FieldError, ERROR_RED, requiredError, urlError, firstError, emailError, phoneError } from '../../validation';
 
 const CATEGORIES = ['Medical', 'Legal', 'Caregiver Support', 'Financial', 'Community', 'Other'];
 
@@ -74,13 +78,16 @@ function ResourceModal({ initial, onClose, onSave }) {
     description: initial?.description || '',
     category:    initial?.category    || '',
   });
-  const [urlErr, setUrlErr] = useState('');
+  const { errors, check } = useFieldErrors(sub => ({
+    title: requiredError(form.title, 'Title', sub),
+    url:   firstError(requiredError(form.url, 'URL', sub), urlError(form.url, sub)),
+  }));
+  const urlErr = errors.url;
 
-  function set(k, v) { setForm(f => ({ ...f, [k]: v })); if (k === 'url') setUrlErr(''); }
+  function set(k, v) { setForm(f => ({ ...f, [k]: v })); }
 
   function handleSave() {
-    if (!form.title.trim()) return;
-    if (!form.url.trim()) { setUrlErr('Please enter a URL.'); return; }
+    if (!check()) return;
     onSave({ ...form, url: normalizeUrl(form.url) });
     onClose();
   }
@@ -91,7 +98,7 @@ function ResourceModal({ initial, onClose, onSave }) {
       onChange: e => set(key, e.target.value),
       placeholder,
       style: {
-        width: '100%', border: `1px solid ${key === 'url' && urlErr ? '#c85c55' : C.border}`,
+        width: '100%', border: `1px solid ${errors[key] ? ERROR_RED : C.border}`,
         borderRadius: 10, padding: '10px 14px', fontSize: 14, color: C.text,
         outline: 'none', background: '#fff', boxSizing: 'border-box',
         fontFamily: 'inherit', resize: multiline ? 'vertical' : 'none',
@@ -105,7 +112,7 @@ function ResourceModal({ initial, onClose, onSave }) {
       <Dialog.Portal>
         <Dialog.Backdrop style={{ position: 'fixed', inset: 0, background: 'rgba(38,32,26,0.5)', zIndex: 200 }} />
         <Dialog.Popup style={{ position: 'fixed', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20, zIndex: 201 }}>
-      <div style={{ background: '#fff', borderRadius: 20, padding: 28, width: '100%', maxWidth: 480, boxShadow: '0 8px 40px rgba(0,0,0,0.18)' }}>
+      <div style={{ background: '#fff', borderRadius: 20, padding: '28px 28px 0', width: '100%', maxWidth: 480, maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 8px 40px rgba(0,0,0,0.18)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 22 }}>
           <h2 style={{ fontFamily: serif, fontSize: 22, color: C.text }}>{initial ? 'Edit resource' : 'Add resource link'}</h2>
           <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4 }}>
@@ -117,11 +124,12 @@ function ResourceModal({ initial, onClose, onSave }) {
           <div>
             <label style={{ fontSize: 12, fontWeight: 700, color: C.muted, letterSpacing: 0.5, textTransform: 'uppercase', display: 'block', marginBottom: 6 }}>Title *</label>
             {inp('e.g. Medicare Plan Finder', 'title')}
+            <FieldError msg={errors.title} />
           </div>
           <div>
             <label style={{ fontSize: 12, fontWeight: 700, color: C.muted, letterSpacing: 0.5, textTransform: 'uppercase', display: 'block', marginBottom: 6 }}>URL *</label>
             {inp('https://example.com', 'url', 'url')}
-            {urlErr && <p style={{ fontSize: 12, color: '#c85c55', marginTop: 4 }}>{urlErr}</p>}
+            <FieldError msg={urlErr} />
           </div>
           <div>
             <label style={{ fontSize: 12, fontWeight: 700, color: C.muted, letterSpacing: 0.5, textTransform: 'uppercase', display: 'block', marginBottom: 6 }}>Description</label>
@@ -140,13 +148,13 @@ function ResourceModal({ initial, onClose, onSave }) {
           </div>
         </div>
 
-        <div style={{ display: 'flex', gap: 10, marginTop: 24 }}>
+        <ModalFooter pad={28}>
           <button onClick={onClose} style={{ flex: 1, padding: '11px 0', border: 'none', borderRadius: 12, background: C.bgWarm, color: C.muted, fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>Cancel</button>
-          <button onClick={handleSave} disabled={!form.title.trim() || !form.url.trim()}
-            style={{ flex: 2, padding: '11px 0', border: 'none', borderRadius: 12, background: form.title.trim() && form.url.trim() ? `linear-gradient(135deg, ${C.rose}, ${C.roseDark})` : C.border, color: '#fff', fontSize: 14, fontWeight: 700, cursor: form.title.trim() && form.url.trim() ? 'pointer' : 'default', transition: 'background 0.15s' }}>
+          <button onClick={handleSave}
+            style={{ flex: 2, padding: '11px 0', border: 'none', borderRadius: 12, background: `linear-gradient(135deg, ${C.rose}, ${C.roseDark})`, color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>
             {initial ? 'Save changes' : 'Add link'}
           </button>
-        </div>
+        </ModalFooter>
       </div>
         </Dialog.Popup>
       </Dialog.Portal>
@@ -159,6 +167,7 @@ function ShareModal({ resource, recipients, onClose }) {
   const [method, setMethod]         = useState('sms'); // 'sms' | 'email'
   const [selRecip, setSelRecip]     = useState([]);    // recipient ids
   const [customInput, setCustomInput] = useState('');
+  const [customErr, setCustomErr]     = useState('');
   const [customList, setCustomList] = useState([]);    // { contact, method }
   const [sent, setSent]             = useState(false);
 
@@ -171,7 +180,10 @@ function ShareModal({ resource, recipients, onClose }) {
 
   function addCustom() {
     const val = customInput.trim();
-    if (!val) return;
+    if (!val) { setCustomErr(method === 'email' ? 'Enter an email address' : 'Enter a phone number'); return; }
+    const err = val.includes('@') ? emailError(val) : phoneError(val);
+    if (err) { setCustomErr(err); return; }
+    setCustomErr('');
     if (customList.find(c => c.contact === val)) { setCustomInput(''); return; }
     const detectedMethod = isEmail(val) ? 'email' : 'sms';
     setCustomList(p => [...p, { contact: val, method: detectedMethod }]);
@@ -221,7 +233,7 @@ function ShareModal({ resource, recipients, onClose }) {
       <Dialog.Portal>
         <Dialog.Backdrop style={{ position: 'fixed', inset: 0, background: 'rgba(38,32,26,0.5)', zIndex: 200 }} />
         <Dialog.Popup style={{ position: 'fixed', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20, zIndex: 201 }}>
-      <div style={{ background: '#fff', borderRadius: 20, padding: 28, width: '100%', maxWidth: 480, boxShadow: '0 8px 40px rgba(0,0,0,0.18)', maxHeight: '90vh', overflowY: 'auto' }}>
+      <div style={{ background: '#fff', borderRadius: 20, padding: '28px 28px 0', width: '100%', maxWidth: 480, boxShadow: '0 8px 40px rgba(0,0,0,0.18)', maxHeight: '90vh', overflowY: 'auto' }}>
         {/* Header */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
           <div>
@@ -275,16 +287,17 @@ function ShareModal({ resource, recipients, onClose }) {
           <div style={{ display: 'flex', gap: 8 }}>
             <input
               value={customInput}
-              onChange={e => setCustomInput(e.target.value)}
+              onChange={e => { setCustomInput(e.target.value); setCustomErr(''); }}
               onKeyDown={e => { if (e.key === 'Enter') addCustom(); }}
               placeholder={method === 'sms' ? 'Phone number' : 'Email address'}
-              style={{ flex: 1, border: `1px solid ${C.border}`, borderRadius: 10, padding: '9px 14px', fontSize: 14, color: C.text, outline: 'none', background: '#fff' }}
+              style={{ flex: 1, border: `1px solid ${customErr ? ERROR_RED : C.border}`, borderRadius: 10, padding: '9px 14px', fontSize: 14, color: C.text, outline: 'none', background: '#fff' }}
             />
-            <button onClick={addCustom} disabled={!customInput.trim()}
-              style={{ background: customInput.trim() ? C.roseDark : C.border, color: '#fff', border: 'none', borderRadius: 10, padding: '9px 16px', fontWeight: 700, cursor: customInput.trim() ? 'pointer' : 'default', fontSize: 13 }}>
+            <button onClick={addCustom}
+              style={{ background: C.roseDark, color: '#fff', border: 'none', borderRadius: 10, padding: '9px 16px', fontWeight: 700, cursor: 'pointer', fontSize: 13 }}>
               Add
             </button>
           </div>
+          <FieldError msg={customErr} />
           {/* Custom contacts list */}
           {customList.length > 0 && (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7, marginTop: 10 }}>
@@ -302,8 +315,9 @@ function ShareModal({ resource, recipients, onClose }) {
         </div>
 
         {/* Send */}
+        <ModalFooter pad={28}>
         {sent ? (
-          <div style={{ textAlign: 'center', padding: '14px 0', fontSize: 15, fontWeight: 700, color: C.sage }}>
+          <div style={{ flex: 1, textAlign: 'center', padding: '14px 0', fontSize: 15, fontWeight: 700, color: C.sage }}>
             ✓ Opened in your {method === 'email' ? 'email app' : 'messages app'}
           </div>
         ) : (
@@ -312,6 +326,7 @@ function ShareModal({ resource, recipients, onClose }) {
             Share link
           </button>
         )}
+        </ModalFooter>
       </div>
         </Dialog.Popup>
       </Dialog.Portal>
@@ -336,6 +351,7 @@ export default function Resources({ resources, onAdd, onUpdate, onDelete, recipi
   const [search, setSearch]         = useState('');
   const [filterCat, setFilterCat]   = useState('');
   const [confirmDel, setConfirmDel] = useState(null);
+  const [tab, setTab]               = useState('links'); // 'links' | 'documents'
 
   const filtered = resources.filter(r => {
     const q = search.toLowerCase();
@@ -368,9 +384,28 @@ export default function Resources({ resources, onAdd, onUpdate, onDelete, recipi
       {/* Page header */}
       <div style={{ marginBottom: 28 }}>
         <p style={{ fontSize: 12, fontWeight: 700, color: C.roseDark, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 6 }}>Library</p>
-        <h1 style={{ fontFamily: serif, fontSize: 30, color: C.text, letterSpacing: -0.5, marginBottom: 6 }}>Resource Links</h1>
-        <p style={{ fontSize: 14, color: C.muted }}>Save and share helpful links with your care recipients</p>
+        <h1 style={{ fontFamily: serif, fontSize: 30, color: C.text, letterSpacing: -0.5, marginBottom: 6 }}>Resources</h1>
+        <p style={{ fontSize: 14, color: C.muted }}>Helpful links and important documents, all in one place</p>
       </div>
+
+      {/* Tabs */}
+      <div style={{ display: 'flex', gap: 4, background: '#f7f7f7', borderRadius: 10, padding: 4, marginBottom: 24, width: 'fit-content' }}>
+        {[['links', 'Links'], ['documents', 'Documents']].map(([id, label]) => (
+          <button key={id} onClick={() => setTab(id)}
+            style={{ padding: '8px 20px', borderRadius: 7, border: 'none', fontSize: 13, fontWeight: tab === id ? 600 : 400, color: tab === id ? C.text : C.muted, background: tab === id ? '#fff' : 'transparent', cursor: 'pointer', boxShadow: tab === id ? '0 1px 3px rgba(0,0,0,0.08)' : 'none' }}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {/* Documents library is built (DocumentsPanel) but not launched yet */}
+      {tab === 'documents' && (
+        <div style={{ background: '#fff', borderRadius: 16 }}>
+          <EmptyState icon={FileText} title="Coming soon!" body="Document storage is on its way. You'll be able to upload and organize records, insurance cards and legal documents here." />
+        </div>
+      )}
+
+      {tab === 'links' && (<>
 
       {/* Search + Add */}
       <div style={{ display: 'flex', gap: 12, marginBottom: 20 }}>
@@ -407,22 +442,20 @@ export default function Resources({ resources, onAdd, onUpdate, onDelete, recipi
 
       {/* Resource cards */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {filtered.length === 0 && (
-          <div style={{ textAlign: 'center', padding: '60px 20px' }}>
-            <p style={{ fontSize: 15, fontWeight: 700, color: C.text, marginBottom: 8 }}>
-              {resources.length === 0 ? 'No links saved yet' : 'No results found'}
-            </p>
-            <p style={{ fontSize: 13, color: C.muted, marginBottom: 20 }}>
-              {resources.length === 0 ? 'Add your first resource link to get started.' : 'Try a different search or category.'}
-            </p>
-            {resources.length === 0 && (
-              <button onClick={() => setShowAdd(true)}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 7, background: C.roseLight, border: 'none', borderRadius: 12, padding: '10px 20px', color: C.roseDark, fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>
-                <Plus size={15} /> Add your first link
-              </button>
-            )}
+        {filtered.length === 0 && (resources.length === 0 ? (
+          <EmptyState
+            icon={BookMarked}
+            title="Build your resource library"
+            body="Save the websites, articles and support services you rely on — Medicare tools, local programs, caregiver groups — so they're easy to find and share."
+            actionLabel="Add your first link"
+            onAction={() => setShowAdd(true)}
+          />
+        ) : (
+          <div style={{ textAlign: 'center', padding: '48px 20px' }}>
+            <p style={{ fontSize: 15, fontWeight: 700, color: C.text, marginBottom: 8 }}>No results found</p>
+            <p style={{ fontSize: 13, color: C.muted }}>Try a different search or category.</p>
           </div>
-        )}
+        ))}
 
         {filtered.map(res => {
           const catStyle = res.category ? (CATEGORY_COLORS[res.category] || CATEGORY_COLORS.Other) : null;
@@ -483,6 +516,8 @@ export default function Resources({ resources, onAdd, onUpdate, onDelete, recipi
           );
         })}
       </div>
+
+      </>)}
 
       {/* FAQ section */}
       <div style={{ marginTop: 40 }}>
