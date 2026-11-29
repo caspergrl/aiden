@@ -33,7 +33,7 @@ exports.onUserSignup = functions
     const signupTime = new Date(user.metadata.creationTime).toLocaleString('en-US', {
       timeZone: 'America/New_York', dateStyle: 'long', timeStyle: 'short',
     });
-    await resend.emails.send({
+    const { error: signupErr } = await resend.emails.send({
       from: 'Aiden <noreply@aidencare.co>',
       to: 'info@aidencare.co',
       subject: 'New Aiden signup',
@@ -51,7 +51,8 @@ exports.onUserSignup = functions
         </div>
       `,
     });
-    console.log(`Signup notification sent for ${user.email}`);
+    if (signupErr) console.error('Resend error (signup notification):', signupErr);
+    else console.log(`Signup notification sent for ${user.email}`);
   });
 
 // ── Appointment reminders (runs daily at 9 AM ET) ──────────────────────────────
@@ -120,12 +121,13 @@ async function sendRemindersForUser(userRecord, in7, in1, resend, twilio, twilio
     const apptDoctor  = appt.doctor || '';
 
     if (wantsEmail) {
-      await resend.emails.send({
+      const { error: reminderErr } = await resend.emails.send({
         from: 'Aiden <reminders@aidencare.co>',
         to: userRecord.email,
         subject: `Reminder: ${apptTitle} is ${label}`,
         html: buildReminderEmail({ apptTitle, apptDate, apptTime, apptLoc, apptDoctor, recipName, label }),
       });
+      if (reminderErr) console.error('Resend error (reminder):', reminderErr);
     }
 
     if (wantsSms && twilio) {
@@ -729,7 +731,7 @@ exports.sendEventEmail = functions
       .split('\n')
       .map(line => `<p style="margin:0 0 6px;font-family:sans-serif;font-size:14px;color:#333;">${line || '&nbsp;'}</p>`)
       .join('');
-    await resend.emails.send({
+    const { error: eventErr } = await resend.emails.send({
       from: 'Aiden <noreply@aidencare.co>',
       to,
       subject,
@@ -741,6 +743,10 @@ exports.sendEventEmail = functions
         </div>
       `,
     });
+    if (eventErr) {
+      console.error('Resend error (event email):', eventErr);
+      throw new functions.https.HttpsError('internal', 'Could not send the email');
+    }
     return { sent: true };
   });
 

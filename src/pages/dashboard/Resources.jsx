@@ -407,8 +407,8 @@ export default function Resources({ resources, onAdd, onUpdate, onDelete, recipi
 
       {tab === 'links' && (<>
 
-      {/* Search + Add */}
-      <div style={{ display: 'flex', gap: 12, marginBottom: 20 }}>
+      {/* Search + Add — hidden while the empty state is showing (it has its own button) */}
+      {resources.length > 0 && <div style={{ display: 'flex', gap: 12, marginBottom: 20 }}>
         <div style={{ flex: 1, position: 'relative' }}>
           <Search size={15} color={C.mutedLight} style={{ position: 'absolute', left: 13, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
           <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search resources…"
@@ -418,7 +418,7 @@ export default function Resources({ resources, onAdd, onUpdate, onDelete, recipi
           style={{ display: 'flex', alignItems: 'center', gap: 7, background: `linear-gradient(135deg, ${C.rose}, ${C.roseDark})`, border: 'none', borderRadius: 12, padding: '10px 20px', color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>
           <Plus size={15} /> Add link
         </button>
-      </div>
+      </div>}
 
       {/* Category filter */}
       {usedCats.length > 0 && (
