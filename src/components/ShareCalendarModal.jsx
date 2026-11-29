@@ -311,7 +311,7 @@ export default function ShareCalendarModal({ appointments, recipients, onClose }
         </div>
 
         {/* Footer */}
-        <div style={{ display: 'flex', gap: 10, padding: '16px 24px', position: 'sticky', bottom: 0, background: '#fff' }}>
+        <div style={{ display: 'flex', gap: 10, padding: '16px 24px', position: 'sticky', bottom: 0, background: '#fff', borderTop: `1px solid ${C.border}`, zIndex: 10 }}>
           <button onClick={onClose}
             style={{ flex: 1, background: '#f0ece8', color: C.muted, border: 'none', borderRadius: 12, padding: '13px 0', fontSize: 14, fontWeight: 600, fontFamily: sans, cursor: 'pointer' }}>
             Cancel

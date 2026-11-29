@@ -3,6 +3,7 @@ import { getFunctions, httpsCallable } from 'firebase/functions';
 import { X, Pencil, Trash2, Check, MapPin, Clock, Tag, Share2, Copy, Mail, MessageSquare, Car, Send } from 'lucide-react';
 import { Dialog } from '@base-ui-components/react/dialog';
 import { C, serif, sans } from '../theme';
+import { useFieldErrors, FieldError, errBorder, requiredError, ERROR_RED } from '../validation';
 import PlacesInput from './PlacesInput';
 import TransportSection, { MOBILITY_OPTIONS, EMPTY_TRANSPORT, detectMobility } from './TransportSection';
 
@@ -66,6 +67,7 @@ export default function AppointmentModal({ appt, recipients, onUpdate, onAdd, on
   // Edit buffer
   const [title, setTitle]     = useState(appt?.title || '');
   const [date, setDate]       = useState(appt?.date || '');
+  const { errors: dateErrors, check: checkDate } = useFieldErrors(sub => ({ date: requiredError(date, 'Date', sub) }));
   const [time24, setTime24]   = useState(to24h(appt?.time) || '10:00');
   const [type, setType]       = useState(appt?.type || '');
   const [location, setLocation] = useState(appt?.location || '');
@@ -121,6 +123,7 @@ export default function AppointmentModal({ appt, recipients, onUpdate, onAdd, on
   }
 
   function handleSave() {
+    if (!checkDate()) return;
     const data = {
       title:       title.trim() || appt?.title || 'Appointment',
       date,
@@ -222,7 +225,7 @@ export default function AppointmentModal({ appt, recipients, onUpdate, onAdd, on
             </div>
 
             {/* Actions */}
-            <div style={{ display: 'flex', gap: 10, padding: '16px 24px' }}>
+            <div style={{ display: 'flex', gap: 10, padding: '16px 24px', position: 'sticky', bottom: 0, background: '#fff', borderTop: `1px solid ${C.border}`, zIndex: 10 }}>
               <button onClick={() => setMode('edit')} style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, background: C.roseLight, color: C.roseDark, border: 'none', borderRadius: 12, padding: '12px 0', fontSize: 14, fontWeight: 700, fontFamily: sans, cursor: 'pointer' }}>
                 <Pencil size={14} /> Edit
               </button>
@@ -260,14 +263,14 @@ export default function AppointmentModal({ appt, recipients, onUpdate, onAdd, on
                     value={shareEmail}
                     onChange={e => { setShareEmail(e.target.value); setEmailError(''); setEmailSent(false); }}
                     onKeyDown={e => e.key === 'Enter' && handleSendEmail()}
-                    style={{ flex: 1, background: '#fff', border: `1px solid ${emailError ? C.rose : C.border}`, borderRadius: 10, padding: '10px 14px', fontSize: 13, fontFamily: sans, color: C.text, outline: 'none', boxSizing: 'border-box' }}
+                    style={{ flex: 1, background: '#fff', border: `1px solid ${emailError ? ERROR_RED : C.border}`, borderRadius: 10, padding: '10px 14px', fontSize: 13, fontFamily: sans, color: C.text, outline: 'none', boxSizing: 'border-box' }}
                   />
                   <button onClick={handleSendEmail} disabled={emailSending || emailSent}
                     style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '10px 16px', background: emailSent ? '#eef6f1' : '#eef3fb', borderRadius: 10, border: 'none', cursor: emailSending || emailSent ? 'default' : 'pointer', fontFamily: sans, fontSize: 13, fontWeight: 700, color: emailSent ? '#3a6e58' : C.primaryDark, whiteSpace: 'nowrap' }}>
                     {emailSent ? <><Check size={14} /> Sent!</> : emailSending ? 'Sending…' : <><Send size={14} /> Send</>}
                   </button>
                 </div>
-                {emailError && <p style={{ fontSize: 12, color: C.rose, fontFamily: sans, marginBottom: 8 }}>{emailError}</p>}
+                <FieldError msg={emailError} style={{ marginTop: -2, marginBottom: 8 }} />
                 {/* Copy + Text row */}
                 <div style={{ display: 'flex', gap: 8 }}>
                   <button onClick={handleCopy}
@@ -334,7 +337,8 @@ export default function AppointmentModal({ appt, recipients, onUpdate, onAdd, on
               <div>
                 <p style={labelStyle}>Date & Time</p>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <input type="date" value={date} onChange={e => setDate(e.target.value)} style={{ ...inputStyle, fontSize: 13 }} />
+                  <input type="date" value={date} onChange={e => setDate(e.target.value)} style={{ ...inputStyle, fontSize: 13, ...errBorder(dateErrors.date) }} />
+                  <FieldError msg={dateErrors.date} />
                   <div style={{ display: 'flex', gap: 6 }}>
                     <select value={t24ToH(time24)} onChange={e => setTime24(hmpTo24(e.target.value, t24ToM(time24), t24ToP(time24)))} style={{ flex: 1, background: '#f7f5f2', border: `1px solid ${C.border}`, borderRadius: 10, padding: '10px 6px', fontSize: 13, fontFamily: sans, color: C.text, outline: 'none' }}>
                       {['1','2','3','4','5','6','7','8','9','10','11','12'].map(h => <option key={h} value={h}>{h}</option>)}
@@ -387,7 +391,7 @@ export default function AppointmentModal({ appt, recipients, onUpdate, onAdd, on
               </div>
             </div>
 
-            <div style={{ display: 'flex', gap: 10, padding: '16px 24px', position: 'sticky', bottom: 0, background: '#fff' }}>
+            <div style={{ display: 'flex', gap: 10, padding: '16px 24px', position: 'sticky', bottom: 0, background: '#fff', borderTop: `1px solid ${C.border}`, zIndex: 10 }}>
               <button onClick={() => isNew ? onClose() : setMode('view')} style={{ flex: 1, background: C.bgWarm, color: C.muted, border: 'none', borderRadius: 12, padding: '13px 0', fontSize: 14, fontWeight: 600, fontFamily: sans, cursor: 'pointer' }}>
                 Cancel
               </button>

@@ -12,6 +12,8 @@ import {
 import { storage } from '../../firebase';
 import { useAuth } from '../../App';
 import { SAMPLE_BADGE_STYLE } from '../../sampleData';
+import ModalFooter from '../../components/ModalFooter';
+import { useFieldErrors, FieldError, errBorder, ERROR_RED, requiredError, phoneError } from '../../validation';
 import { C, serif, shadowSm, shadowXs, radius } from '../../theme';
 
 // ─── Helpers ────────────────────────────────────────────────────────────────────
@@ -113,13 +115,21 @@ export default function MyList({ logistics, setLogistics, onUpdateLogistic, onAd
   const [editingId, setEditingId] = useState(null);
   const [editBuf, setEditBuf]     = useState({ title: '', note: '', recipientId: null });
 
+  const [editTried, setEditTried] = useState(false);
+  const editTitleErr = requiredError(editBuf.title, 'Title', editTried);
+  const [addTried, setAddTried] = useState(false);
+  const newItemErr = requiredError(newItem, 'Item', addTried);
+
   function startEdit(item) {
+    setEditTried(false);
     setEditingId(item.id);
     setEditBuf({ title: item.title || '', note: item.note || '', recipientId: item.recipientId ?? null });
   }
   function cancelEdit() { setEditingId(null); }
   function saveEdit(id) {
+    setEditTried(true);
     if (!editBuf.title.trim()) return;
+    setEditTried(false);
     onUpdateLogistic(id, { title: editBuf.title.trim(), note: editBuf.note.trim(), recipientId: editBuf.recipientId ?? null });
     setEditingId(null);
   }
@@ -137,12 +147,16 @@ export default function MyList({ logistics, setLogistics, onUpdateLogistic, onAd
   const [doctorBuf, setDoctorBuf]     = useState(BLANK_DOC);
   const [deletingDoctor, setDeletingDoctor] = useState(null); // id being confirmed
 
-  function openAddDoctor()    { setDoctorBuf(BLANK_DOC); setDoctorModal('add'); }
-  function openEditDoctor(d)  { setDoctorBuf({ name: d.name||'', specialty: d.specialty||'', practiceName: d.practiceName||'', phone: d.phone||'', address: d.address||'', notes: d.notes||'', recipientId: d.recipientId||'' }); setDoctorModal(d); }
+  const { errors: drErrors, check: checkDoctor, reset: resetDrErrors } = useFieldErrors(sub => ({
+    name:  requiredError(doctorBuf.name, 'Name', sub),
+    phone: phoneError(doctorBuf.phone, sub),
+  }));
+  function openAddDoctor()    { resetDrErrors(); setDoctorBuf(BLANK_DOC); setDoctorModal('add'); }
+  function openEditDoctor(d)  { resetDrErrors(); setDoctorBuf({ name: d.name||'', specialty: d.specialty||'', practiceName: d.practiceName||'', phone: d.phone||'', address: d.address||'', notes: d.notes||'', recipientId: d.recipientId||'' }); setDoctorModal(d); }
   function closeDoctorModal() { setDoctorModal(null); }
 
   function saveDoctorModal() {
-    if (!doctorBuf.name.trim()) return;
+    if (!checkDoctor()) return;
     if (doctorModal === 'add') {
       onAddDoctor?.({ ...doctorBuf, name: doctorBuf.name.trim() });
     } else {
@@ -265,7 +279,9 @@ export default function MyList({ logistics, setLogistics, onUpdateLogistic, onAd
     setRestoreId(null);
   }
   function addItem() {
+    setAddTried(true);
     if (!newItem.trim()) return;
+    setAddTried(false);
     onAddLogistic({ title: newItem.trim(), completed: false, note: '', partnerLink: null, recipientId: newItemRecipId ?? null });
     setNewItem('');
     setNewItemRecipId(null);
@@ -372,8 +388,9 @@ export default function MyList({ logistics, setLogistics, onUpdateLogistic, onAd
                         value={editBuf.title}
                         onChange={e => setEditBuf(b => ({ ...b, title: e.target.value }))}
                         onKeyDown={e => { if (e.key === 'Enter') saveEdit(item.id); if (e.key === 'Escape') cancelEdit(); }}
-                        style={{ width: '100%', border: 'none', borderBottom: `1px solid ${C.border}`, outline: 'none', fontSize: 14, fontWeight: 600, color: C.text, background: 'none', marginBottom: 8, paddingBottom: 4 }}
+                        style={{ width: '100%', border: 'none', borderBottom: `1px solid ${editTitleErr ? ERROR_RED : C.border}`, outline: 'none', fontSize: 14, fontWeight: 600, color: C.text, background: 'none', marginBottom: editTitleErr ? 0 : 8, paddingBottom: 4 }}
                       />
+                      {editTitleErr && <FieldError msg={editTitleErr} style={{ marginBottom: 8 }} />}
                       <input
                         value={editBuf.note}
                         onChange={e => setEditBuf(b => ({ ...b, note: e.target.value }))}
@@ -412,15 +429,16 @@ export default function MyList({ logistics, setLogistics, onUpdateLogistic, onAd
             {adding ? (
               <div style={{ background: '#fff', borderRadius: 14, padding: '14px 18px', border: `2px solid ${C.roseDark}` }}>
                 <input value={newItem} onChange={e => setNewItem(e.target.value)} placeholder="New checklist item…" autoFocus
-                  onKeyDown={e => { if (e.key === 'Enter') addItem(); if (e.key === 'Escape') { setAdding(false); setNewItem(''); setNewItemRecipId(null); } }}
-                  style={{ width: '100%', border: 'none', outline: 'none', fontSize: 14, color: C.text, background: 'none', marginBottom: 10 }} />
+                  onKeyDown={e => { if (e.key === 'Enter') addItem(); if (e.key === 'Escape') { setAdding(false); setNewItem(''); setNewItemRecipId(null); setAddTried(false); } }}
+                  style={{ width: '100%', border: 'none', borderBottom: newItemErr ? `1px solid ${ERROR_RED}` : 'none', outline: 'none', fontSize: 14, color: C.text, background: 'none', marginBottom: newItemErr ? 0 : 10 }} />
+                {newItemErr && <FieldError msg={newItemErr} style={{ marginBottom: 10 }} />}
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                   {recipients.length > 0 && (
                     <RecipSelect recipients={recipients} value={newItemRecipId} onChange={setNewItemRecipId} />
                   )}
                   <div style={{ display: 'flex', gap: 8, marginLeft: 'auto' }}>
                     <button onClick={addItem} style={{ background: C.roseDark, color: '#fff', border: 'none', borderRadius: 10, padding: '8px 18px', fontWeight: 700, cursor: 'pointer', fontSize: 13 }}>Add</button>
-                    <button onClick={() => { setAdding(false); setNewItem(''); setNewItemRecipId(null); }} style={{ background: C.bgWarm, color: C.muted, border: 'none', borderRadius: 10, padding: '8px 18px', fontWeight: 700, cursor: 'pointer', fontSize: 13 }}>Cancel</button>
+                    <button onClick={() => { setAdding(false); setNewItem(''); setNewItemRecipId(null); setAddTried(false); }} style={{ background: C.bgWarm, color: C.muted, border: 'none', borderRadius: 10, padding: '8px 18px', fontWeight: 700, cursor: 'pointer', fontSize: 13 }}>Cancel</button>
                   </div>
                 </div>
               </div>
@@ -545,7 +563,7 @@ export default function MyList({ logistics, setLogistics, onUpdateLogistic, onAd
               <Dialog.Portal>
                 <Dialog.Backdrop style={{ position: 'fixed', inset: 0, background: 'rgba(38,32,26,0.4)', zIndex: 200 }} />
                 <Dialog.Popup style={{ position: 'fixed', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, zIndex: 201 }}>
-              <div style={{ background: '#fff', borderRadius: 22, padding: '28px 28px 24px', width: '100%', maxWidth: 480, boxShadow: '0 8px 40px rgba(140,60,40,0.15)' }}>
+              <div style={{ background: '#fff', borderRadius: 22, padding: '28px 28px 0', width: '100%', maxWidth: 480, maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 8px 40px rgba(140,60,40,0.15)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 22 }}>
                   <h2 style={{ fontFamily: serif, fontSize: 20, color: C.text, margin: 0 }}>{doctorModal === 'add' ? 'Add a doctor' : 'Edit doctor'}</h2>
                   <button onClick={closeDoctorModal} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4 }}><X size={18} color={C.muted} /></button>
@@ -566,8 +584,10 @@ export default function MyList({ logistics, setLogistics, onUpdateLogistic, onAd
                       value={doctorBuf[key]}
                       onChange={e => setDoctorBuf(b => ({ ...b, [key]: e.target.value }))}
                       placeholder={placeholder}
-                      style={{ width: '100%', border: `1px solid ${C.border}`, borderRadius: 10, padding: '10px 12px', fontSize: 14, color: C.text, outline: 'none', boxSizing: 'border-box', background: '#faf9f7' }}
+                      type={key === 'phone' ? 'tel' : 'text'}
+                      style={{ width: '100%', border: `1px solid ${C.border}`, borderRadius: 10, padding: '10px 12px', fontSize: 14, color: C.text, outline: 'none', boxSizing: 'border-box', background: '#faf9f7', ...errBorder(drErrors[key]) }}
                     />
+                    <FieldError msg={drErrors[key]} />
                   </div>
                 ))}
 
@@ -590,12 +610,12 @@ export default function MyList({ logistics, setLogistics, onUpdateLogistic, onAd
                   </div>
                 )}
 
-                <div style={{ display: 'flex', gap: 10 }}>
+                <ModalFooter pad={28}>
                   <button onClick={closeDoctorModal} style={{ flex: 1, background: C.bgWarm, color: C.muted, border: 'none', borderRadius: 12, padding: '11px 0', fontWeight: 600, fontSize: 14, cursor: 'pointer' }}>Cancel</button>
-                  <button onClick={saveDoctorModal} disabled={!doctorBuf.name.trim()} style={{ flex: 2, background: doctorBuf.name.trim() ? C.roseDark : C.border, color: '#fff', border: 'none', borderRadius: 12, padding: '11px 0', fontWeight: 700, fontSize: 14, cursor: doctorBuf.name.trim() ? 'pointer' : 'default', transition: 'background 0.2s' }}>
+                  <button onClick={saveDoctorModal} style={{ flex: 2, background: C.roseDark, color: '#fff', border: 'none', borderRadius: 12, padding: '11px 0', fontWeight: 700, fontSize: 14, cursor: 'pointer' }}>
                     {doctorModal === 'add' ? 'Add doctor' : 'Save changes'}
                   </button>
-                </div>
+                </ModalFooter>
               </div>
                 </Dialog.Popup>
               </Dialog.Portal>

@@ -9,6 +9,7 @@ import { auth, db, storage } from '../firebase';
 import { useAuth } from '../App';
 import DashboardLayout from './dashboard/DashboardLayout';
 import { C, serif, shadow } from '../theme';
+import { useFieldErrors, FieldError, errBorder, requiredError, emailError, phoneError, firstError } from '../validation';
 import { saveTokens } from '../secureTokens';
 import { gcalTokenKey, exchangeGCalCode, fetchGCalUserEmail } from '../gcal';
 import { epicAccountKey, exchangeEpicCode, EPIC_FHIR_R4 } from '../epic';
@@ -38,9 +39,13 @@ export default function Account() {
   const [profileSaved, setProfileSaved]   = useState(false);
   const [profileError, setProfileError]   = useState('');
 
-  const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailEdit.trim());
+  const [emailServerErr, setEmailServerErr] = useState('');
   const isDirty = fullName.trim() !== origName || emailEdit.trim() !== origEmail;
-  const canSave = isDirty && isEmailValid && !savingProfile;
+  const canSave = isDirty && !savingProfile;
+  const { errors: profileErrors, check: checkProfile } = useFieldErrors(sub => ({
+    name:  requiredError(fullName, 'Full name', sub),
+    email: firstError(requiredError(emailEdit, 'Email address', sub), emailError(emailEdit, sub), emailServerErr),
+  }));
 
   const [avatarUrl, setAvatarUrl]     = useState(profile?.avatarUrl || null);
   const [avatarUploading, setAvatarUploading] = useState(false);
@@ -58,8 +63,12 @@ export default function Account() {
   const [notifPhone, setNotifPhone] = useState(profile?.notifPhone  || '');
   const [notifSaving, setNotifSaving] = useState(false);
   const [notifSaved,  setNotifSaved]  = useState(false);
+  const { errors: notifErrors, check: checkNotif } = useFieldErrors(sub => ({
+    phone: firstError(notifSms ? requiredError(notifPhone, 'Phone number', sub) : '', phoneError(notifPhone, sub)),
+  }));
 
   async function saveNotifPrefs() {
+    if (!checkNotif()) return;
     setNotifSaving(true);
     try {
       const updates = { notifEmail, notifSms, notifPhone: notifPhone.trim() };
@@ -75,7 +84,7 @@ export default function Account() {
   async function handleResetDemoData() {
     if (!user) return;
     setDemoResetting(true);
-    const SUBCOLS = ['recipients', 'appointments', 'doctors', 'logistics', 'resources', 'careChanges'];
+    const SUBCOLS = ['recipients', 'appointments', 'doctors', 'logistics', 'resources', 'careChanges', 'medications', 'medicationSchedules'];
     try {
       const batch = writeBatch(db);
       for (const col of SUBCOLS) {
@@ -169,6 +178,8 @@ export default function Account() {
 
   async function saveProfile() {
     if (savingProfile) return;
+    setEmailServerErr('');
+    if (!checkProfile()) return;
     setSavingProfile(true); setProfileError(''); setProfileSaved(false);
     try {
       const updates = { name: fullName.trim() };
@@ -183,12 +194,13 @@ export default function Account() {
       setProfileSaved(true);
       setTimeout(() => setProfileSaved(false), 2500);
     } catch (e) {
-      const msgs = {
+      const emailMsgs = {
         'auth/requires-recent-login': 'Please sign out and sign in again before changing your email.',
         'auth/email-already-in-use': 'That email is already in use by another account.',
         'auth/invalid-email': 'Please enter a valid email address.',
       };
-      setProfileError(msgs[e.code] || 'Could not save — please try again.');
+      if (emailMsgs[e.code]) setEmailServerErr(emailMsgs[e.code]);
+      else setProfileError('Could not save — please try again.');
     }
     setSavingProfile(false);
   }
@@ -294,12 +306,14 @@ export default function Account() {
           <div style={{ marginBottom: 14 }}>
             <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: C.mutedLight, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 6 }}>Full name</label>
             <input value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Your name"
-              style={{ width: '100%', background: C.bgWarm, border: `1px solid ${C.border}`, borderRadius: 10, padding: '11px 14px', fontSize: 14, color: C.text, outline: 'none', boxSizing: 'border-box' }} />
+              style={{ width: '100%', background: C.bgWarm, border: `1px solid ${C.border}`, borderRadius: 10, padding: '11px 14px', fontSize: 14, color: C.text, outline: 'none', boxSizing: 'border-box', ...errBorder(profileErrors.name) }} />
+            <FieldError msg={profileErrors.name} />
           </div>
           <div style={{ marginBottom: 16 }}>
             <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: C.mutedLight, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 6 }}>Email address</label>
-            <input value={emailEdit} onChange={e => setEmailEdit(e.target.value)} type="email" placeholder="your@email.com"
-              style={{ width: '100%', background: C.bgWarm, border: `1px solid ${C.border}`, borderRadius: 10, padding: '11px 14px', fontSize: 14, color: C.text, outline: 'none', boxSizing: 'border-box' }} />
+            <input value={emailEdit} onChange={e => { setEmailEdit(e.target.value); setEmailServerErr(''); }} type="email" placeholder="your@email.com"
+              style={{ width: '100%', background: C.bgWarm, border: `1px solid ${C.border}`, borderRadius: 10, padding: '11px 14px', fontSize: 14, color: C.text, outline: 'none', boxSizing: 'border-box', ...errBorder(profileErrors.email) }} />
+            <FieldError msg={profileErrors.email} />
           </div>
 
           {profileError && <p style={{ fontSize: 13, color: C.coral, marginBottom: 12 }}>{profileError}</p>}
@@ -365,8 +379,9 @@ export default function Account() {
               onChange={e => setNotifPhone(e.target.value)}
               placeholder="+1 (555) 200-1000"
               type="tel"
-              style={{ width: '100%', background: C.bgWarm, border: `1px solid ${C.border}`, borderRadius: 10, padding: '11px 14px', fontSize: 14, color: C.text, outline: 'none', boxSizing: 'border-box' }}
+              style={{ width: '100%', background: C.bgWarm, border: `1px solid ${C.border}`, borderRadius: 10, padding: '11px 14px', fontSize: 14, color: C.text, outline: 'none', boxSizing: 'border-box', ...errBorder(notifErrors.phone) }}
             />
+            <FieldError msg={notifErrors.phone} />
           </div>
 
           {/* SMS toggle — only shown when a phone number is entered */}
@@ -449,20 +464,20 @@ export default function Account() {
           </Card>
         )}
 
-        {/* Dev-only: reset to demo data */}
+        {/* Dev-only: reset account to its new-account state */}
         {import.meta.env.DEV && (
           <Card style={{ marginBottom: 20, border: '1px solid #e0c060', background: '#fffdf0' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
               <RefreshCw size={16} color="#b08000" />
-              <h2 style={{ fontSize: 15, fontWeight: 800, color: '#7a5c00' }}>Reset to demo data</h2>
+              <h2 style={{ fontSize: 15, fontWeight: 800, color: '#7a5c00' }}>Reset to new account</h2>
               <span style={{ fontSize: 11, fontWeight: 700, color: '#b08000', background: '#fff0c0', border: '1px solid #e0c060', borderRadius: 6, padding: '2px 7px' }}>DEV ONLY</span>
             </div>
             <p style={{ fontSize: 13, color: '#8a7020', lineHeight: 1.6, marginBottom: 14 }}>
-              Deletes all your Firestore data and reseeds with the current demo data. Redirects to home on completion.
+              Deletes all your care data and returns the account to how a new account starts: empty for Individual accounts, one sample recipient and to-do for Business accounts. Redirects to home on completion.
             </p>
             <button onClick={handleResetDemoData} disabled={demoResetting}
               style={{ display: 'flex', alignItems: 'center', gap: 7, background: demoResetting ? C.border : '#c09000', color: '#fff', border: 'none', borderRadius: 10, padding: '10px 18px', fontSize: 13, fontWeight: 700, cursor: demoResetting ? 'default' : 'pointer' }}>
-              <RefreshCw size={13} /> {demoResetting ? 'Resetting…' : 'Reset demo data'}
+              <RefreshCw size={13} /> {demoResetting ? 'Resetting…' : 'Reset account data'}
             </button>
           </Card>
         )}

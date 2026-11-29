@@ -9,7 +9,7 @@ import {
   ExternalLink, Link2, AlertCircle, Car, ScrollText, Heart,
 } from 'lucide-react';
 import { C, serif, shadowSm, radius } from '../../theme';
-import { INSURANCE_INFO, CAREGIVING_RECS, COMMON_MEDICATIONS } from '../../data';
+import { INSURANCE_INFO, CAREGIVING_RECS, COMMON_MEDICATIONS, US_STATES, parseCityState, formatCityState } from '../../data';
 import TransportSection, { MOBILITY_OPTIONS, EMPTY_TRANSPORT, detectMobility } from '../../components/TransportSection';
 import { useAuth } from '../../App';
 import { db } from '../../firebase';
@@ -21,6 +21,8 @@ import {
 } from 'firebase/storage';
 import { SAMPLE_BADGE_STYLE } from '../../sampleData';
 import { storage } from '../../firebase';
+import ModalFooter from '../../components/ModalFooter';
+import { useFieldErrors, FieldError, errBorder, requiredError, phoneError, emailError, urlError, firstError } from '../../validation';
 
 function calcAge(birthdate) {
   if (!birthdate) return null;
@@ -62,12 +64,21 @@ function normalizeUrl(u) {
 
 function ResourceLinkModal({ initial, onClose, onSave }) {
   const [form, setForm] = useState({ title: initial?.title || '', url: initial?.url || '', description: initial?.description || '', category: initial?.category || '' });
+  const { errors, check } = useFieldErrors(sub => ({
+    title: requiredError(form.title, 'Title', sub),
+    url:   firstError(requiredError(form.url, 'URL', sub), urlError(form.url, sub)),
+  }));
+  function handleSave() {
+    if (!check()) return;
+    onSave({ ...form, url: normalizeUrl(form.url) });
+    onClose();
+  }
   return (
     <Dialog.Root open={true} onOpenChange={(open) => { if (!open) onClose(); }}>
       <Dialog.Portal>
         <Dialog.Backdrop style={{ position: 'fixed', inset: 0, background: 'rgba(38,32,26,0.4)', zIndex: 299 }} />
         <Dialog.Popup style={{ position: 'fixed', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, zIndex: 300 }}>
-      <div style={{ background: '#fff', borderRadius: 22, padding: '28px 28px 24px', width: '100%', maxWidth: 480, boxShadow: '0 8px 40px rgba(140,60,40,0.15)' }}>
+      <div style={{ background: '#fff', borderRadius: 22, padding: '28px 28px 0', width: '100%', maxWidth: 480, maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 8px 40px rgba(140,60,40,0.15)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
           <h2 style={{ fontFamily: serif, fontSize: 20, color: C.text, margin: 0 }}>{initial ? 'Edit link' : 'Add resource link'}</h2>
           <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4 }}><X size={18} color={C.muted} /></button>
@@ -76,10 +87,11 @@ function ResourceLinkModal({ initial, onClose, onSave }) {
           <div key={key} style={{ marginBottom: 14 }}>
             <p style={{ fontSize: 12, fontWeight: 500, color: C.muted, marginBottom: 6 }}>{label}</p>
             <input value={form[key]} onChange={e => setForm(f => ({ ...f, [key]: e.target.value }))} placeholder={placeholder}
-              style={{ width: '100%', border: `1px solid ${C.border}`, borderRadius: 8, padding: '10px 12px', fontSize: 14, color: C.text, outline: 'none', boxSizing: 'border-box', background: '#f7f7f7' }} />
+              style={{ width: '100%', border: `1px solid ${C.border}`, borderRadius: 8, padding: '10px 12px', fontSize: 14, color: C.text, outline: 'none', boxSizing: 'border-box', background: '#f7f7f7', ...errBorder(errors[key]) }} />
+            <FieldError msg={errors[key]} />
           </div>
         ))}
-        <div style={{ marginBottom: 20 }}>
+        <div>
           <p style={{ fontSize: 12, fontWeight: 500, color: C.muted, marginBottom: 8 }}>Category</p>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             {RESOURCE_CATEGORIES.map(c => {
@@ -89,12 +101,12 @@ function ResourceLinkModal({ initial, onClose, onSave }) {
             })}
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 10 }}>
+        <ModalFooter pad={28}>
           <button onClick={onClose} style={{ flex: 1, background: C.bgWarm || '#f7f5f2', color: C.muted, border: 'none', borderRadius: 12, padding: '11px 0', fontWeight: 600, fontSize: 14, cursor: 'pointer' }}>Cancel</button>
-          <button onClick={() => { if (!form.title.trim() || !form.url.trim()) return; onSave({ ...form, url: normalizeUrl(form.url) }); onClose(); }} disabled={!form.title.trim() || !form.url.trim()} style={{ flex: 2, background: form.title.trim() && form.url.trim() ? C.roseDark : C.border, color: '#fff', border: 'none', borderRadius: 12, padding: '11px 0', fontWeight: 700, fontSize: 14, cursor: form.title.trim() && form.url.trim() ? 'pointer' : 'default' }}>
+          <button onClick={handleSave} style={{ flex: 2, background: C.roseDark, color: '#fff', border: 'none', borderRadius: 12, padding: '11px 0', fontWeight: 700, fontSize: 14, cursor: 'pointer' }}>
             {initial ? 'Save changes' : 'Add link'}
           </button>
-        </div>
+        </ModalFooter>
       </div>
         </Dialog.Popup>
       </Dialog.Portal>
@@ -197,7 +209,7 @@ function ModalWrap({ onClose, children, maxWidth = 480, dismissable = true }) {
       <Dialog.Portal>
         <Dialog.Backdrop style={{ position: 'fixed', inset: 0, background: 'rgba(38,32,26,0.55)', zIndex: 300 }} />
         <Dialog.Popup style={{ position: 'fixed', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20, zIndex: 301 }}>
-          <div style={{ background: '#fff', borderRadius: 20, padding: 32, width: '100%', maxWidth, maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 24px 80px rgba(40,30,20,0.2)' }}>
+          <div style={{ background: '#fff', borderRadius: 20, padding: '32px 32px 0', width: '100%', maxWidth, maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 24px 80px rgba(40,30,20,0.2)' }}>
             {children}
           </div>
         </Dialog.Popup>
@@ -215,10 +227,10 @@ function ModalHeader({ title, onClose, dismissable = true }) {
 }
 function ModalActions({ onConfirm, confirmLabel, onClose, danger }) {
   return (
-    <div style={{ display: 'flex', gap: 10, marginTop: 24 }}>
+    <ModalFooter>
       <button onClick={onConfirm} style={{ flex: 1, background: danger ? C.coral : C.roseDark, color: '#fff', border: 'none', borderRadius: 10, padding: 13, fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>{confirmLabel}</button>
       <button onClick={onClose} style={{ flex: 1, background: C.bgWarm, color: C.muted, border: 'none', borderRadius: 10, padding: 13, fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>Cancel</button>
-    </div>
+    </ModalFooter>
   );
 }
 const inp = { width: '100%', background: '#f7f7f7', border: `1px solid ${C.border}`, borderRadius: 8, padding: '10px 14px', fontSize: 14, color: C.text, outline: 'none', boxSizing: 'border-box' };
@@ -454,7 +466,11 @@ function MedicationBuilder({ value, onChange }) {
 
   function setD(f, v) { setDraft(p => ({ ...p, [f]: v })); }
 
+  const [medTried, setMedTried] = useState(false);
+  const medNameErr = requiredError(draft.name, 'Medication name', medTried);
+
   function openAdd() {
+    setMedTried(false);
     setDraft({ name: '', dosage: '', frequency: '', instructions: '' });
     setEditingIdx(null);
     setAdding(true);
@@ -469,11 +485,14 @@ function MedicationBuilder({ value, onChange }) {
       instructions: typeof m === 'string' ? '' : m.instructions,
     });
     setEditingIdx(i);
+    setMedTried(false);
     setAdding(true);
   }
 
   function saveMed() {
+    setMedTried(true);
     if (!draft.name.trim()) return;
+    setMedTried(false);
     const entry = { name: draft.name.trim(), dosage: draft.dosage.trim(), frequency: draft.frequency.trim(), instructions: draft.instructions.trim() };
     if (editingIdx !== null) {
       const updated = [...value];
@@ -537,6 +556,7 @@ function MedicationBuilder({ value, onChange }) {
         <div style={{ background: C.bgWarm, borderRadius: 12, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div>{lbl('Medication name *')}
             <MedNameInput value={draft.name} onChange={v => setD('name', v)} customMeds={customMeds} onAddCustomMed={handleAddCustomMed} />
+            <FieldError msg={medNameErr} />
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             <div>{lbl('Dosage')}<input value={draft.dosage} onChange={e => setD('dosage', e.target.value)} placeholder="e.g. 500mg" style={smInp} /></div>
@@ -544,7 +564,7 @@ function MedicationBuilder({ value, onChange }) {
           </div>
           <div>{lbl('Instructions')}<input value={draft.instructions} onChange={e => setD('instructions', e.target.value)} placeholder="e.g. Take with food, Avoid grapefruit" style={smInp} /></div>
           <div style={{ display: 'flex', gap: 8, marginTop: 2 }}>
-            <button onClick={saveMed} disabled={!draft.name.trim()} style={{ flex: 1, background: draft.name.trim() ? C.roseDark : C.border, color: '#fff', border: 'none', borderRadius: 8, padding: '9px 0', fontSize: 13, fontWeight: 700, cursor: draft.name.trim() ? 'pointer' : 'default' }}>
+            <button onClick={saveMed} style={{ flex: 1, background: C.roseDark, color: '#fff', border: 'none', borderRadius: 8, padding: '9px 0', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
               {editingIdx !== null ? 'Save changes' : 'Add medication'}
             </button>
             <button onClick={cancelForm} style={{ flex: 1, background: C.bgWarm, color: C.muted, border: 'none', borderRadius: 8, padding: '9px 0', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>Cancel</button>
@@ -560,11 +580,11 @@ function MedicationBuilder({ value, onChange }) {
 }
 
 // ─── Shared recipient form ──────────────────────────────────────────────────────
-function RecipientForm({ values, onChange }) {
+function RecipientForm({ values, onChange, errors = {} }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-        <div>{lbl('Full name *')}<input value={values.name} onChange={e => onChange('name', e.target.value)} placeholder="Margaret Chen" style={inp} /></div>
+        <div>{lbl('Full name *')}<input value={values.name} onChange={e => onChange('name', e.target.value)} placeholder="Margaret Chen" style={{ ...inp, ...errBorder(errors.name) }} /><FieldError msg={errors.name} /></div>
         <div>{lbl('Nickname')}<input value={values.nickname} onChange={e => onChange('nickname', e.target.value)} placeholder="Mom" style={inp} /></div>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
@@ -572,10 +592,18 @@ function RecipientForm({ values, onChange }) {
         <div>{lbl('Relationship')}<input value={values.relationship} onChange={e => onChange('relationship', e.target.value)} placeholder="Parent, Sibling…" style={inp} /></div>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-        <div>{lbl('Email')}<input type="email" value={values.email} onChange={e => onChange('email', e.target.value)} placeholder="email@example.com" style={inp} /></div>
-        <div>{lbl('Phone')}<input value={values.phone} onChange={e => onChange('phone', e.target.value)} placeholder="(555) 123-4567" style={inp} /></div>
+        <div>{lbl('Email')}<input type="email" value={values.email} onChange={e => onChange('email', e.target.value)} placeholder="email@example.com" style={{ ...inp, ...errBorder(errors.email) }} /><FieldError msg={errors.email} /></div>
+        <div>{lbl('Phone')}<input type="tel" value={values.phone} onChange={e => onChange('phone', e.target.value)} placeholder="(555) 123-4567" style={{ ...inp, ...errBorder(errors.phone) }} /><FieldError msg={errors.phone} /></div>
       </div>
-      <div>{lbl('City, State')}<input value={values.location || ''} onChange={e => onChange('location', e.target.value)} placeholder="Salt Lake City, UT" style={inp} /></div>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <div>{lbl('City')}<input value={values.city || ''} onChange={e => onChange('city', e.target.value)} placeholder="Salt Lake City" style={inp} /></div>
+        <div>{lbl('State')}
+          <select value={values.state || ''} onChange={e => onChange('state', e.target.value)} style={{ ...inp, color: values.state ? C.text : C.mutedLight, cursor: 'pointer' }}>
+            <option value="">Select a state</option>
+            {US_STATES.map(st => <option key={st.code} value={st.code}>{st.name}</option>)}
+          </select>
+        </div>
+      </div>
       <div>{lbl('Conditions')}<ConditionsPicker selected={values.conditions} onChange={v => onChange('conditions', v)} /></div>
       <div>{lbl('Allergies')}<AllergiesPicker selected={values.allergies || []} onChange={v => onChange('allergies', v)} /></div>
       <div>{lbl('Medications')}<MedicationBuilder value={values.medications || []} onChange={v => onChange('medications', v)} /></div>
@@ -586,19 +614,22 @@ function RecipientForm({ values, onChange }) {
 
 // ─── Add Recipient Modal ────────────────────────────────────────────────────────
 export function AddRecipientModal({ onClose, onAdd }) {
-  const [form, setForm] = useState({ name: '', nickname: '', birthdate: '', relationship: '', email: '', phone: '', location: '', conditions: [], allergies: [], medications: [], notes: '' });
-  const [error, setError] = useState('');
+  const [form, setForm] = useState({ name: '', nickname: '', birthdate: '', relationship: '', email: '', phone: '', city: '', state: '', conditions: [], allergies: [], medications: [], notes: '' });
   function set(f, v) { setForm(p => ({ ...p, [f]: v })); }
+  const { errors, check } = useFieldErrors(sub => ({
+    name:  requiredError(form.name, 'Full name', sub),
+    email: emailError(form.email, sub),
+    phone: phoneError(form.phone, sub),
+  }));
   function handleAdd() {
-    if (!form.name.trim()) { setError('Name is required.'); return; }
-    onAdd({ id: Date.now(), name: form.name.trim(), nickname: form.nickname.trim() || form.name.split(' ')[0], birthdate: form.birthdate, relationship: form.relationship.trim() || 'Family', email: form.email.trim(), phone: form.phone.trim(), location: form.location.trim(), photo: null, conditions: form.conditions, allergies: form.allergies, medications: form.medications, insurancePlans: [], notes: form.notes.trim(), importantNumbers: [] });
+    if (!check()) return;
+    onAdd({ id: Date.now(), name: form.name.trim(), nickname: form.nickname.trim() || form.name.split(' ')[0], birthdate: form.birthdate, relationship: form.relationship.trim() || 'Family', email: form.email.trim(), phone: form.phone.trim(), city: form.city.trim(), state: form.state, location: formatCityState(form.city, form.state), photo: null, conditions: form.conditions, allergies: form.allergies, medications: form.medications, insurancePlans: [], notes: form.notes.trim(), importantNumbers: [] });
     onClose();
   }
   return (
     <ModalWrap onClose={onClose} maxWidth={520} dismissable={false}>
       <ModalHeader title="Add care recipient" onClose={onClose} dismissable={false} />
-      <RecipientForm values={form} onChange={set} />
-      {error && <p style={{ fontSize: 13, color: C.coral, marginTop: 12 }}>{error}</p>}
+      <RecipientForm values={form} onChange={set} errors={errors} />
       <ModalActions onConfirm={handleAdd} confirmLabel="Add recipient" onClose={onClose} />
     </ModalWrap>
   );
@@ -610,7 +641,11 @@ function EditRecipientModal({ recipient, onClose, onSave }) {
   const photoInputRef = useRef(null);
   const [form, setForm] = useState({
     name: recipient.name, nickname: recipient.nickname, birthdate: recipient.birthdate || '',
-    relationship: recipient.relationship, email: recipient.email, phone: recipient.phone, location: recipient.location || '',
+    relationship: recipient.relationship, email: recipient.email, phone: recipient.phone,
+    // Older recipients only have a combined "City, ST" string — split it for the form
+    ...(recipient.city || recipient.state
+      ? { city: recipient.city || '', state: recipient.state || '' }
+      : parseCityState(recipient.location)),
     conditions: [...recipient.conditions],
     allergies: [...(recipient.allergies || [])],
     // Migrate legacy string medications to objects for backward compatibility
@@ -621,8 +656,13 @@ function EditRecipientModal({ recipient, onClose, onSave }) {
     photo: recipient.photo || null,
   });
   const [photoUploading, setPhotoUploading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(''); // photo upload errors
   function set(f, v) { setForm(p => ({ ...p, [f]: v })); }
+  const { errors, check } = useFieldErrors(sub => ({
+    name:  requiredError(form.name, 'Full name', sub),
+    email: emailError(form.email, sub),
+    phone: phoneError(form.phone, sub),
+  }));
 
   async function handlePhotoChange(e) {
     const file = e.target.files?.[0];
@@ -651,8 +691,8 @@ function EditRecipientModal({ recipient, onClose, onSave }) {
   }
 
   function handleSave() {
-    if (!form.name.trim()) { setError('Name is required.'); return; }
-    onSave({ ...recipient, name: form.name.trim(), nickname: form.nickname.trim() || form.name.split(' ')[0], birthdate: form.birthdate, relationship: form.relationship.trim() || 'Family', email: form.email.trim(), phone: form.phone.trim(), location: form.location.trim(), conditions: form.conditions, allergies: form.allergies, medications: form.medications, notes: form.notes.trim(), photo: form.photo });
+    if (!check()) return;
+    onSave({ ...recipient, name: form.name.trim(), nickname: form.nickname.trim() || form.name.split(' ')[0], birthdate: form.birthdate, relationship: form.relationship.trim() || 'Family', email: form.email.trim(), phone: form.phone.trim(), city: form.city.trim(), state: form.state, location: formatCityState(form.city, form.state), conditions: form.conditions, allergies: form.allergies, medications: form.medications, notes: form.notes.trim(), photo: form.photo });
     onClose();
   }
   return (
@@ -680,9 +720,9 @@ function EditRecipientModal({ recipient, onClose, onSave }) {
           JPG, PNG, WebP or GIF · Max 20 MB<br />
           <span style={{ fontSize: 10 }}>iPhone users: share photo as JPEG from Photos app</span>
         </p>
+        <FieldError msg={error} style={{ textAlign: 'center' }} />
       </div>
-      <RecipientForm values={form} onChange={set} />
-      {error && <p style={{ fontSize: 13, color: C.coral, marginTop: 12 }}>{error}</p>}
+      <RecipientForm values={form} onChange={set} errors={errors} />
       <ModalActions onConfirm={handleSave} confirmLabel="Save changes" onClose={onClose} />
     </ModalWrap>
   );
@@ -854,7 +894,7 @@ function MedicationsDiffModal({ diff, r, onClose, onEdit }) {
           ))}
         </div>
       )}
-      <div style={{ display: 'flex', gap: 10, marginTop: 20 }}>
+      <ModalFooter>
         {!noDiff && (
           <button onClick={handleApply} disabled={totalChanges === 0}
             style={{ flex: 1, background: totalChanges > 0 ? C.roseDark : C.border, color: '#fff', border: 'none', borderRadius: 10, padding: 13, fontSize: 14, fontWeight: 700, cursor: totalChanges > 0 ? 'pointer' : 'default' }}>
@@ -864,17 +904,20 @@ function MedicationsDiffModal({ diff, r, onClose, onEdit }) {
         <button onClick={onClose} style={{ flex: 1, background: C.bgWarm, color: C.muted, border: 'none', borderRadius: 10, padding: 13, fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>
           {noDiff ? 'Close' : 'Cancel'}
         </button>
-      </div>
+      </ModalFooter>
     </ModalWrap>
   );
 }
 
 function AddDoctorModal({ recipientId, onClose, onAdd }) {
   const [form, setForm] = useState({ name: '', specialty: '', phone: '', address: '', notes: '' });
-  const [error, setError] = useState('');
   function set(f, v) { setForm(p => ({ ...p, [f]: v })); }
+  const { errors, check } = useFieldErrors(sub => ({
+    name:  requiredError(form.name, 'Name', sub),
+    phone: phoneError(form.phone, sub),
+  }));
   function handleAdd() {
-    if (!form.name.trim()) { setError('Name is required.'); return; }
+    if (!check()) return;
     onAdd({ id: Date.now(), recipientId, name: form.name.trim(), specialty: form.specialty.trim(), phone: form.phone.trim(), address: form.address.trim(), notes: form.notes.trim() });
     onClose();
   }
@@ -883,16 +926,15 @@ function AddDoctorModal({ recipientId, onClose, onAdd }) {
       <ModalHeader title="Add care team member" onClose={onClose} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          <div>{lbl('Name *')}<input value={form.name} onChange={e => set('name', e.target.value)} placeholder="Dr. Sarah Kim" style={inp} /></div>
+          <div>{lbl('Name *')}<input value={form.name} onChange={e => set('name', e.target.value)} placeholder="Dr. Sarah Kim" style={{ ...inp, ...errBorder(errors.name) }} /><FieldError msg={errors.name} /></div>
           <div>{lbl('Specialty')}<input value={form.specialty} onChange={e => set('specialty', e.target.value)} placeholder="Primary Care" style={inp} /></div>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          <div>{lbl('Phone')}<input value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="(555) 200-1000" style={inp} /></div>
+          <div>{lbl('Phone')}<input type="tel" value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="(555) 200-1000" style={{ ...inp, ...errBorder(errors.phone) }} /><FieldError msg={errors.phone} /></div>
           <div>{lbl('Address / Location')}<input value={form.address} onChange={e => set('address', e.target.value)} placeholder="123 Main St, Suite 1" style={inp} /></div>
         </div>
         <div>{lbl('Notes')}<textarea value={form.notes} onChange={e => set('notes', e.target.value)} placeholder="Any notes about this provider…" rows={2} style={{ ...inp, resize: 'vertical', lineHeight: 1.6 }} /></div>
       </div>
-      {error && <p style={{ fontSize: 13, color: C.coral, marginTop: 12 }}>{error}</p>}
       <ModalActions onConfirm={handleAdd} confirmLabel="Add to care team" onClose={onClose} />
     </ModalWrap>
   );
@@ -988,11 +1030,13 @@ function AddAppointmentModal({ recipient, doctors, onClose, onAdd }) {
   const recipientId = recipient?.id;
   const [form, setForm] = useState({ title: '', date: '', time: '', doctor: '', location: '' });
   const [transport, setTransport] = useState(EMPTY_TRANSPORT);
-  const [error, setError] = useState('');
   function set(f, v) { setForm(p => ({ ...p, [f]: v })); }
+  const { errors, check } = useFieldErrors(sub => ({
+    title: requiredError(form.title, 'Title', sub),
+    date:  requiredError(form.date, 'Date', sub),
+  }));
   function handleAdd() {
-    if (!form.title.trim()) { setError('Title is required.'); return; }
-    if (!form.date)         { setError('Date is required.'); return; }
+    if (!check()) return;
     onAdd({ id: Date.now(), recipientId, title: form.title.trim(), date: form.date, time: fmt24(form.time), doctor: form.doctor.trim(), location: form.location.trim(), transport });
     onClose();
   }
@@ -1001,9 +1045,9 @@ function AddAppointmentModal({ recipient, doctors, onClose, onAdd }) {
     <ModalWrap onClose={onClose}>
       <ModalHeader title="Add appointment" onClose={onClose} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <div>{lbl('Title *')}<input value={form.title} onChange={e => set('title', e.target.value)} placeholder="Cardiology Follow-up" style={inp} /></div>
+        <div>{lbl('Title *')}<input value={form.title} onChange={e => set('title', e.target.value)} placeholder="Cardiology Follow-up" style={{ ...inp, ...errBorder(errors.title) }} /><FieldError msg={errors.title} /></div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          <div>{lbl('Date *')}<input type="date" value={form.date} onChange={e => set('date', e.target.value)} style={inp} /></div>
+          <div>{lbl('Date *')}<input type="date" value={form.date} onChange={e => set('date', e.target.value)} style={{ ...inp, ...errBorder(errors.date) }} /><FieldError msg={errors.date} /></div>
           <div>{lbl('Time')}<input type="time" value={form.time} onChange={e => set('time', e.target.value)} style={inp} /></div>
         </div>
         <div>
@@ -1014,7 +1058,6 @@ function AddAppointmentModal({ recipient, doctors, onClose, onAdd }) {
         <div>{lbl('Location')}<input value={form.location} onChange={e => set('location', e.target.value)} placeholder="City Medical Center, Suite 302" style={inp} /></div>
         <TransportSection transport={transport} onChange={setTransport} conditions={recipient?.conditions} />
       </div>
-      {error && <p style={{ fontSize: 13, color: C.coral, marginTop: 12 }}>{error}</p>}
       <ModalActions onConfirm={handleAdd} confirmLabel="Add appointment" onClose={onClose} />
     </ModalWrap>
   );
@@ -1030,11 +1073,13 @@ function EditAppointmentModal({ appointment, doctors, recipient, onClose, onSave
     location: appointment.location || '',
   });
   const [transport, setTransport] = useState(appointment.transport || EMPTY_TRANSPORT);
-  const [error, setError] = useState('');
   function set(f, v) { setForm(p => ({ ...p, [f]: v })); }
+  const { errors, check } = useFieldErrors(sub => ({
+    title: requiredError(form.title, 'Title', sub),
+    date:  requiredError(form.date, 'Date', sub),
+  }));
   function handleSave() {
-    if (!form.title.trim()) { setError('Title is required.'); return; }
-    if (!form.date)         { setError('Date is required.'); return; }
+    if (!check()) return;
     onSave({ ...form, title: form.title.trim(), time: fmt24(form.time), doctor: form.doctor.trim(), location: form.location.trim(), transport });
     onClose();
   }
@@ -1043,9 +1088,9 @@ function EditAppointmentModal({ appointment, doctors, recipient, onClose, onSave
     <ModalWrap onClose={onClose}>
       <ModalHeader title="Edit appointment" onClose={onClose} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <div>{lbl('Title *')}<input value={form.title} onChange={e => set('title', e.target.value)} placeholder="Cardiology Follow-up" style={inp} /></div>
+        <div>{lbl('Title *')}<input value={form.title} onChange={e => set('title', e.target.value)} placeholder="Cardiology Follow-up" style={{ ...inp, ...errBorder(errors.title) }} /><FieldError msg={errors.title} /></div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-          <div>{lbl('Date *')}<input type="date" value={form.date} onChange={e => set('date', e.target.value)} style={inp} /></div>
+          <div>{lbl('Date *')}<input type="date" value={form.date} onChange={e => set('date', e.target.value)} style={{ ...inp, ...errBorder(errors.date) }} /><FieldError msg={errors.date} /></div>
           <div>{lbl('Time')}<input type="time" value={form.time} onChange={e => set('time', e.target.value)} style={inp} /></div>
         </div>
         <div>
@@ -1061,7 +1106,6 @@ function EditAppointmentModal({ appointment, doctors, recipient, onClose, onSave
           apptDetails={{ title: form.title, date: form.date, time: fmt24(form.time), location: form.location, doctor: form.doctor, recipientName: recipient?.name }}
         />
       </div>
-      {error && <p style={{ fontSize: 13, color: C.coral, marginTop: 12 }}>{error}</p>}
       <ModalActions onConfirm={handleSave} confirmLabel="Save changes" onClose={onClose} />
     </ModalWrap>
   );
@@ -1071,9 +1115,12 @@ function EditAppointmentModal({ appointment, doctors, recipient, onClose, onSave
 function AddPhoneModal({ onClose, onAdd }) {
   const [label, setLabel]   = useState('');
   const [number, setNumber] = useState('');
-  const [error, setError]   = useState('');
+  const { errors, check } = useFieldErrors(sub => ({
+    label:  requiredError(label, 'Label', sub),
+    number: firstError(requiredError(number, 'Phone number', sub), phoneError(number, sub)),
+  }));
   function handleAdd() {
-    if (!label.trim() || !number.trim()) { setError('Both fields are required.'); return; }
+    if (!check()) return;
     onAdd({ label: label.trim(), number: number.trim() });
     onClose();
   }
@@ -1081,10 +1128,9 @@ function AddPhoneModal({ onClose, onAdd }) {
     <ModalWrap onClose={onClose} maxWidth={400}>
       <ModalHeader title="Add phone number" onClose={onClose} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <div>{lbl('Label *')}<input value={label} onChange={e => setLabel(e.target.value)} placeholder="Dr. Kim's office" style={inp} /></div>
-        <div>{lbl('Phone number *')}<input value={number} onChange={e => setNumber(e.target.value)} placeholder="(555) 200-1000" style={inp} /></div>
+        <div>{lbl('Label *')}<input value={label} onChange={e => setLabel(e.target.value)} placeholder="Dr. Kim's office" style={{ ...inp, ...errBorder(errors.label) }} /><FieldError msg={errors.label} /></div>
+        <div>{lbl('Phone number *')}<input type="tel" value={number} onChange={e => setNumber(e.target.value)} placeholder="(555) 200-1000" style={{ ...inp, ...errBorder(errors.number) }} /><FieldError msg={errors.number} /></div>
       </div>
-      {error && <p style={{ fontSize: 13, color: C.coral, marginTop: 12 }}>{error}</p>}
       <ModalActions onConfirm={handleAdd} confirmLabel="Add number" onClose={onClose} />
     </ModalWrap>
   );
@@ -1267,10 +1313,13 @@ function AddChangeModal({ recipient, recipientId, onClose, onAdd }) {
   const [guidanceError, setGuidanceError] = useState(null);
 
   const ct = CHANGE_TYPES.find(c => c.id === type);
+  const { errors: changeErrors, check: checkChange } = useFieldErrors(sub => ({
+    title: requiredError(title, 'Summary', sub),
+  }));
   const placeholder = ct?.id === 'health' ? 'e.g. A1C improved to 6.8' : ct?.id === 'location' ? 'e.g. Moved to Sunrise Assisted Living' : ct?.id === 'medication' ? 'e.g. Started Lisinopril 10mg' : 'e.g. Notable update…';
 
   function handleSave() {
-    if (!title.trim()) return;
+    if (!checkChange()) return;
     const change = { recipientId, type, title: title.trim(), details: details.trim(), date, createdAt: new Date().toISOString() };
     onAdd(change);
     setSavedChange(change);
@@ -1326,7 +1375,9 @@ function AddChangeModal({ recipient, recipientId, onClose, onAdd }) {
             Get guidance from Aiden
           </button>
         </div>
-        <button onClick={onClose} style={{ width: '100%', background: 'none', border: 'none', color: C.mutedLight, fontSize: 14, cursor: 'pointer', padding: '8px 0' }}>Done</button>
+        <ModalFooter>
+          <button onClick={onClose} style={{ width: '100%', background: 'none', border: 'none', color: C.mutedLight, fontSize: 14, cursor: 'pointer', padding: '8px 0' }}>Done</button>
+        </ModalFooter>
       </ModalWrap>
     );
   }
@@ -1354,10 +1405,12 @@ function AddChangeModal({ recipient, recipientId, onClose, onAdd }) {
               <div style={{ width: 40, height: 40, background: 'linear-gradient(135deg, #dde8f6, #f0dde6)', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Heart size={16} color={C.roseDark} /></div>
               <p style={{ fontFamily: serif, fontSize: 15, color: C.text, lineHeight: 1.4 }}>Guidance for {recipient?.nickname || recipient?.name?.split(' ')[0] || 'your care recipient'}</p>
             </div>
-            <div style={{ marginBottom: 20 }}>{renderMarkdown(guidanceText)}</div>
-            <button onClick={onClose} style={{ width: '100%', background: C.bgWarm, border: 'none', borderRadius: 12, padding: '12px 0', fontSize: 14, fontWeight: 600, color: C.muted, cursor: 'pointer' }}>Done</button>
+            <div>{renderMarkdown(guidanceText)}</div>
           </div>
         )}
+        <ModalFooter>
+          <button onClick={onClose} style={{ width: '100%', background: C.bgWarm, border: 'none', borderRadius: 12, padding: '12px 0', fontSize: 14, fontWeight: 600, color: C.muted, cursor: 'pointer' }}>Done</button>
+        </ModalFooter>
       </ModalWrap>
     );
   }
@@ -1378,7 +1431,8 @@ function AddChangeModal({ recipient, recipientId, onClose, onAdd }) {
       </div>
       <div style={{ marginBottom: 14 }}>
         <SectionLabel>Summary</SectionLabel>
-        <input value={title} onChange={e => setTitle(e.target.value)} placeholder={placeholder} style={inp} />
+        <input value={title} onChange={e => setTitle(e.target.value)} placeholder={placeholder} style={{ ...inp, ...errBorder(changeErrors.title) }} />
+        <FieldError msg={changeErrors.title} />
       </div>
       <div style={{ marginBottom: 14 }}>
         <SectionLabel>Date</SectionLabel>
@@ -2171,7 +2225,7 @@ export default function Care({
       {recipients.length === 0 ? (
         <div style={{ textAlign: 'center', padding: '48px 24px 40px' }}>
           {/* Illustration */}
-          <svg width="160" height="120" viewBox="0 0 160 120" fill="none" xmlns="http://www.w3.org/2000/svg" style={{ marginBottom: 28 }}>
+          <svg width="160" height="120" viewBox="0 0 160 120" fill="none" xmlns="http://www.w3.org/2000/svg" style={{ display: 'block', margin: '0 auto 28px' }}>
             {/* Background circle */}
             <circle cx="80" cy="60" r="52" fill={C.roseLight} />
             {/* Left figure */}

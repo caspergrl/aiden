@@ -5,6 +5,8 @@ import {
 } from 'lucide-react';
 import { Dialog } from '@base-ui-components/react/dialog';
 import { C, serif, shadowSm, radius } from '../../theme';
+import ModalFooter from '../../components/ModalFooter';
+import { useFieldErrors, FieldError, ERROR_RED, requiredError, urlError, firstError, emailError, phoneError } from '../../validation';
 
 const CATEGORIES = ['Medical', 'Legal', 'Caregiver Support', 'Financial', 'Community', 'Other'];
 
@@ -74,13 +76,16 @@ function ResourceModal({ initial, onClose, onSave }) {
     description: initial?.description || '',
     category:    initial?.category    || '',
   });
-  const [urlErr, setUrlErr] = useState('');
+  const { errors, check } = useFieldErrors(sub => ({
+    title: requiredError(form.title, 'Title', sub),
+    url:   firstError(requiredError(form.url, 'URL', sub), urlError(form.url, sub)),
+  }));
+  const urlErr = errors.url;
 
-  function set(k, v) { setForm(f => ({ ...f, [k]: v })); if (k === 'url') setUrlErr(''); }
+  function set(k, v) { setForm(f => ({ ...f, [k]: v })); }
 
   function handleSave() {
-    if (!form.title.trim()) return;
-    if (!form.url.trim()) { setUrlErr('Please enter a URL.'); return; }
+    if (!check()) return;
     onSave({ ...form, url: normalizeUrl(form.url) });
     onClose();
   }
@@ -91,7 +96,7 @@ function ResourceModal({ initial, onClose, onSave }) {
       onChange: e => set(key, e.target.value),
       placeholder,
       style: {
-        width: '100%', border: `1px solid ${key === 'url' && urlErr ? '#c85c55' : C.border}`,
+        width: '100%', border: `1px solid ${errors[key] ? ERROR_RED : C.border}`,
         borderRadius: 10, padding: '10px 14px', fontSize: 14, color: C.text,
         outline: 'none', background: '#fff', boxSizing: 'border-box',
         fontFamily: 'inherit', resize: multiline ? 'vertical' : 'none',
@@ -105,7 +110,7 @@ function ResourceModal({ initial, onClose, onSave }) {
       <Dialog.Portal>
         <Dialog.Backdrop style={{ position: 'fixed', inset: 0, background: 'rgba(38,32,26,0.5)', zIndex: 200 }} />
         <Dialog.Popup style={{ position: 'fixed', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20, zIndex: 201 }}>
-      <div style={{ background: '#fff', borderRadius: 20, padding: 28, width: '100%', maxWidth: 480, boxShadow: '0 8px 40px rgba(0,0,0,0.18)' }}>
+      <div style={{ background: '#fff', borderRadius: 20, padding: '28px 28px 0', width: '100%', maxWidth: 480, maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 8px 40px rgba(0,0,0,0.18)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 22 }}>
           <h2 style={{ fontFamily: serif, fontSize: 22, color: C.text }}>{initial ? 'Edit resource' : 'Add resource link'}</h2>
           <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4 }}>
@@ -117,11 +122,12 @@ function ResourceModal({ initial, onClose, onSave }) {
           <div>
             <label style={{ fontSize: 12, fontWeight: 700, color: C.muted, letterSpacing: 0.5, textTransform: 'uppercase', display: 'block', marginBottom: 6 }}>Title *</label>
             {inp('e.g. Medicare Plan Finder', 'title')}
+            <FieldError msg={errors.title} />
           </div>
           <div>
             <label style={{ fontSize: 12, fontWeight: 700, color: C.muted, letterSpacing: 0.5, textTransform: 'uppercase', display: 'block', marginBottom: 6 }}>URL *</label>
             {inp('https://example.com', 'url', 'url')}
-            {urlErr && <p style={{ fontSize: 12, color: '#c85c55', marginTop: 4 }}>{urlErr}</p>}
+            <FieldError msg={urlErr} />
           </div>
           <div>
             <label style={{ fontSize: 12, fontWeight: 700, color: C.muted, letterSpacing: 0.5, textTransform: 'uppercase', display: 'block', marginBottom: 6 }}>Description</label>
@@ -140,13 +146,13 @@ function ResourceModal({ initial, onClose, onSave }) {
           </div>
         </div>
 
-        <div style={{ display: 'flex', gap: 10, marginTop: 24 }}>
+        <ModalFooter pad={28}>
           <button onClick={onClose} style={{ flex: 1, padding: '11px 0', border: 'none', borderRadius: 12, background: C.bgWarm, color: C.muted, fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>Cancel</button>
-          <button onClick={handleSave} disabled={!form.title.trim() || !form.url.trim()}
-            style={{ flex: 2, padding: '11px 0', border: 'none', borderRadius: 12, background: form.title.trim() && form.url.trim() ? `linear-gradient(135deg, ${C.rose}, ${C.roseDark})` : C.border, color: '#fff', fontSize: 14, fontWeight: 700, cursor: form.title.trim() && form.url.trim() ? 'pointer' : 'default', transition: 'background 0.15s' }}>
+          <button onClick={handleSave}
+            style={{ flex: 2, padding: '11px 0', border: 'none', borderRadius: 12, background: `linear-gradient(135deg, ${C.rose}, ${C.roseDark})`, color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>
             {initial ? 'Save changes' : 'Add link'}
           </button>
-        </div>
+        </ModalFooter>
       </div>
         </Dialog.Popup>
       </Dialog.Portal>
@@ -159,6 +165,7 @@ function ShareModal({ resource, recipients, onClose }) {
   const [method, setMethod]         = useState('sms'); // 'sms' | 'email'
   const [selRecip, setSelRecip]     = useState([]);    // recipient ids
   const [customInput, setCustomInput] = useState('');
+  const [customErr, setCustomErr]     = useState('');
   const [customList, setCustomList] = useState([]);    // { contact, method }
   const [sent, setSent]             = useState(false);
 
@@ -171,7 +178,10 @@ function ShareModal({ resource, recipients, onClose }) {
 
   function addCustom() {
     const val = customInput.trim();
-    if (!val) return;
+    if (!val) { setCustomErr(method === 'email' ? 'Enter an email address' : 'Enter a phone number'); return; }
+    const err = val.includes('@') ? emailError(val) : phoneError(val);
+    if (err) { setCustomErr(err); return; }
+    setCustomErr('');
     if (customList.find(c => c.contact === val)) { setCustomInput(''); return; }
     const detectedMethod = isEmail(val) ? 'email' : 'sms';
     setCustomList(p => [...p, { contact: val, method: detectedMethod }]);
@@ -221,7 +231,7 @@ function ShareModal({ resource, recipients, onClose }) {
       <Dialog.Portal>
         <Dialog.Backdrop style={{ position: 'fixed', inset: 0, background: 'rgba(38,32,26,0.5)', zIndex: 200 }} />
         <Dialog.Popup style={{ position: 'fixed', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20, zIndex: 201 }}>
-      <div style={{ background: '#fff', borderRadius: 20, padding: 28, width: '100%', maxWidth: 480, boxShadow: '0 8px 40px rgba(0,0,0,0.18)', maxHeight: '90vh', overflowY: 'auto' }}>
+      <div style={{ background: '#fff', borderRadius: 20, padding: '28px 28px 0', width: '100%', maxWidth: 480, boxShadow: '0 8px 40px rgba(0,0,0,0.18)', maxHeight: '90vh', overflowY: 'auto' }}>
         {/* Header */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
           <div>
@@ -275,16 +285,17 @@ function ShareModal({ resource, recipients, onClose }) {
           <div style={{ display: 'flex', gap: 8 }}>
             <input
               value={customInput}
-              onChange={e => setCustomInput(e.target.value)}
+              onChange={e => { setCustomInput(e.target.value); setCustomErr(''); }}
               onKeyDown={e => { if (e.key === 'Enter') addCustom(); }}
               placeholder={method === 'sms' ? 'Phone number' : 'Email address'}
-              style={{ flex: 1, border: `1px solid ${C.border}`, borderRadius: 10, padding: '9px 14px', fontSize: 14, color: C.text, outline: 'none', background: '#fff' }}
+              style={{ flex: 1, border: `1px solid ${customErr ? ERROR_RED : C.border}`, borderRadius: 10, padding: '9px 14px', fontSize: 14, color: C.text, outline: 'none', background: '#fff' }}
             />
-            <button onClick={addCustom} disabled={!customInput.trim()}
-              style={{ background: customInput.trim() ? C.roseDark : C.border, color: '#fff', border: 'none', borderRadius: 10, padding: '9px 16px', fontWeight: 700, cursor: customInput.trim() ? 'pointer' : 'default', fontSize: 13 }}>
+            <button onClick={addCustom}
+              style={{ background: C.roseDark, color: '#fff', border: 'none', borderRadius: 10, padding: '9px 16px', fontWeight: 700, cursor: 'pointer', fontSize: 13 }}>
               Add
             </button>
           </div>
+          <FieldError msg={customErr} />
           {/* Custom contacts list */}
           {customList.length > 0 && (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7, marginTop: 10 }}>
@@ -302,8 +313,9 @@ function ShareModal({ resource, recipients, onClose }) {
         </div>
 
         {/* Send */}
+        <ModalFooter pad={28}>
         {sent ? (
-          <div style={{ textAlign: 'center', padding: '14px 0', fontSize: 15, fontWeight: 700, color: C.sage }}>
+          <div style={{ flex: 1, textAlign: 'center', padding: '14px 0', fontSize: 15, fontWeight: 700, color: C.sage }}>
             ✓ Opened in your {method === 'email' ? 'email app' : 'messages app'}
           </div>
         ) : (
@@ -312,6 +324,7 @@ function ShareModal({ resource, recipients, onClose }) {
             Share link
           </button>
         )}
+        </ModalFooter>
       </div>
         </Dialog.Popup>
       </Dialog.Portal>

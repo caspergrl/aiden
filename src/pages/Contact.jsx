@@ -3,6 +3,7 @@ import { Send, CheckCircle, Mail } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import { C, serif } from '../theme';
+import { useFieldErrors, FieldError, errBorder, requiredError, emailError, firstError } from '../validation';
 
 const FORMSPREE_ID = 'mojbqabj'; // ← replace with your Formspree form ID
 
@@ -25,14 +26,17 @@ export default function Contact() {
   const [error, setError]     = useState('');
 
   function set(f, v) { setForm(p => ({ ...p, [f]: v })); }
+  const { errors, check } = useFieldErrors(sub => ({
+    name:    requiredError(form.name, 'Full name', sub),
+    email:   firstError(requiredError(form.email, 'Email address', sub), emailError(form.email, sub)),
+    message: requiredError(form.message, 'Message', sub),
+  }));
 
   async function handleSubmit(e) {
     e.preventDefault();
 
     // Client-side validation
-    if (!form.name.trim())    { setError('Please enter your name.');    return; }
-    if (!form.email.trim())   { setError('Please enter your email.');   return; }
-    if (!form.message.trim()) { setError('Please enter a message.');    return; }
+    if (!check()) return;
 
     setError('');
     setStatus('sending');
@@ -102,8 +106,9 @@ export default function Contact() {
                   onChange={e => set('name', e.target.value)}
                   placeholder="Jane Smith"
                   required
-                  style={inp}
+                  style={{ ...inp, ...errBorder(errors.name) }}
                 />
+                <FieldError msg={errors.name} />
               </div>
 
               <div>
@@ -116,8 +121,9 @@ export default function Contact() {
                   onChange={e => set('email', e.target.value)}
                   placeholder="jane@example.com"
                   required
-                  style={inp}
+                  style={{ ...inp, ...errBorder(errors.email) }}
                 />
+                <FieldError msg={errors.email} />
               </div>
 
               <div>
@@ -130,8 +136,9 @@ export default function Contact() {
                   placeholder="Tell us what's on your mind…"
                   required
                   rows={6}
-                  style={{ ...inp, resize: 'vertical', lineHeight: 1.7 }}
+                  style={{ ...inp, resize: 'vertical', lineHeight: 1.7, ...errBorder(errors.message) }}
                 />
+                <FieldError msg={errors.message} />
               </div>
 
               {error && (
