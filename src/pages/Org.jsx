@@ -80,7 +80,8 @@ export function UpgradeModal({ onClose, onUpgraded }) {
         uid: user.uid, email: user.email, name: profile?.name || '',
         role: 'owner', addedAt: serverTimestamp(), addedBy: user.uid,
       });
-      batch.update(userRef, { orgId, orgRole: 'owner', plan: 'business' });
+      // merge (not update) so accounts whose profile doc was never created still work
+      batch.set(userRef, { orgId, orgRole: 'owner', plan: 'business' }, { merge: true });
       await batch.commit();
 
       const newOrg = { id: orgId, name: orgName.trim(), type: orgType, ownerId: user.uid, plan: 'business' };
@@ -291,10 +292,10 @@ export default function Org() {
       });
       batch.delete(doc(db, 'organizations', org.id));
       batch.update(doc(db, 'users', user.uid), { orgId: null, orgRole: null, plan: 'personal' });
+      // Cancel pending invites in the same batch — afterwards we're no longer an
+      // org admin, so security rules would refuse separate updates
+      pendingInvites.forEach(inv => batch.update(doc(db, 'orgInvites', inv.id), { status: 'cancelled' }));
       await batch.commit();
-      for (const inv of pendingInvites) {
-        await updateDoc(doc(db, 'orgInvites', inv.id), { status: 'cancelled' });
-      }
       setOrg(null); setOrgRole(null);
       setProfile(p => ({ ...p, orgId: null, orgRole: null, plan: 'personal' }));
       navigate('/account');

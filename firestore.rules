@@ -2,84 +2,120 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // ── Helpers ────────────────────────────────────────────────────────────────
+    function signedIn() {
+      return request.auth != null;
+    }
+    function myEmail() {
+      return request.auth.token.email.lower();
+    }
+    // Aiden staff (role: 'admin' on their user doc, set via Console / Admin SDK)
+    function isAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') == 'admin';
+    }
+    function memberDoc(orgId) {
+      return /databases/$(database)/documents/organizations/$(orgId)/members/$(request.auth.uid);
+    }
+    function isOrgAdminOf(orgId) {
+      return signedIn() && exists(memberDoc(orgId))
+        && get(memberDoc(orgId)).data.role in ['owner', 'admin'];
+    }
+
+    // ── Users ──────────────────────────────────────────────────────────────────
     // Each user owns their own document and ALL subcollections beneath it.
-    // SECURITY: role and status fields may ONLY be written via the Admin SDK
-    // (Firebase Console or a trusted Cloud Function) — never by the client.
+    // SECURITY: a user can never give themselves a role or status other than
+    // the defaults; only Aiden admins (or the Admin SDK) can change those.
     match /users/{userId} {
-      allow read: if request.auth != null && request.auth.uid == userId;
+      function isOwner() {
+        return signedIn() && request.auth.uid == userId;
+      }
 
-      // Allow creating the user doc, but client cannot set role or status
-      allow create: if request.auth != null
-                   && request.auth.uid == userId
-                   && !request.resource.data.keys().hasAny(['role', 'status']);
+      allow read: if isOwner() || isAdmin();
 
-      // Allow updating the user doc, but client cannot change role or status
-      // orgId, orgRole, and plan are all permitted to change
-      allow update: if request.auth != null
-                   && request.auth.uid == userId
-                   && !request.resource.data.diff(resource.data).affectedKeys()
-                        .hasAny(['role', 'status']);
+      // Sign-up may include the default role/status, nothing else
+      allow create: if isOwner()
+        && request.resource.data.get('role', 'user') == 'user'
+        && request.resource.data.get('status', 'active') == 'active';
+
+      // Owners can update everything except role and status; admins anything
+      allow update: if (isOwner()
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'status']))
+        || isAdmin();
+
+      // Account deletion (owner) and admin removal
+      allow delete: if isOwner() || isAdmin();
 
       // Subcollections (appointments, recipients, medications, etc.) are
       // fully owned by the authenticated user
       match /{subcollection}/{docId} {
-        allow read, write: if request.auth != null && request.auth.uid == userId;
+        allow read, write: if isOwner();
       }
     }
 
     // ── Organizations ──────────────────────────────────────────────────────────
     match /organizations/{orgId} {
       function isMember() {
-        return request.auth != null &&
-          exists(/databases/$(database)/documents/organizations/$(orgId)/members/$(request.auth.uid));
-      }
-      function memberRole() {
-        return get(/databases/$(database)/documents/organizations/$(orgId)/members/$(request.auth.uid)).data.role;
-      }
-      function isOrgAdmin() {
-        return request.auth != null && isMember() && memberRole() in ['owner', 'admin'];
+        return signedIn() && exists(memberDoc(orgId));
       }
 
       allow read:   if isMember();
-      allow create: if request.auth != null;  // creator sets themselves as owner in client
-      allow update: if isOrgAdmin();
-      allow delete: if request.auth != null && isMember() && memberRole() == 'owner';
+      // The creator must name themselves as owner
+      allow create: if signedIn() && request.resource.data.ownerId == request.auth.uid;
+      allow update: if isOrgAdminOf(orgId);
+      allow delete: if isMember() && get(memberDoc(orgId)).data.role == 'owner';
 
       match /members/{memberId} {
+        function isSelf() {
+          return signedIn() && request.auth.uid == memberId;
+        }
+        // Creating an org: the owner adds themselves in the same batch
+        function isFoundingOwner() {
+          return isSelf()
+            && request.resource.data.role == 'owner'
+            && getAfter(/databases/$(database)/documents/organizations/$(orgId)).data.ownerId == request.auth.uid;
+        }
+        // Accepting an invite: must reference a pending invite for this org,
+        // sent to this user's email, for the same role
+        function acceptsInvite() {
+          let invite = get(/databases/$(database)/documents/orgInvites/$(request.resource.data.inviteId)).data;
+          return isSelf()
+            && invite.orgId == orgId
+            && invite.email.lower() == myEmail()
+            && invite.status == 'pending'
+            && request.resource.data.role == invite.role;
+        }
+
         allow read:   if isMember();
-        allow write:  if isOrgAdmin();
-        // Allow a member to delete their own record (leave org)
-        allow delete: if request.auth != null && request.auth.uid == memberId;
+        allow create: if isOrgAdminOf(orgId) || isFoundingOwner() || acceptsInvite();
+        allow update: if isOrgAdminOf(orgId);
+        // Admins remove members; a member can remove themselves (leave org)
+        allow delete: if isOrgAdminOf(orgId) || isSelf();
       }
     }
 
     // ── Public share links (medications list) ──────────────────────────────────
     match /shareLinks/{token} {
       allow read: if true;
-      allow write: if request.auth != null;
+      allow write: if signedIn();
     }
 
     // ── Org invites ────────────────────────────────────────────────────────────
     match /orgInvites/{inviteId} {
-      function invitedOrgAdmin() {
-        return request.auth != null &&
-          get(/databases/$(database)/documents/organizations/$(resource.data.orgId)/members/$(request.auth.uid)).data.role in ['owner', 'admin'];
-      }
+      // Only an org's owners/admins can invite people to it
+      allow create: if isOrgAdminOf(request.resource.data.orgId);
 
-      // Any authenticated user can create an invite
-      allow create: if request.auth != null;
-
-      // The invited user (by email) or an org admin can read
-      allow read: if request.auth != null && (
-        resource.data.email == request.auth.token.email ||
-        invitedOrgAdmin()
+      // The invited person (by email) or the org's admins can read
+      allow read: if signedIn() && (
+        resource.data.email == myEmail() || isOrgAdminOf(resource.data.orgId)
       );
 
-      // The invited user can accept; org admins can cancel
-      allow update: if request.auth != null && (
-        resource.data.email == request.auth.token.email ||
-        invitedOrgAdmin()
+      // The invited person accepts; org admins cancel
+      allow update: if signedIn() && (
+        resource.data.email == myEmail() || isOrgAdminOf(resource.data.orgId)
       );
+      allow delete: if signedIn() && isOrgAdminOf(resource.data.orgId);
     }
 
   }
