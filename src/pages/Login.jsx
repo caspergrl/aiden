@@ -9,6 +9,7 @@ import { Eye, EyeOff } from 'lucide-react';
 import { auth, db } from '../firebase';
 import { useAuth } from '../App';
 import { serif, sans } from '../theme';
+import { sendBrandedVerification } from '../sendVerification';
 import { useFieldErrors, FieldError, errBorder, requiredError, emailError, firstError } from '../validation';
 
 // Which field each auth error belongs under
@@ -85,11 +86,18 @@ export default function Login() {
         await signInWithEmailAndPassword(auth, email.trim(), password);
       } else {
         const { user: u } = await createUserWithEmailAndPassword(auth, email.trim(), password);
+        // Send the verification email first so a profile-save problem can't stop
+        // it. If sending fails, the account still exists — the verify screen
+        // shows the reason and lets them resend.
+        try {
+          await sendBrandedVerification(u);
+        } catch (verr) {
+          console.error('Verification email failed:', verr?.code, verr?.message);
+        }
         await setDoc(doc(db, 'users', u.uid), {
           uid: u.uid, email: u.email, name: name.trim() || '',
           role: 'user', status: 'active', createdAt: serverTimestamp(),
         });
-        await sendEmailVerification(u, { url: 'https://aidencare.co', handleCodeInApp: false });
       }
       navigate('/home');
     } catch (e) {
