@@ -96,9 +96,16 @@ service cloud.firestore {
     }
 
     // ── Public share links (medications list) ──────────────────────────────────
+    // Anyone with the link can open it until it expires (30 days). Links
+    // without an expiry (created before expiry existed) can't be opened.
     match /shareLinks/{token} {
-      allow read: if true;
-      allow write: if signedIn();
+      allow get: if resource.data.expiresAt is timestamp
+        && request.time < resource.data.expiresAt;
+      allow create: if signedIn()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt <= request.time + duration.value(31, 'd');
+      allow update, delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
     }
 
     // ── Org invites ────────────────────────────────────────────────────────────

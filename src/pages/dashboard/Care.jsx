@@ -15,7 +15,7 @@ import { INSURANCE_INFO, CAREGIVING_RECS, COMMON_MEDICATIONS, US_STATES, parseCi
 import TransportSection, { MOBILITY_OPTIONS, EMPTY_TRANSPORT, detectMobility } from '../../components/TransportSection';
 import { useAuth } from '../../App';
 import { db } from '../../firebase';
-import { doc, getDoc, updateDoc, collection, addDoc, deleteDoc, setDoc } from 'firebase/firestore';
+import { doc, getDoc, updateDoc, collection, addDoc, deleteDoc, setDoc, Timestamp } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import {
   ref as storageRef, listAll, getMetadata,
@@ -1505,6 +1505,8 @@ function AddChangeModal({ recipient, recipientId, onClose, onAdd }) {
   );
 }
 
+const SHARE_LINK_DAYS = 30;
+
 // ─── Recipient detail view ──────────────────────────────────────────────────────
 function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, onUpdateDoctor, onDeleteDoctor, appointments, onAddAppointment, onDeleteAppointment, onUpdateAppointment, recipients, changes = [], onAddChange, onDeleteChange, resources = [], onAddResource, onUpdateResource, onDeleteResource }) {
   const { user } = useAuth();
@@ -1625,15 +1627,19 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
   async function handleShareMeds() {
     try {
       const token = crypto.randomUUID();
+      // Links expire after 30 days (enforced by security rules) and are owned
+      // by the sharer so they're removed if the account is deleted
       await setDoc(doc(db, 'shareLinks', token), {
         recipientName: r.name,
         recipientNickname: r.nickname || r.name.split(' ')[0],
         medications: r.medications || [],
         createdAt: new Date().toISOString(),
+        ownerUid: user.uid,
+        expiresAt: Timestamp.fromMillis(Date.now() + SHARE_LINK_DAYS * 24 * 60 * 60 * 1000),
       });
       await navigator.clipboard.writeText(`${window.location.origin}/meds/${token}`);
-      setShareMsg('Link copied!');
-      setTimeout(() => setShareMsg(''), 2500);
+      setShareMsg(`Link copied — works for ${SHARE_LINK_DAYS} days`);
+      setTimeout(() => setShareMsg(''), 3500);
     } catch { setShareMsg('Failed to generate link.'); setTimeout(() => setShareMsg(''), 2500); }
   }
 

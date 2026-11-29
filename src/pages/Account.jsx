@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { updatePassword, updateEmail, deleteUser, EmailAuthProvider, reauthenticateWithCredential, sendPasswordResetEmail } from 'firebase/auth';
+import { updatePassword, updateEmail, deleteUser, EmailAuthProvider, reauthenticateWithCredential, sendPasswordResetEmail, signOut } from 'firebase/auth';
+import { getFunctions, httpsCallable } from 'firebase/functions';
 import { doc, updateDoc, deleteDoc, collection, getDocs, writeBatch, setDoc } from 'firebase/firestore';
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { User, Shield, Trash2, Save, ArrowRight, Heart, Check, Building2, Users, ChevronRight, Camera, Bell, RefreshCw } from 'lucide-react';
@@ -211,33 +212,21 @@ export default function Account() {
     setResetSent(true); setResetting(false);
   }
 
-  // Delete all PHI subcollections before removing the user doc and auth record
-  async function deleteAllSubcollections(uid) {
-    const subcolls = [
-      'recipients', 'appointments', 'doctors',
-      'medicationSchedules', 'medicationLogs',
-      'logistics', 'resources',
-    ];
-    for (const sub of subcolls) {
-      const snap = await getDocs(collection(db, 'users', uid, sub));
-      if (snap.empty) continue;
-      const batch = writeBatch(db);
-      snap.docs.forEach(d => batch.delete(d.ref));
-      await batch.commit();
-    }
-  }
-
+  // Deletes everything on the server (profile, all care data, uploaded files,
+  // share links, org membership, sign-in account) — see the deleteAccount function
   async function handleDelete() {
     if (delConfirm !== user.email) return;
     setDeleting(true); setDelError('');
     try {
-      await deleteAllSubcollections(user.uid); // wipe all PHI subcollections first
-      await deleteDoc(doc(db, 'users', user.uid));
-      await deleteUser(user);
+      await httpsCallable(getFunctions(), 'deleteAccount', { timeout: 300000 })();
+      await signOut(auth).catch(() => {});
       navigate('/');
     } catch (e) {
-      if (e.code === 'auth/requires-recent-login') {
-        setDelError('For security, please sign out and sign in again before deleting your account.');
+      const reason = e?.message || '';
+      if (reason.includes('recent-login-required')) {
+        setDelError('For security, please sign out and sign in again, then delete your account within 10 minutes.');
+      } else if (reason.includes('org-owner-with-members')) {
+        setDelError('You own a Business organization that still has other members. Remove them or dissolve the organization first.');
       } else {
         setDelError('Something went wrong. Please try again.');
       }
