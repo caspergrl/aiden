@@ -490,7 +490,7 @@ export default function DashboardLayout({ active, children, fullWidth = false })
         @media (max-width: 1024px) { .page-body { padding: 32px 32px; } }
         @media (max-width: 768px) { .page-body { padding: 20px 16px; } }
         .cal-layout { display: flex; flex-direction: row; gap: 24px; align-items: flex-start; }
-        @media (max-width: 768px) { .cal-layout { flex-direction: column; } }
+        @media (max-width: 768px) { .cal-layout { flex-direction: column; } .cal-layout > * { width: 100%; box-sizing: border-box; } }
       `}</style>
     </div>
   );

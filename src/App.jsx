@@ -18,6 +18,7 @@ import Dashboard     from './pages/Dashboard';
 import PrivacyPolicy from './pages/PrivacyPolicy';
 import Terms         from './pages/Terms';
 import PublicMeds    from './pages/PublicMeds';
+import VerifyEmail   from './pages/VerifyEmail';
 
 // ─── Auth context ──────────────────────────────────────────────────────────────
 export const AuthCtx = createContext(null);
@@ -121,7 +122,7 @@ function VerifyEmailWall({ user }) {
 
   async function resend() {
     if (cooldown) return;
-    try { await sendEmailVerification(user); } catch { /* rate-limited */ }
+    try { await sendEmailVerification(user, { url: 'https://aidencare.co', handleCodeInApp: false }); } catch { /* rate-limited */ }
     setSent(true);
     setCooldown(true);
     setTimeout(() => setCooldown(false), 60000);
@@ -229,8 +230,9 @@ export default function App() {
             <Route path="/admin"     element={<AdminRoute><Admin /></AdminRoute>} />
             <Route path="/privacy"   element={<PrivacyPolicy />} />
             <Route path="/terms"     element={<Terms />} />
-            <Route path="/meds/:token" element={<PublicMeds />} />
-            <Route path="*"          element={<Navigate to="/" replace />} />
+            <Route path="/meds/:token"   element={<PublicMeds />} />
+            <Route path="/verify-email"  element={<VerifyEmail />} />
+            <Route path="*"              element={<Navigate to="/" replace />} />
           </Routes>
         </BrowserRouter>
       </AuthProvider>

@@ -58,7 +58,7 @@ export default function Login() {
           uid: u.uid, email: u.email, name: name.trim() || '',
           role: 'user', status: 'active', createdAt: serverTimestamp(),
         });
-        await sendEmailVerification(u);
+        await sendEmailVerification(u, { url: 'https://aidencare.co', handleCodeInApp: false });
       }
       navigate('/home');
     } catch (e) {
@@ -73,10 +73,15 @@ export default function Login() {
     setLoading(true); setError('');
     try {
       await sendPasswordResetEmail(auth, email.trim());
-      setResetSent(true);
     } catch (e) {
-      setError(ERR[e.code] || 'Something went wrong. Please try again.');
+      // Treat user-not-found the same as success to prevent email enumeration
+      if (e.code !== 'auth/user-not-found') {
+        setError(ERR[e.code] || 'Something went wrong. Please try again.');
+        setLoading(false);
+        return;
+      }
     }
+    setResetSent(true);
     setLoading(false);
   }
 
@@ -122,15 +127,14 @@ export default function Login() {
         {/* ─── Forgot password ─── */}
         {mode === 'forgot' ? (
           <>
-            <p style={{ fontFamily: serif, fontSize: 28, color: '#26201a', marginBottom: 6, letterSpacing: -0.5 }}>Reset your password</p>
-            <p style={{ fontSize: 13, color: '#8a8076', marginBottom: 24, lineHeight: 1.65, fontFamily: sans }}>Enter your email and we'll send you a link to reset your password.</p>
+            <p style={{ fontFamily: serif, fontSize: 28, color: '#26201a', marginBottom: 6, letterSpacing: -0.5 }}>{resetSent ? 'Check your inbox' : 'Reset your password'}</p>
+            <p style={{ fontSize: 13, color: '#8a8076', marginBottom: 24, lineHeight: 1.65, fontFamily: sans }}>
+              {resetSent
+                ? 'If an account with this email exists, a reset link should arrive there shortly. Be sure to check spam if you do not see it.'
+                : "Enter your email and we'll send you a link to reset your password."}
+            </p>
 
-            {resetSent ? (
-              <div style={{ background: '#f0f7f4', border: '1px solid #8ab5a080', borderRadius: 12, padding: '14px 16px', marginBottom: 20 }}>
-                <p style={{ fontSize: 14, fontWeight: 700, color: '#3a6e58', marginBottom: 4, fontFamily: sans }}>Check your inbox</p>
-                <p style={{ fontSize: 13, color: '#5a8e78', lineHeight: 1.65, fontFamily: sans }}>A reset link was sent to <strong>{email}</strong>. Check spam if you don't see it.</p>
-              </div>
-            ) : (
+            {!resetSent && (
               <form onSubmit={handleForgot}>
                 <label style={labelStyle}>Email</label>
                 <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" style={{ ...inputStyle, marginBottom: 16 }} />
