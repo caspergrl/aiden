@@ -11,6 +11,7 @@ import {
 } from 'firebase/storage';
 import { storage } from '../../firebase';
 import { useAuth } from '../../App';
+import { SAMPLE_BADGE_STYLE } from '../../sampleData';
 import { C, serif, shadowSm, shadowXs, radius } from '../../theme';
 
 // ─── Helpers ────────────────────────────────────────────────────────────────────
@@ -390,7 +391,7 @@ export default function MyList({ logistics, setLogistics, onUpdateLogistic, onAd
                     </div>
                   ) : (
                     <div style={{ flex: 1 }}>
-                      <p style={{ fontSize: 14, fontWeight: 600, color: C.text }}>{item.title}</p>
+                      <p style={{ fontSize: 14, fontWeight: 600, color: C.text, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>{item.title}{item.isSample && <span style={SAMPLE_BADGE_STYLE}>Sample</span>}</p>
                       {item.note && <p style={{ fontSize: 12, color: C.muted, marginTop: 3 }}>{item.note}</p>}
                     </div>
                   )}
@@ -462,7 +463,7 @@ export default function MyList({ logistics, setLogistics, onUpdateLogistic, onAd
                               <CheckSquare size={20} color={C.sage} />
                             </button>
                             <div style={{ flex: 1 }}>
-                              <p style={{ fontSize: 14, fontWeight: 500, color: C.mutedLight, textDecoration: 'line-through' }}>{item.title}</p>
+                              <p style={{ fontSize: 14, fontWeight: 500, color: C.mutedLight, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}><span style={{ textDecoration: 'line-through' }}>{item.title}</span>{item.isSample && <span style={SAMPLE_BADGE_STYLE}>Sample</span>}</p>
                               {item.note && <p style={{ fontSize: 12, color: C.mutedLight, marginTop: 2 }}>{item.note}</p>}
                             </div>
                             {isMe && <span style={{ fontSize: 11, fontWeight: 700, color: C.roseDark, background: C.roseLight, borderRadius: 10, padding: '2px 8px', flexShrink: 0 }}>Me</span>}

@@ -19,6 +19,7 @@ import {
   ref as storageRef, listAll, getMetadata,
   getDownloadURL, uploadBytes, deleteObject,
 } from 'firebase/storage';
+import { SAMPLE_BADGE_STYLE } from '../../sampleData';
 import { storage } from '../../firebase';
 
 function calcAge(birthdate) {
@@ -1575,7 +1576,7 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
           <RecipientAvatar r={r} col={col} size={72} fontSize={24} />
           <div>
             <p style={{ fontSize: 12, fontWeight: 500, color: col, marginBottom: 4 }}>{r.relationship}</p>
-            <h2 style={{ fontFamily: serif, fontSize: 26, color: C.text, marginBottom: 4 }}>{r.name}</h2>
+            <h2 style={{ fontFamily: serif, fontSize: 26, color: C.text, marginBottom: 4, display: 'flex', alignItems: 'center', gap: 10 }}>{r.name}{r.isSample && <span style={{ ...SAMPLE_BADGE_STYLE, fontFamily: 'inherit' }}>Sample data</span>}</h2>
             <p style={{ fontSize: 13, color: C.muted }}>{(calcAge(r.birthdate) ?? r.age) ? `Age ${calcAge(r.birthdate) ?? r.age}` : ''}{(calcAge(r.birthdate) ?? r.age) && (r.email || r.phone) ? ' · ' : ''}{r.email || r.phone || ''}</p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
               {(r.insurancePlans || []).map(p => {
@@ -2232,6 +2233,7 @@ export default function Care({
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
                     <span style={{ fontSize: 17, fontWeight: 800, color: C.text }}>{r.name}</span>
                     <span style={{ fontSize: 11, color: C.muted, background: C.bgWarm, borderRadius: 10, padding: '2px 8px', fontWeight: 600 }}>{r.relationship}</span>
+                    {r.isSample && <span style={SAMPLE_BADGE_STYLE}>Sample</span>}
                   </div>
                   <p style={{ fontSize: 13, color: C.muted, marginBottom: 10 }}>
                     {(calcAge(r.birthdate) ?? r.age) ? `Age ${calcAge(r.birthdate) ?? r.age}` : ''}{(calcAge(r.birthdate) ?? r.age) && r.conditions.length > 0 ? ' · ' : ''}{r.conditions.length > 0 ? `${r.conditions[0]}${r.conditions.length > 1 ? ` +${r.conditions.length - 1} more` : ''}` : ''}

@@ -3,6 +3,7 @@ import { CalendarDays, ChevronRight, Plus, AlertCircle, Pencil, Pill } from 'luc
 import AppointmentModal from '../../components/AppointmentModal';
 import { C, serif, shadow, shadowSm, radius } from '../../theme';
 import { INSURANCE_INFO } from '../../data';
+import { SAMPLE_BADGE_STYLE } from '../../sampleData';
 import { AddRecipientModal } from './Care';
 
 function rColor(id) { return id === 1 ? C.rose : C.primary; }
@@ -107,7 +108,10 @@ export default function Home({ recipients, appointments, logistics, onNavigate, 
                       : <div style={{ width: 65, height: 65, borderRadius: 14, background: col, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 20, fontWeight: 800, flexShrink: 0 }}>{initials(r.name)}</div>
                     }
                     <div style={{ minWidth: 0 }}>
-                      <p style={{ fontSize: 16, fontWeight: 700, color: C.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.nickname || r.name.split(' ')[0]}</p>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                        <p style={{ fontSize: 16, fontWeight: 700, color: C.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.nickname || r.name.split(' ')[0]}</p>
+                        {r.isSample && <span style={SAMPLE_BADGE_STYLE}>Sample</span>}
+                      </div>
                       <p style={{ fontSize: 13, color: C.muted, marginTop: 2 }}>{r.name}</p>
                       {(calcAge(r.birthdate) ?? r.age) ? <p style={{ fontSize: 12, color: col, fontWeight: 600, marginTop: 2 }}>Age {calcAge(r.birthdate) ?? r.age}</p> : null}
                     </div>

@@ -16,12 +16,7 @@ import Chat        from './dashboard/Chat';
 import SettingsPage from './dashboard/Settings';
 import { useAuth } from '../App';
 
-import {
-  DEMO_INDIVIDUAL_RECIPIENTS as INITIAL_RECIPIENTS,
-  DEMO_INDIVIDUAL_APPOINTMENTS as INITIAL_APPOINTMENTS,
-  DEMO_INDIVIDUAL_DOCTORS as INITIAL_DOCTORS,
-  DEMO_INDIVIDUAL_LOGISTICS as INITIAL_LOGISTICS,
-} from '../demoData';
+import { SAMPLE_RECIPIENT, SAMPLE_TODO } from '../sampleData';
 
 // Module-level lock — prevents duplicate seeding from React StrictMode's
 // double-invocation of effects in development.
@@ -50,47 +45,48 @@ export default function Dashboard() {
     loadData(user.uid);
   }, [user]);
 
-  async function seedUserData(uid) {
+  // Business accounts with nothing of their own get one sample recipient and/or
+  // one sample to-do (flagged isSample). Existing data is never touched.
+  async function seedBusinessSamples(uid, { needRecipient, needTodo }) {
     if (_seedLock) return;
     _seedLock = true;
     // Write the seeded flag first so any concurrent call reading it will bail out
     await setDoc(doc(db, 'users', uid), { seeded: true, createdAt: new Date().toISOString() }, { merge: true });
     const batch = writeBatch(db);
-    // Pre-generate Firestore refs so we can map demo IDs → real Firestore IDs
-    const localIdMap = {};
-    INITIAL_RECIPIENTS.forEach(r => {
+    let sampleRecipId = null;
+    if (needRecipient) {
       const ref = doc(collection(db, 'users', uid, 'recipients'));
-      localIdMap[r.id] = ref.id;
-      const { id: _id, ...data } = r;
-      batch.set(ref, data);
-    });
-    INITIAL_APPOINTMENTS.forEach(a => {
-      const ref = doc(collection(db, 'users', uid, 'appointments'));
-      const { id: _id, ...data } = a;
-      batch.set(ref, { ...data, recipientId: localIdMap[data.recipientId] || data.recipientId });
-    });
-    INITIAL_LOGISTICS.forEach(l => {
+      sampleRecipId = ref.id;
+      batch.set(ref, SAMPLE_RECIPIENT);
+    }
+    if (needTodo) {
       const ref = doc(collection(db, 'users', uid, 'logistics'));
-      const { id: _id, ...data } = l;
-      batch.set(ref, { ...data, recipientId: localIdMap[data.recipientId] ?? data.recipientId ?? null });
-    });
-    INITIAL_DOCTORS.forEach(d => {
-      const ref = doc(collection(db, 'users', uid, 'doctors'));
-      const { id: _id, ...data } = d;
-      batch.set(ref, { ...data, recipientId: localIdMap[data.recipientId] || data.recipientId });
-    });
+      batch.set(ref, { ...SAMPLE_TODO, recipientId: sampleRecipId });
+    }
     await batch.commit();
   }
 
   async function loadData(uid) {
     setDataLoading(true);
     try {
-      const [userSnap, checkSnap] = await Promise.all([
+      const [userSnap, checkRecSnap, checkLogSnap] = await Promise.all([
         getDoc(doc(db, 'users', uid)),
         getDocs(collection(db, 'users', uid, 'recipients')),
+        getDocs(collection(db, 'users', uid, 'logistics')),
       ]);
-      if (checkSnap.empty && !userSnap.data()?.seeded && INITIAL_RECIPIENTS.length > 0) {
-        await seedUserData(uid);
+      // Sample data is only for Business-tier accounts, and only for whatever
+      // they don't already have. Individual accounts start empty so they see
+      // the real empty states. Either way, mark the account as seeded on first
+      // load so this decision is made only once.
+      const userData = userSnap.data() || {};
+      if (!userData.seeded) {
+        const needRecipient = checkRecSnap.empty;
+        const needTodo      = checkLogSnap.empty;
+        if (userData.orgId && (needRecipient || needTodo)) {
+          await seedBusinessSamples(uid, { needRecipient, needTodo });
+        } else {
+          await setDoc(doc(db, 'users', uid), { seeded: true, createdAt: userData.createdAt || new Date().toISOString() }, { merge: true });
+        }
       }
 
       const [recSnap, apptSnap, logSnap, docSnap, resSnap, chgSnap] = await Promise.all([
@@ -124,6 +120,13 @@ export default function Dashboard() {
   const PERSONAL_RECIPIENT_LIMIT = 3;
   const canAddRecipient = !!(org) || recipients.length < PERSONAL_RECIPIENT_LIMIT;
 
+  // Sample records are removed once the user adds their first real one.
+  function removeSamples(col, items) {
+    items.forEach(item => {
+      deleteDoc(doc(db, 'users', user.uid, col, item.id)).catch(e => console.error(`Failed to remove sample ${col}:`, e));
+    });
+  }
+
   // ── Recipients ────────────────────────────────────────────────────────────────
   async function addRecipient(data) {
     if (!org && recipients.length >= PERSONAL_RECIPIENT_LIMIT) {
@@ -132,7 +135,9 @@ export default function Dashboard() {
     }
     // Optimistic update first so UI is instant
     const tempId = `temp_${Date.now()}`;
-    setRecipients(prev => [...prev, { ...data, id: tempId }]);
+    const samples = recipients.filter(r => r.isSample);
+    setRecipients(prev => [...prev.filter(r => !r.isSample), { ...data, id: tempId }]);
+    removeSamples('recipients', samples);
     try {
       // Strip local id so Firestore auto-generates the document ID
       const { id: _localId, ...firestoreData } = data;
@@ -232,9 +237,12 @@ export default function Dashboard() {
   // ── Logistics ─────────────────────────────────────────────────────────────────
   async function addLogistic(data) {
     const tempId = `temp_${Date.now()}`;
+    const samples = logistics.filter(l => l.isSample);
+    removeSamples('logistics', samples);
     setLogistics(prev => {
-      const incomplete = prev.filter(l => !l.completed);
-      const complete   = prev.filter(l => l.completed);
+      const real       = prev.filter(l => !l.isSample);
+      const incomplete = real.filter(l => !l.completed);
+      const complete   = real.filter(l => l.completed);
       return [...incomplete, { ...data, id: tempId }, ...complete];
     });
     try {
