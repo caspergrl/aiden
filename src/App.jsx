@@ -75,7 +75,7 @@ function AuthProvider({ children }) {
           try {
             const q = query(
               collection(db, 'orgInvites'),
-              where('email', '==', u.email),
+              where('email', '==', (u.email || '').toLowerCase()), // invites are stored lowercase
               where('status', '==', 'pending'),
             );
             const inviteSnap = await getDocs(q);
@@ -86,8 +86,9 @@ function AuthProvider({ children }) {
               batch.set(doc(db, 'organizations', invite.orgId, 'members', u.uid), {
                 uid: u.uid, email: u.email, name: userProfile?.name || '',
                 role: invite.role, addedAt: serverTimestamp(), addedBy: invite.invitedBy,
+                inviteId: inviteDoc.id, // security rules check this pending invite
               });
-              batch.update(doc(db, 'users', u.uid), { orgId: invite.orgId, orgRole: invite.role });
+              batch.set(doc(db, 'users', u.uid), { orgId: invite.orgId, orgRole: invite.role }, { merge: true });
               batch.update(inviteDoc.ref, { status: 'accepted', acceptedAt: serverTimestamp() });
               await batch.commit();
               const orgSnap = await getDoc(doc(db, 'organizations', invite.orgId));
