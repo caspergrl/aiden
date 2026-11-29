@@ -16,7 +16,7 @@ import Chat        from './dashboard/Chat';
 import SettingsPage from './dashboard/Settings';
 import { useAuth } from '../App';
 
-import { SAMPLE_RECIPIENT, SAMPLE_TODO } from '@shared/sampleData';
+import { SAMPLE_RECIPIENT, SAMPLE_TODO } from '../sampleData';
 
 // Module-level lock — prevents duplicate seeding from React StrictMode's
 // double-invocation of effects in development.

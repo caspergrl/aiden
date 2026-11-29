@@ -3,7 +3,7 @@ import { CalendarDays, ChevronRight, Plus, AlertCircle, Pencil, Pill } from 'luc
 import AppointmentModal from '../../components/AppointmentModal';
 import { C, serif, shadow, shadowSm, radius } from '../../theme';
 import { INSURANCE_INFO } from '../../data';
-import { SAMPLE_BADGE_STYLE } from '@shared/sampleData';
+import { SAMPLE_BADGE_STYLE } from '../../sampleData';
 import { AddRecipientModal } from './Care';
 
 function rColor(id) { return id === 1 ? C.rose : C.primary; }

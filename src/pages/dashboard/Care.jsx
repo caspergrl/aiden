@@ -19,7 +19,7 @@ import {
   ref as storageRef, listAll, getMetadata,
   getDownloadURL, uploadBytes, deleteObject,
 } from 'firebase/storage';
-import { SAMPLE_BADGE_STYLE } from '@shared/sampleData';
+import { SAMPLE_BADGE_STYLE } from '../../sampleData';
 import { storage } from '../../firebase';
 
 function calcAge(birthdate) {

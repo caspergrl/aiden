@@ -11,7 +11,7 @@ import {
 } from 'firebase/storage';
 import { storage } from '../../firebase';
 import { useAuth } from '../../App';
-import { SAMPLE_BADGE_STYLE } from '@shared/sampleData';
+import { SAMPLE_BADGE_STYLE } from '../../sampleData';
 import { C, serif, shadowSm, shadowXs, radius } from '../../theme';
 
 // ─── Helpers ────────────────────────────────────────────────────────────────────

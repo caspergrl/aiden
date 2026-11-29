@@ -5,7 +5,7 @@ import { db } from '../../firebase';
 import { useAuth } from '../../App';
 import { gcalClientId, gcalTokenKey, startGoogleCalendarOAuth, refreshGCalToken, fetchGCalEvents } from '../../gcal';
 import { epicClientId, epicAccountKey, startEpicOAuth, refreshEpicToken, fetchEpicAppointments, epicAppointmentToAiden, EPIC_FHIR_R4 } from '../../epic';
-import { fetchEpicPatientProfile, epicInitials } from '@shared/epicProfile';
+import { fetchEpicPatientProfile, epicInitials } from '../../epicProfile';
 import { saveTokens, loadTokens, clearTokens } from '../../secureTokens';
 import { useAccessibility, DEFAULT_SETTINGS } from '../../contexts/AccessibilityContext';
 import { C, serif, sans } from '../../theme';

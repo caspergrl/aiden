@@ -12,7 +12,7 @@ import { C, serif, shadow } from '../theme';
 import { saveTokens } from '../secureTokens';
 import { gcalTokenKey, exchangeGCalCode, fetchGCalUserEmail } from '../gcal';
 import { epicAccountKey, exchangeEpicCode, EPIC_FHIR_R4 } from '../epic';
-import { fetchEpicPatientProfile } from '@shared/epicProfile';
+import { fetchEpicPatientProfile } from '../epicProfile';
 import { UpgradeModal, RoleBadge, ORG_TYPES } from './Org';
 import { isBusinessAllowed } from '../businessBeta';
 
