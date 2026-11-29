@@ -14,6 +14,7 @@ import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import { C, serif, shadow } from '../theme';
 import ModalFooter from '../components/ModalFooter';
+import EmptyState from '../components/EmptyState';
 import { useFieldErrors, FieldError, errBorder, requiredError, emailError, firstError } from '../validation';
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
@@ -340,11 +341,14 @@ export default function Admin() {
               <p>Loading users…</p>
               <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
             </div>
-          ) : filtered.length === 0 ? (
+          ) : filtered.length === 0 ? (search || roleFilter !== 'all' || statusFilter !== 'all' ? (
             <div style={{ padding: 48, textAlign: 'center', color: C.mutedLight }}>
-              <Users size={32} style={{ marginBottom: 12, opacity: 0.4 }} />
-              <p style={{ fontSize: 15, fontWeight: 600 }}>{search || roleFilter !== 'all' || statusFilter !== 'all' ? 'No users match your filters.' : 'No users yet. Add one above.'}</p>
+              <p style={{ fontSize: 15, fontWeight: 600 }}>No users match your filters.</p>
             </div>
+          ) : (
+            <EmptyState icon={Users} title="No users yet" body="People who sign up for Aiden will appear here. You can also add someone yourself."
+              actionLabel="Add user" onAction={() => setEditUser(false)} />
+          )
           ) : (
             <>
               {/* Table header */}

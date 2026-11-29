@@ -350,7 +350,12 @@ exports.askAiden = functions
     const recipientContext = recipients.length === 0
       ? 'No care recipients have been added yet.'
       : profileRecipients.map(r => {
-          const myDoctors = doctors.filter(d => d.recipientId === r.id);
+          // Care team members can be shared: recipientIds[] / sharedWithAll, with
+          // legacy single recipientId (empty = not assigned = everyone).
+          const myDoctors = doctors.filter(d => {
+            const ids = Array.isArray(d.recipientIds) && d.recipientIds.length ? d.recipientIds.map(String) : (d.recipientId ? [String(d.recipientId)] : []);
+            return d.sharedWithAll || ids.length === 0 || ids.includes(String(r.id));
+          });
           const myChanges = careChanges
             .filter(c => c.recipientId === r.id)
             .slice(0, 15);

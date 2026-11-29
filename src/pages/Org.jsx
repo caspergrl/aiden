@@ -14,6 +14,7 @@ import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import { C, serif, shadow } from '../theme';
 import ModalFooter from '../components/ModalFooter';
+import EmptyState from '../components/EmptyState';
 import { useFieldErrors, FieldError, errBorder, requiredError, emailError, firstError, ERROR_RED } from '../validation';
 
 export const ORG_TYPES = [
@@ -386,7 +387,8 @@ export default function Org() {
           ))}
 
           {!loadingMembers && members.length === 0 && (
-            <p style={{ fontSize: 13, color: C.mutedLight }}>No members yet.</p>
+            <EmptyState size="sm" icon={Users} title="No team members yet"
+              body="Invite caregivers and staff below — they'll join automatically when they sign in with that email." />
           )}
         </Card>
 

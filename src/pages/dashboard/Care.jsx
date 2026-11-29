@@ -6,8 +6,10 @@ import {
   ChevronLeft, ChevronRight, Plus, Trash2, Check, Phone, X,
   Search, Pencil, AlertTriangle, CalendarDays, Shield, Users,
   Upload, Download, FileText, Image as ImageIcon, BookMarked,
-  ExternalLink, Link2, AlertCircle, Car, ScrollText, Heart,
+  ExternalLink, Link2, AlertCircle, Car, ScrollText, Heart, Stethoscope, Activity, StickyNote, Sparkles,
 } from 'lucide-react';
+import EmptyState from '../../components/EmptyState';
+import { CARE_TEAM_ROLES, isSharedWithAll, memberRecipientIds, memberAppliesTo, sharingFields, withoutRecipient, sharingLabel } from '../../careTeam';
 import { C, serif, shadowSm, radius } from '../../theme';
 import { INSURANCE_INFO, CAREGIVING_RECS, COMMON_MEDICATIONS, US_STATES, parseCityState, formatCityState } from '../../data';
 import TransportSection, { MOBILITY_OPTIONS, EMPTY_TRANSPORT, detectMobility } from '../../components/TransportSection';
@@ -909,33 +911,89 @@ function MedicationsDiffModal({ diff, r, onClose, onEdit }) {
   );
 }
 
-function AddDoctorModal({ recipientId, onClose, onAdd }) {
-  const [form, setForm] = useState({ name: '', specialty: '', phone: '', address: '', notes: '' });
+function CareTeamMemberModal({ recipient, recipients = [], initial, onClose, onSave }) {
+  const first = r => r.nickname || r.name.split(' ')[0];
+  const initialIds = initial ? memberRecipientIds(initial) : [String(recipient.id)];
+  const initialMode = initial && isSharedWithAll(initial) ? 'all'
+    : (initialIds.length === 1 && initialIds[0] === String(recipient.id)) ? 'just' : 'some';
+  const [form, setForm] = useState({
+    name: initial?.name || '', role: initial?.role || 'Doctor', specialty: initial?.specialty || '',
+    practiceName: initial?.practiceName || '', phone: initial?.phone || '', address: initial?.address || '', notes: initial?.notes || '',
+  });
+  const [mode, setMode]         = useState(initialMode); // 'just' | 'some' | 'all'
+  const [selected, setSelected] = useState(initialIds.length ? initialIds : [String(recipient.id)]);
   function set(f, v) { setForm(p => ({ ...p, [f]: v })); }
+  function toggle(id) { setSelected(p => p.includes(id) ? p.filter(x => x !== id) : [...p, id]); }
   const { errors, check } = useFieldErrors(sub => ({
-    name:  requiredError(form.name, 'Name', sub),
-    phone: phoneError(form.phone, sub),
+    name:    requiredError(form.name, 'Name', sub),
+    phone:   phoneError(form.phone, sub),
+    sharing: sub && mode === 'some' && selected.length === 0 ? 'Choose at least one person' : '',
   }));
-  function handleAdd() {
+  function handleSave() {
     if (!check()) return;
-    onAdd({ id: Date.now(), recipientId, name: form.name.trim(), specialty: form.specialty.trim(), phone: form.phone.trim(), address: form.address.trim(), notes: form.notes.trim() });
+    const ids = mode === 'just' ? [String(recipient.id)] : selected;
+    onSave({
+      name: form.name.trim(), role: form.role, specialty: form.specialty.trim(), practiceName: form.practiceName.trim(),
+      phone: form.phone.trim(), address: form.address.trim(), notes: form.notes.trim(),
+      ...sharingFields(mode === 'all', ids),
+    });
     onClose();
   }
+  const radio = (value, label, hint) => (
+    <label key={value} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '10px 12px', borderRadius: 10, cursor: 'pointer', border: `1.5px solid ${mode === value ? C.rose : C.border}`, background: mode === value ? C.roseLight : '#fff' }}>
+      <input type="radio" name="sharing" checked={mode === value} onChange={() => setMode(value)} style={{ marginTop: 3, accentColor: C.roseDark }} />
+      <span>
+        <span style={{ display: 'block', fontSize: 13, fontWeight: 700, color: C.text }}>{label}</span>
+        {hint && <span style={{ display: 'block', fontSize: 12, color: C.muted, marginTop: 2 }}>{hint}</span>}
+      </span>
+    </label>
+  );
   return (
-    <ModalWrap onClose={onClose}>
-      <ModalHeader title="Add care team member" onClose={onClose} />
+    <ModalWrap onClose={onClose} maxWidth={520}>
+      <ModalHeader title={initial ? 'Edit care team member' : 'Add care team member'} onClose={onClose} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
           <div>{lbl('Name *')}<input value={form.name} onChange={e => set('name', e.target.value)} placeholder="Dr. Sarah Kim" style={{ ...inp, ...errBorder(errors.name) }} /><FieldError msg={errors.name} /></div>
+          <div>{lbl('Role')}
+            <select value={form.role} onChange={e => set('role', e.target.value)} style={{ ...inp, cursor: 'pointer' }}>
+              {CARE_TEAM_ROLES.map(r => <option key={r} value={r}>{r}</option>)}
+            </select>
+          </div>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
           <div>{lbl('Specialty')}<input value={form.specialty} onChange={e => set('specialty', e.target.value)} placeholder="Primary Care" style={inp} /></div>
+          <div>{lbl('Practice / agency')}<input value={form.practiceName} onChange={e => set('practiceName', e.target.value)} placeholder="Riverside Medical Group" style={inp} /></div>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
           <div>{lbl('Phone')}<input type="tel" value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="(555) 200-1000" style={{ ...inp, ...errBorder(errors.phone) }} /><FieldError msg={errors.phone} /></div>
           <div>{lbl('Address / Location')}<input value={form.address} onChange={e => set('address', e.target.value)} placeholder="123 Main St, Suite 1" style={inp} /></div>
         </div>
-        <div>{lbl('Notes')}<textarea value={form.notes} onChange={e => set('notes', e.target.value)} placeholder="Any notes about this provider…" rows={2} style={{ ...inp, resize: 'vertical', lineHeight: 1.6 }} /></div>
+        <div>{lbl('Notes')}<textarea value={form.notes} onChange={e => set('notes', e.target.value)} placeholder="Office hours, how to reach them…" rows={2} style={{ ...inp, resize: 'vertical', lineHeight: 1.6 }} /></div>
+
+        <div>
+          {lbl('Who do they care for?')}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {radio('just', `Just ${first(recipient)}`)}
+            {recipients.length > 1 && radio('some', 'Specific people', 'Pick who this person helps care for')}
+            {mode === 'some' && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, padding: '2px 4px 4px 34px' }}>
+                {recipients.map(rr => {
+                  const id = String(rr.id); const on = selected.includes(id);
+                  return (
+                    <button key={id} type="button" onClick={() => toggle(id)}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: 20, border: `1.5px solid ${on ? C.roseDark : C.border}`, background: on ? C.roseLight : '#fff', color: on ? C.roseDark : C.muted, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
+                      {on && <Check size={12} />}{first(rr)}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {mode === 'some' && <FieldError msg={errors.sharing} style={{ marginLeft: 34, marginTop: -4 }} />}
+            {radio('all', 'Everyone I care for', 'Includes anyone you add later')}
+          </div>
+        </div>
       </div>
-      <ModalActions onConfirm={handleAdd} confirmLabel="Add to care team" onClose={onClose} />
+      <ModalActions onConfirm={handleSave} confirmLabel={initial ? 'Save changes' : 'Add to care team'} onClose={onClose} />
     </ModalWrap>
   );
 }
@@ -1448,12 +1506,13 @@ function AddChangeModal({ recipient, recipientId, onClose, onAdd }) {
 }
 
 // ─── Recipient detail view ──────────────────────────────────────────────────────
-function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, onDeleteDoctor, appointments, onAddAppointment, onDeleteAppointment, onUpdateAppointment, recipients, changes = [], onAddChange, onDeleteChange, resources = [], onAddResource, onUpdateResource, onDeleteResource }) {
+function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, onUpdateDoctor, onDeleteDoctor, appointments, onAddAppointment, onDeleteAppointment, onUpdateAppointment, recipients, changes = [], onAddChange, onDeleteChange, resources = [], onAddResource, onUpdateResource, onDeleteResource }) {
   const { user } = useAuth();
   const [tab, setTab]               = useState('overview');
   const [showEdit, setShowEdit]     = useState(false);
   const [showDelete, setShowDelete] = useState(false);
-  const [showDoctor, setShowDoctor] = useState(false);
+  const [showDoctor, setShowDoctor] = useState(false); // false | 'new' | member being edited
+  const [removingMember, setRemovingMember] = useState(null);
   const [showInsurance, setShowInsurance] = useState(false);
   const [showAppt, setShowAppt]     = useState(false);
   const [showPhone, setShowPhone]   = useState(false);
@@ -1579,7 +1638,7 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
   }
 
   const col       = rColor(r.id, recipients);
-  const myDoctors = doctors.filter(d => d.recipientId === r.id);
+  const myDoctors = doctors.filter(d => memberAppliesTo(d, r.id));
   const now = Date.now();
   const myAppts = appointments
     .filter(a => a.recipientId === r.id)
@@ -1602,7 +1661,11 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
       )}
       {showEdit     && <EditRecipientModal recipient={r} onClose={() => setShowEdit(false)} onSave={u => { onEdit(u); setShowEdit(false); }} />}
       {showDelete   && <DeleteConfirmModal recipient={r} onClose={() => setShowDelete(false)} onDelete={() => { onDelete(r.id); onBack(); }} />}
-      {showDoctor   && <AddDoctorModal recipientId={r.id} onClose={() => setShowDoctor(false)} onAdd={d => { onAddDoctor(d); setShowDoctor(false); }} />}
+      {showDoctor   && (
+        <CareTeamMemberModal recipient={r} recipients={recipients} initial={showDoctor === 'new' ? null : showDoctor}
+          onClose={() => setShowDoctor(false)}
+          onSave={data => { if (showDoctor === 'new') onAddDoctor(data); else onUpdateDoctor?.(showDoctor.id, data); setShowDoctor(false); }} />
+      )}
       {showInsurance && <ManageInsuranceModal recipient={r} onClose={() => setShowInsurance(false)} onSave={onEdit} />}
       {showAppt    && <AddAppointmentModal recipient={r} doctors={myDoctors} onClose={() => setShowAppt(false)} onAdd={a => { onAddAppointment(a); setShowAppt(false); }} />}
       {editingAppt && <EditAppointmentModal appointment={editingAppt} doctors={myDoctors} recipient={r} onClose={() => setEditingAppt(null)} onSave={u => { onUpdateAppointment(editingAppt.id, u); setEditingAppt(null); }} />}
@@ -1644,7 +1707,7 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
         </div>
 
         <Tabs.List style={{ display: 'flex', marginTop: 20, borderTop: `1px solid ${col}20`, paddingTop: 14, gap: 4, flexWrap: 'wrap' }}>
-          {[['overview','Overview'],['guidance','Guidance'],['changes','Changes'],['notes','Notes'],['docs','Documents'],['resources','Library']].map(([id, label]) => (
+          {[['overview','Overview'],['team','Care Team'],['guidance','Guidance'],['changes','Changes'],['notes','Notes'],['docs','Documents'],['resources','Library']].map(([id, label]) => (
             <Tabs.Tab key={id} value={id} style={{ padding: '7px 16px', borderRadius: 8, border: 'none', fontSize: 13, fontWeight: tab === id ? 700 : 500, color: tab === id ? '#fff' : C.muted, background: tab === id ? col : 'transparent', cursor: 'pointer' }}>{label}</Tabs.Tab>
           ))}
         </Tabs.List>
@@ -1737,7 +1800,7 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
               </button>
             </div>
             {(r.insurancePlans || []).length === 0
-              ? <p style={{ fontSize: 13, color: C.mutedLight }}>No plans added yet — click Manage to add insurance.</p>
+              ? <EmptyState size="sm" icon={Shield} title="No insurance yet" body={`Add ${r.nickname || r.name.split(' ')[0]}'s plans to see what's covered and who to call.`} actionLabel="Add insurance" onAction={() => setShowInsurance(true)} />
               : (r.insurancePlans || []).map((key, idx) => {
                 const info = INSURANCE_INFO[key];
                 const isLast = idx === r.insurancePlans.length - 1;
@@ -1763,39 +1826,6 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
               })}
           </Card>
 
-          {/* Care Team */}
-          <Card>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Users size={15} color={col} />
-                <SectionLabel>Care team</SectionLabel>
-              </div>
-              <button onClick={() => setShowDoctor(true)} style={{ display: 'flex', alignItems: 'center', gap: 4, background: 'none', border: 'none', color: col, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
-                <Plus size={12} /> Add member
-              </button>
-            </div>
-            {myDoctors.length === 0
-              ? <p style={{ fontSize: 13, color: C.mutedLight }}>No care team members yet — click Add member.</p>
-              : myDoctors.map((d, i) => (
-                <div key={d.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', gap: 10 }}>
-                  <div style={{ flex: 1 }}>
-                    <p style={{ fontSize: 14, fontWeight: 700, color: C.text }}>{d.name}</p>
-                    <p style={{ fontSize: 12, color: col, fontWeight: 600 }}>{d.specialty}</p>
-                    <p style={{ fontSize: 12, color: C.muted }}>{d.phone}{d.address ? ` · ${d.address}` : ''}</p>
-                    {d.notes && <p style={{ fontSize: 11, color: C.mutedLight, marginTop: 2 }}>{d.notes}</p>}
-                  </div>
-                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
-                    {d.phone && (
-                      <a href={`tel:${d.phone}`} style={{ width: 34, height: 34, background: col + '18', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none' }}>
-                        <Phone size={14} color={col} />
-                      </a>
-                    )}
-                    <DelBtn onClick={() => onDeleteDoctor(d.id)} />
-                  </div>
-                </div>
-              ))}
-          </Card>
-
           {/* Appointments */}
           <Card>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
@@ -1808,7 +1838,7 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
               </button>
             </div>
             {upcomingAppts.length === 0 && previousAppts.length === 0
-              ? <p style={{ fontSize: 13, color: C.mutedLight }}>No appointments yet — click Add appointment.</p>
+              ? <EmptyState size="sm" icon={CalendarDays} title="No appointments yet" body="Add upcoming visits so reminders and transport are taken care of." actionLabel="Add appointment" onAction={() => setShowAppt(true)} />
               : null}
             {visibleUpcoming.map((a, i) => (
               <div key={a.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '10px 0' }}>
@@ -1868,13 +1898,92 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
       </Tabs.Panel>
 
       {/* ── Guidance ─────────────────────────────────────────────────────── */}
+      <Tabs.Panel value="team">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, gap: 12, flexWrap: 'wrap' }}>
+          <div>
+            <p style={{ fontSize: 14, fontWeight: 800, color: C.text }}>{r.nickname || r.name.split(' ')[0]}'s care team</p>
+            <p style={{ fontSize: 13, color: C.muted, marginTop: 4 }}>Doctors, nurses, therapists and anyone else who helps with care.</p>
+          </div>
+          {myDoctors.length > 0 && (
+            <button onClick={() => setShowDoctor('new')} style={{ display: 'flex', alignItems: 'center', gap: 6, background: col, color: '#fff', border: 'none', borderRadius: 10, padding: '8px 16px', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
+              <Plus size={14} /> Add member
+            </button>
+          )}
+        </div>
+        {myDoctors.length === 0 ? (
+          <Card>
+            <EmptyState icon={Stethoscope} title="Build the care team"
+              body={`Add ${r.nickname || r.name.split(' ')[0]}'s doctors, nurses and specialists so their details are close at hand. Someone who helps more than one person can be shared.`}
+              actionLabel="Add member" onAction={() => setShowDoctor('new')} />
+          </Card>
+        ) : myDoctors.map(d => {
+          const shared = sharingLabel(d, recipients, r.id);
+          const multi = isSharedWithAll(d) ? recipients.length > 1 : memberRecipientIds(d).length > 1;
+          const sub = [d.role && d.role !== 'Doctor' ? d.role : null, d.specialty].filter(Boolean).join(' · ');
+          return (
+            <Card key={d.id} style={{ padding: '16px 20px' }}>
+              {removingMember === d.id ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <Trash2 size={15} color={C.coral} style={{ flexShrink: 0 }} />
+                  <span style={{ fontSize: 13, fontWeight: 600, color: C.text, flex: 1, minWidth: 180 }}>
+                    {multi ? <>Remove <strong>{d.name}</strong> from {r.nickname || r.name.split(' ')[0]}'s team, or delete them for everyone?</> : <>Remove <strong>{d.name}</strong> from the care team?</>}
+                  </span>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    {multi && (
+                      <button onClick={() => { const f = withoutRecipient(d, r.id, recipients); if (f) onUpdateDoctor?.(d.id, f); else onDeleteDoctor(d.id); setRemovingMember(null); }}
+                        style={{ background: C.roseLight, color: C.roseDark, border: 'none', borderRadius: 8, padding: '6px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
+                        Remove from {r.nickname || r.name.split(' ')[0]}
+                      </button>
+                    )}
+                    <button onClick={() => { onDeleteDoctor(d.id); setRemovingMember(null); }}
+                      style={{ background: C.coral, color: '#fff', border: 'none', borderRadius: 8, padding: '6px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
+                      {multi ? 'Delete for everyone' : 'Remove'}
+                    </button>
+                    <button onClick={() => setRemovingMember(null)} style={{ background: C.bgWarm, color: C.muted, border: 'none', borderRadius: 8, padding: '6px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Cancel</button>
+                  </div>
+                </div>
+              ) : (
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
+                  <div style={{ width: 42, height: 42, borderRadius: '50%', background: col + '18', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    <Stethoscope size={18} color={col} />
+                  </div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <p style={{ fontSize: 15, fontWeight: 700, color: C.text }}>{d.name}</p>
+                    {sub && <p style={{ fontSize: 12, color: col, fontWeight: 600, marginTop: 2 }}>{sub}</p>}
+                    {d.practiceName && <p style={{ fontSize: 12, color: C.muted, marginTop: 2 }}>{d.practiceName}</p>}
+                    {(d.phone || d.address) && <p style={{ fontSize: 12, color: C.muted, marginTop: 2 }}>{d.phone}{d.phone && d.address ? ' · ' : ''}{d.address}</p>}
+                    {d.notes && <p style={{ fontSize: 12, color: C.mutedLight, marginTop: 4 }}>{d.notes}</p>}
+                    {shared && (
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, marginTop: 8, background: C.bgWarm, border: `1px solid ${C.border}`, color: C.muted, borderRadius: 20, padding: '2px 10px', fontSize: 11, fontWeight: 600 }}>
+                        <Users size={11} /> {shared}
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
+                    {d.phone && (
+                      <a href={`tel:${d.phone}`} title="Call" style={{ width: 34, height: 34, background: col + '18', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none' }}>
+                        <Phone size={14} color={col} />
+                      </a>
+                    )}
+                    <button onClick={() => setShowDoctor(d)} title="Edit" style={{ width: 34, height: 34, background: 'none', border: 'none', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: C.muted }}>
+                      <Pencil size={14} />
+                    </button>
+                    <DelBtn onClick={() => setRemovingMember(d.id)} />
+                  </div>
+                </div>
+              )}
+            </Card>
+          );
+        })}
+      </Tabs.Panel>
+
       <Tabs.Panel value="guidance">
           <div style={{ background: 'linear-gradient(135deg, #e8eff8, #f0eaf8)', borderRadius: 16, padding: '16px 20px', marginBottom: 16 }}>
             <p style={{ fontSize: 14, fontWeight: 800, color: C.text }}>Personalised guidance for {r.name}</p>
             <p style={{ fontSize: 13, color: C.muted, marginTop: 4 }}>Based on {r.nickname}'s conditions and profile</p>
           </div>
           {r.conditions.filter(c => CAREGIVING_RECS[c]).length === 0
-            ? <Card><p style={{ fontSize: 14, color: C.mutedLight }}>No guidance available yet — add conditions to see personalised recommendations.</p></Card>
+            ? <Card><EmptyState size="sm" icon={Sparkles} title="Guidance appears here" body={`Add ${r.nickname || r.name.split(' ')[0]}'s conditions and Aiden will suggest practical caregiving tips.`} actionLabel="Add conditions" actionIcon={Pencil} onAction={() => setShowEdit(true)} /></Card>
             : r.conditions.map(cond => CAREGIVING_RECS[cond] ? (
               <Card key={cond}>
                 <p style={{ fontSize: 15, fontWeight: 800, color: C.text, marginBottom: 12 }}>{cond}</p>
@@ -1908,7 +2017,7 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
           {changes.filter(c => c.recipientId === r.id).length === 0
             ? (
               <Card>
-                <p style={{ fontSize: 14, color: C.mutedLight, textAlign: 'center', padding: '16px 0' }}>No changes logged yet — click "Log change" to record an update.</p>
+                <EmptyState size="sm" icon={Activity} title="No changes logged yet" body="Record health updates, moves and medication changes to build a timeline you can share with doctors." actionLabel="Log a change" onAction={() => setShowAddChange(true)} />
               </Card>
             )
             : changes
@@ -1947,7 +2056,7 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
               <button onClick={() => setShowPhone(true)} style={{ display: 'flex', alignItems: 'center', gap: 4, background: 'none', border: 'none', color: col, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}><Plus size={12} /> Add</button>
             </div>
             {(r.importantNumbers || []).length === 0
-              ? <p style={{ fontSize: 13, color: C.mutedLight }}>No numbers saved yet — click Add.</p>
+              ? <EmptyState size="sm" icon={Phone} title="No numbers saved" body="Keep pharmacies, offices and emergency contacts one tap away." actionLabel="Add a number" onAction={() => setShowPhone(true)} />
               : (r.importantNumbers || []).map((n, i) => (
                 <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', gap: 10 }}>
                   <div style={{ flex: 1 }}>
@@ -1967,7 +2076,7 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
             <SectionLabel>Care notes</SectionLabel>
             {r.notes
               ? <p style={{ fontSize: 14, color: '#4a4038', lineHeight: 1.8 }}>{r.notes}</p>
-              : <p style={{ fontSize: 13, color: C.mutedLight }}>No notes yet — edit this recipient to add notes.</p>}
+              : <EmptyState size="sm" icon={StickyNote} title="No notes yet" body="Jot down routines, preferences and anything others should know." actionLabel="Add notes" actionIcon={Pencil} onAction={() => setShowEdit(true)} />}
           </Card>
       </Tabs.Panel>
 
@@ -2019,11 +2128,9 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
           {rdocsLoading && <div style={{ textAlign: 'center', padding: '40px 0', color: C.mutedLight }}>Loading…</div>}
 
           {!rdocsLoading && rdocs.length === 0 && !rdocError && (
-            <div style={{ textAlign: 'center', padding: '40px 0', color: C.mutedLight }}>
-              <FileText size={32} style={{ marginBottom: 12, opacity: 0.3 }} />
-              <p style={{ fontSize: 14, fontWeight: 600, marginBottom: 4, color: C.muted }}>No documents yet</p>
-              <p style={{ fontSize: 13 }}>Upload a PDF, image, or Word doc above.</p>
-            </div>
+            <EmptyState icon={FileText} title="No documents yet"
+              body={`Upload ${r.nickname || r.name.split(' ')[0]}'s will, directives, insurance cards or medical records — PDF, image or Word doc.`}
+              actionLabel="Upload a document" actionIcon={Upload} onAction={() => setShowDocTypePick(true)} />
           )}
 
           {!rdocsLoading && rdocs.map(d => {
@@ -2091,11 +2198,9 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
           )}
 
           {myResources.length === 0 && (
-            <div style={{ textAlign: 'center', padding: '40px 0' }}>
-              <BookMarked size={32} style={{ marginBottom: 12, opacity: 0.3 }} />
-              <p style={{ fontSize: 14, fontWeight: 600, color: C.muted, marginBottom: 4 }}>No links yet</p>
-              <p style={{ fontSize: 13, color: C.mutedLight }}>Save useful websites, articles, or contacts for {r.nickname || r.name.split(' ')[0]}.</p>
-            </div>
+            <EmptyState icon={BookMarked} title="No links yet"
+              body={`Save useful websites, articles or contacts for ${r.nickname || r.name.split(' ')[0]}.`}
+              actionLabel="Add a link" onAction={() => setResourceSheet('new')} />
           )}
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -2144,7 +2249,7 @@ export default function Care({
   recipients,
   canAddRecipient = true,
   onAddRecipient, onUpdateRecipient, onDeleteRecipient,
-  doctors, onAddDoctor, onDeleteDoctor,
+  doctors, onAddDoctor, onUpdateDoctor, onDeleteDoctor,
   appointments, onAddAppointment, onDeleteAppointment, onUpdateAppointment,
   changes = [], onAddChange, onDeleteChange,
   resources = [], onAddResource, onUpdateResource, onDeleteResource,
@@ -2154,6 +2259,7 @@ export default function Care({
     () => initialRecipientId ? (recipients.find(r => r.id === initialRecipientId) ?? null) : null
   );
   const [showModal, setShowModal] = useState(false);
+  const { org } = useAuth();
 
   const currentSelected = selected ? recipients.find(r => r.id === selected.id) ?? null : null;
 
@@ -2176,6 +2282,7 @@ export default function Care({
           onDelete={handleDelete}
           doctors={doctors}
           onAddDoctor={onAddDoctor}
+          onUpdateDoctor={onUpdateDoctor}
           onDeleteDoctor={onDeleteDoctor}
           appointments={appointments}
           onAddAppointment={onAddAppointment}
@@ -2223,56 +2330,15 @@ export default function Care({
       )}
 
       {recipients.length === 0 ? (
-        <div style={{ textAlign: 'center', padding: '48px 24px 40px' }}>
-          {/* Illustration */}
-          <svg width="160" height="120" viewBox="0 0 160 120" fill="none" xmlns="http://www.w3.org/2000/svg" style={{ display: 'block', margin: '0 auto 28px' }}>
-            {/* Background circle */}
-            <circle cx="80" cy="60" r="52" fill={C.roseLight} />
-            {/* Left figure */}
-            <circle cx="52" cy="48" r="13" fill={C.peach} />
-            <rect x="40" y="63" width="24" height="22" rx="10" fill={C.peach} opacity="0.85" />
-            {/* Right figure */}
-            <circle cx="108" cy="48" r="13" fill={C.primary} opacity="0.75" />
-            <rect x="96" y="63" width="24" height="22" rx="10" fill={C.primary} opacity="0.55" />
-            {/* Center heart */}
-            <path d="M80 72 C80 72 62 60 62 50 C62 44 67 40 72 42 C76 43 80 48 80 48 C80 48 84 43 88 42 C93 40 98 44 98 50 C98 60 80 72 80 72Z" fill={C.rose} opacity="0.9" />
-            {/* Small sparkle dots */}
-            <circle cx="48" cy="32" r="3" fill={C.rose} opacity="0.4" />
-            <circle cx="112" cy="30" r="2" fill={C.sage} opacity="0.5" />
-            <circle cx="120" cy="50" r="2.5" fill={C.peach} opacity="0.5" />
-            <circle cx="40" cy="55" r="2" fill={C.lavender} opacity="0.5" />
-          </svg>
-
-          <h2 style={{ fontFamily: serif, fontSize: 24, color: C.text, marginBottom: 10, letterSpacing: -0.3 }}>
-            Who are you caring for?
-          </h2>
-          <p style={{ fontSize: 15, color: C.muted, lineHeight: 1.65, maxWidth: 380, margin: '0 auto 12px' }}>
-            Add the people in your care — a parent, sibling, partner, or anyone you support. Aiden will help you track their appointments, medications, doctors, and more.
-          </p>
-          <p style={{ fontSize: 13, color: C.mutedLight, marginBottom: 32 }}>
-            Individual accounts: up to 3 care recipients free.
-          </p>
-
-          <button
-            onClick={() => setShowModal(true)}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: C.rose, color: '#fff', border: 'none', borderRadius: 14, padding: '13px 28px', fontSize: 15, fontWeight: 700, cursor: 'pointer', boxShadow: '0 4px 16px rgba(200,92,85,0.3)' }}
-          >
-            <Plus size={16} /> Add your first care recipient
-          </button>
-
-          <div style={{ display: 'flex', justifyContent: 'center', gap: 32, marginTop: 36, flexWrap: 'wrap' }}>
-            {[
-              'Track appointments',
-              'Manage medications',
-              'Organize doctors',
-              'Store insurance info',
-            ].map(label => (
-              <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 13, color: C.muted, fontWeight: 500 }}>
-                {label}
-              </div>
-            ))}
-          </div>
-        </div>
+        <EmptyState
+          art="people"
+          title="Who are you caring for?"
+          body="Add the people in your care — a parent, sibling, partner, or anyone you support. Aiden will help you track their appointments, medications, doctors, and more."
+          note={org ? null : 'Individual accounts: up to 3 care recipients free.'}
+          actionLabel="Add your first care recipient"
+          onAction={() => setShowModal(true)}
+          features={['Track appointments', 'Manage medications', 'Organize doctors', 'Store insurance info']}
+        />
       ) : (
         <>
           {recipients.map(r => {

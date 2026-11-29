@@ -2,12 +2,15 @@ import { useState } from 'react';
 import { ChevronLeft, Phone, Plus, Shield } from 'lucide-react';
 import { C, serif } from '../../theme';
 import { INSURANCE_INFO } from '../../data';
+import { useNavigate } from 'react-router-dom';
+import EmptyState from '../../components/EmptyState';
 
 const CUSTOM_COLOR = '#7a7a8c';
 const CUSTOM_BG    = '#f4f4f8';
 
 export default function Insurance({ recipients }) {
   const [sel, setSel] = useState(null);
+  const navigate = useNavigate();
   const allPlans = [...new Set(recipients.flatMap(r => r.insurancePlans))];
 
   if (sel) {
@@ -123,7 +126,15 @@ export default function Insurance({ recipients }) {
           );
         })}
         {allPlans.length === 0 && (
-          <p style={{ fontSize: 14, color: C.mutedLight, textAlign: 'center', padding: '32px 0' }}>No insurance plans added yet. Go to a care recipient's profile to add plans.</p>
+          <EmptyState
+            icon={Shield}
+            title="No insurance plans yet"
+            body={recipients.length
+              ? "Add plans from a care recipient's profile and Aiden will explain what's covered, in plain language."
+              : 'Add a care recipient first, then add their insurance plans to see coverage explained in plain language.'}
+            actionLabel={recipients.length ? 'Go to care recipients' : 'Add a care recipient'}
+            onAction={() => navigate('/care')}
+          />
         )}
       </div>
     </div>

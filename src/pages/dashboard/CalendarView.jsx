@@ -1,5 +1,6 @@
 import { useState, useRef } from 'react';
-import { ChevronLeft, ChevronRight, Plus, Clock, MapPin, X, Check, Video, Share2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Clock, MapPin, X, Check, Video, Share2, CalendarDays } from 'lucide-react';
+import EmptyState from '../../components/EmptyState';
 import { Dialog } from '@base-ui-components/react/dialog';
 import { C, serif, sans } from '../../theme';
 import { useFieldErrors, FieldError, errBorder, requiredError } from '../../validation';
@@ -612,7 +613,17 @@ export default function CalendarView({ appointments, recipients, onAddAppointmen
             {selected && <button onClick={() => setSelected(null)} style={{ background: 'none', border: 'none', color: C.muted, fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Show all</button>}
           </div>
           <div style={{ overflowY: 'auto', maxHeight: 480 }}>
-            {upcoming.length === 0 && past.length === 0 ? (
+            {appointments.length === 0 ? (
+              <EmptyState
+                size="sm"
+                icon={CalendarDays}
+                title="Your calendar is clear"
+                body="Add appointments for the people you care for and Aiden will keep track of times, places and reminders."
+                actionLabel="Add an appointment"
+                onAction={() => setClickedDate(selected && selected >= todayISO() ? selected : todayISO())}
+                style={{ padding: '28px 16px 24px' }}
+              />
+            ) : upcoming.length === 0 && past.length === 0 ? (
               <div style={{ padding: 32, textAlign: 'center', color: C.mutedLight }}>
                 <p style={{ fontSize: 14 }}>No appointments {selected ? 'on this day' : 'this month'}</p>
                 {(!selected || selected >= todayISO()) && (

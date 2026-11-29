@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import {
   Link2, Plus, Trash2, Share2, ExternalLink, X,
-  Search, Mail, MessageSquare, Pencil, Check, ChevronDown, HelpCircle,
+  Search, Mail, MessageSquare, Pencil, Check, ChevronDown, HelpCircle, BookMarked, FileText,
 } from 'lucide-react';
 import { Dialog } from '@base-ui-components/react/dialog';
 import { C, serif, shadowSm, radius } from '../../theme';
 import ModalFooter from '../../components/ModalFooter';
+import EmptyState from '../../components/EmptyState';
+// import DocumentsPanel from '../../components/DocumentsPanel'; — enable when documents launch
 import { useFieldErrors, FieldError, ERROR_RED, requiredError, urlError, firstError, emailError, phoneError } from '../../validation';
 
 const CATEGORIES = ['Medical', 'Legal', 'Caregiver Support', 'Financial', 'Community', 'Other'];
@@ -349,6 +351,7 @@ export default function Resources({ resources, onAdd, onUpdate, onDelete, recipi
   const [search, setSearch]         = useState('');
   const [filterCat, setFilterCat]   = useState('');
   const [confirmDel, setConfirmDel] = useState(null);
+  const [tab, setTab]               = useState('links'); // 'links' | 'documents'
 
   const filtered = resources.filter(r => {
     const q = search.toLowerCase();
@@ -381,9 +384,28 @@ export default function Resources({ resources, onAdd, onUpdate, onDelete, recipi
       {/* Page header */}
       <div style={{ marginBottom: 28 }}>
         <p style={{ fontSize: 12, fontWeight: 700, color: C.roseDark, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 6 }}>Library</p>
-        <h1 style={{ fontFamily: serif, fontSize: 30, color: C.text, letterSpacing: -0.5, marginBottom: 6 }}>Resource Links</h1>
-        <p style={{ fontSize: 14, color: C.muted }}>Save and share helpful links with your care recipients</p>
+        <h1 style={{ fontFamily: serif, fontSize: 30, color: C.text, letterSpacing: -0.5, marginBottom: 6 }}>Resources</h1>
+        <p style={{ fontSize: 14, color: C.muted }}>Helpful links and important documents, all in one place</p>
       </div>
+
+      {/* Tabs */}
+      <div style={{ display: 'flex', gap: 4, background: '#f7f7f7', borderRadius: 10, padding: 4, marginBottom: 24, width: 'fit-content' }}>
+        {[['links', 'Links'], ['documents', 'Documents']].map(([id, label]) => (
+          <button key={id} onClick={() => setTab(id)}
+            style={{ padding: '8px 20px', borderRadius: 7, border: 'none', fontSize: 13, fontWeight: tab === id ? 600 : 400, color: tab === id ? C.text : C.muted, background: tab === id ? '#fff' : 'transparent', cursor: 'pointer', boxShadow: tab === id ? '0 1px 3px rgba(0,0,0,0.08)' : 'none' }}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {/* Documents library is built (DocumentsPanel) but not launched yet */}
+      {tab === 'documents' && (
+        <div style={{ background: '#fff', borderRadius: 16 }}>
+          <EmptyState icon={FileText} title="Coming soon!" body="Document storage is on its way. You'll be able to upload and organize records, insurance cards and legal documents here." />
+        </div>
+      )}
+
+      {tab === 'links' && (<>
 
       {/* Search + Add */}
       <div style={{ display: 'flex', gap: 12, marginBottom: 20 }}>
@@ -420,22 +442,20 @@ export default function Resources({ resources, onAdd, onUpdate, onDelete, recipi
 
       {/* Resource cards */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {filtered.length === 0 && (
-          <div style={{ textAlign: 'center', padding: '60px 20px' }}>
-            <p style={{ fontSize: 15, fontWeight: 700, color: C.text, marginBottom: 8 }}>
-              {resources.length === 0 ? 'No links saved yet' : 'No results found'}
-            </p>
-            <p style={{ fontSize: 13, color: C.muted, marginBottom: 20 }}>
-              {resources.length === 0 ? 'Add your first resource link to get started.' : 'Try a different search or category.'}
-            </p>
-            {resources.length === 0 && (
-              <button onClick={() => setShowAdd(true)}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 7, background: C.roseLight, border: 'none', borderRadius: 12, padding: '10px 20px', color: C.roseDark, fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>
-                <Plus size={15} /> Add your first link
-              </button>
-            )}
+        {filtered.length === 0 && (resources.length === 0 ? (
+          <EmptyState
+            icon={BookMarked}
+            title="Build your resource library"
+            body="Save the websites, articles and support services you rely on — Medicare tools, local programs, caregiver groups — so they're easy to find and share."
+            actionLabel="Add your first link"
+            onAction={() => setShowAdd(true)}
+          />
+        ) : (
+          <div style={{ textAlign: 'center', padding: '48px 20px' }}>
+            <p style={{ fontSize: 15, fontWeight: 700, color: C.text, marginBottom: 8 }}>No results found</p>
+            <p style={{ fontSize: 13, color: C.muted }}>Try a different search or category.</p>
           </div>
-        )}
+        ))}
 
         {filtered.map(res => {
           const catStyle = res.category ? (CATEGORY_COLORS[res.category] || CATEGORY_COLORS.Other) : null;
@@ -496,6 +516,8 @@ export default function Resources({ resources, onAdd, onUpdate, onDelete, recipi
           );
         })}
       </div>
+
+      </>)}
 
       {/* FAQ section */}
       <div style={{ marginTop: 40 }}>
