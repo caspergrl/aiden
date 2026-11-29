@@ -4,6 +4,7 @@ import {
   serverTimestamp, query, orderBy,
 } from 'firebase/firestore';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
+import { getFunctions, httpsCallable } from 'firebase/functions';
 import {
   Users, Search, Plus, Edit2, Trash2, X, Check, Shield,
   ChevronDown, AlertCircle, RefreshCw,
@@ -205,6 +206,112 @@ function DeleteModal({ user: u, onClose, onDelete }) {
 }
 
 // ─── Main admin page ───────────────────────────────────────────────────────────
+
+// ─── Old demo data cleanup ─────────────────────────────────────────────────────
+// Scan first (read-only), review, then delete exactly what the scan found.
+function DemoDataCleanup() {
+  const [state, setState]   = useState('idle'); // idle | scanning | scanned | deleting | done | error
+  const [accounts, setAccounts] = useState([]);
+  const [error, setError]   = useState('');
+  const [confirm, setConfirm] = useState('');
+  const call = httpsCallable(getFunctions(), 'cleanupDemoData', { timeout: 300000 });
+
+  async function run(dryRun) {
+    setError(''); setState(dryRun ? 'scanning' : 'deleting');
+    try {
+      const { data } = await call({ dryRun });
+      setAccounts(data.accounts || []);
+      setState(dryRun ? 'scanned' : 'done');
+      setConfirm('');
+    } catch (e) {
+      setError(e?.message || 'Something went wrong.');
+      setState('error');
+    }
+  }
+
+  const totals = accounts.reduce((t, a) => ({
+    recipients: t.recipients + a.recipients, doctors: t.doctors + a.doctors,
+    appointments: t.appointments + a.appointments, todos: t.todos + a.todos,
+  }), { recipients: 0, doctors: 0, appointments: 0, todos: 0 });
+  const busy = state === 'scanning' || state === 'deleting';
+  const th = { textAlign: 'left', fontSize: 11, fontWeight: 700, color: C.mutedLight, textTransform: 'uppercase', letterSpacing: 0.6, padding: '8px 10px' };
+  const td = { fontSize: 13, color: C.text, padding: '10px', borderTop: `1px solid ${C.border}` };
+
+  return (
+    <div style={{ background: '#fff', borderRadius: 16, border: `1px solid ${C.border}`, padding: '22px 24px', marginBottom: 20 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap' }}>
+        <div style={{ maxWidth: 620 }}>
+          <h2 style={{ fontSize: 16, fontWeight: 800, color: C.text, marginBottom: 6 }}>Old demo data</h2>
+          <p style={{ fontSize: 13, color: C.muted, lineHeight: 1.6 }}>
+            Earlier versions copied sample care recipients (the Chens and Thompsons), their doctors, appointments and eight to-dos into new accounts.
+            Scan to see exactly what would be removed — nothing changes until you press Delete. Records people added themselves are always kept.
+          </p>
+        </div>
+        <button onClick={() => run(true)} disabled={busy}
+          style={{ display: 'flex', alignItems: 'center', gap: 6, background: '#fff', border: `1px solid ${C.border}`, borderRadius: 10, padding: '9px 16px', fontSize: 13, fontWeight: 700, color: C.text, cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.6 : 1 }}>
+          <Search size={14} /> {state === 'scanning' ? 'Scanning…' : state === 'scanned' || state === 'done' ? 'Scan again' : 'Scan accounts'}
+        </button>
+      </div>
+
+      {error && (
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', background: '#fdf5f5', border: `1px solid ${C.coral}30`, borderRadius: 10, padding: '10px 14px', marginTop: 16 }}>
+          <AlertCircle size={15} color={C.coral} /><p style={{ fontSize: 13, color: C.coral }}>{error}</p>
+        </div>
+      )}
+
+      {(state === 'scanned' || state === 'done') && (
+        <div style={{ marginTop: 18 }}>
+          {state === 'done' && (
+            <p style={{ fontSize: 13, fontWeight: 700, color: '#3a7a5a', background: '#f0f7f4', borderRadius: 10, padding: '10px 14px', marginBottom: 14 }}>
+              Deleted demo data from {accounts.length} account{accounts.length !== 1 ? 's' : ''}. Scan again to confirm nothing is left.
+            </p>
+          )}
+          {accounts.length === 0 ? (
+            <p style={{ fontSize: 14, color: C.muted }}>No demo data found in any account.</p>
+          ) : (
+            <>
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                  <thead><tr>
+                    <th style={th}>Account</th><th style={th}>Care recipients</th><th style={th}>Doctors</th><th style={th}>Appointments</th><th style={th}>To-dos</th><th style={th}>Their own items kept</th>
+                  </tr></thead>
+                  <tbody>
+                    {accounts.map(a => (
+                      <tr key={a.uid}>
+                        <td style={td}>{a.email || a.uid}</td>
+                        <td style={td}>{a.recipients}{a.recipientNames?.length ? <span style={{ color: C.mutedLight }}> ({a.recipientNames.join(', ')})</span> : null}</td>
+                        <td style={td}>{a.doctors}</td><td style={td}>{a.appointments}</td><td style={td}>{a.todos}</td>
+                        <td style={td}>{a.linkedKept ? <span title="Records this person added that point to a demo care recipient">{a.linkedKept}</span> : '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {state === 'scanned' && (
+                <div style={{ marginTop: 18, paddingTop: 16, borderTop: `1px solid ${C.border}` }}>
+                  <p style={{ fontSize: 13, color: C.text, marginBottom: 10 }}>
+                    This permanently deletes {totals.recipients} care recipients, {totals.doctors} doctors, {totals.appointments} appointments and {totals.todos} to-dos
+                    across {accounts.length} account{accounts.length !== 1 ? 's' : ''}. It can't be undone. Type <strong>DELETE</strong> to confirm.
+                  </p>
+                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                    <input value={confirm} onChange={e => setConfirm(e.target.value)} placeholder="DELETE"
+                      style={{ border: `1px solid ${C.border}`, borderRadius: 10, padding: '9px 12px', fontSize: 14, width: 140, outline: 'none' }} />
+                    <button onClick={() => run(false)} disabled={confirm !== 'DELETE' || busy}
+                      style={{ display: 'flex', alignItems: 'center', gap: 6, background: confirm === 'DELETE' ? C.coral : C.border, color: '#fff', border: 'none', borderRadius: 10, padding: '9px 18px', fontSize: 13, fontWeight: 700, cursor: confirm === 'DELETE' && !busy ? 'pointer' : 'default' }}>
+                      <Trash2 size={14} /> {state === 'deleting' ? 'Deleting…' : 'Delete demo data'}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
+      {state === 'deleting' && <p style={{ fontSize: 13, color: C.muted, marginTop: 12 }}>Deleting… this can take a minute.</p>}
+    </div>
+  );
+}
+
 export default function Admin() {
   const { user: me } = useAuth();
   const [users,    setUsers]    = useState([]);
@@ -406,6 +513,8 @@ export default function Admin() {
             </>
           )}
         </div>
+
+        <DemoDataCleanup />
 
         {/* Note */}
         <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', background: C.primaryLight, border: `1px solid ${C.primary}30`, borderRadius: 12, padding: '14px 16px', marginTop: 20 }}>

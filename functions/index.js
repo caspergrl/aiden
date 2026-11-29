@@ -841,3 +841,67 @@ exports.sendVerificationEmail = functions
     await userRef.set({ lastVerificationEmailAt: Date.now() }, { merge: true });
     return { sent: true };
   });
+
+// ── Admin: remove old demo data ───────────────────────────────────────────────
+// Scans every account for the sample data older versions copied in (see
+// demoCleanup.js). { dryRun: true } (the default) only reports; { dryRun: false }
+// deletes exactly what a scan would report. Admins only.
+const { findDemoData } = require('./demoCleanup');
+const DEMO_COLLECTIONS = ['recipients', 'doctors', 'appointments', 'logistics', 'careChanges', 'medications'];
+
+exports.cleanupDemoData = functions
+  .runWith({ timeoutSeconds: 300, memory: '512MB' })
+  .https.onCall(async (data, context) => {
+    if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'Login required');
+    const caller = await admin.firestore().doc(`users/${context.auth.uid}`).get();
+    if (!caller.exists || caller.get('role') !== 'admin') {
+      throw new functions.https.HttpsError('permission-denied', 'Admins only');
+    }
+    const dryRun = data?.dryRun !== false;
+    const fs = admin.firestore();
+
+    // Every Auth account (for emails) plus any user doc without one
+    const uids = new Map();
+    let pageToken;
+    do {
+      const page = await admin.auth().listUsers(1000, pageToken);
+      page.users.forEach(u => uids.set(u.uid, u.email || ''));
+      pageToken = page.pageToken;
+    } while (pageToken);
+    (await fs.collection('users').listDocuments()).forEach(ref => { if (!uids.has(ref.id)) uids.set(ref.id, ''); });
+
+    const accounts = [];
+    for (const [uid, email] of uids) {
+      const userData = {};
+      for (const col of DEMO_COLLECTIONS) {
+        const snap = await fs.collection(`users/${uid}/${col}`).get();
+        userData[col] = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      }
+      const found = findDemoData(userData);
+      const total = found.recipients.length + found.doctors.length + found.appointments.length + found.logistics.length;
+      if (!total) continue;
+
+      if (!dryRun) {
+        const refs = [
+          ...found.recipients.map(id => fs.doc(`users/${uid}/recipients/${id}`)),
+          ...found.doctors.map(id => fs.doc(`users/${uid}/doctors/${id}`)),
+          ...found.appointments.map(id => fs.doc(`users/${uid}/appointments/${id}`)),
+          ...found.logistics.map(id => fs.doc(`users/${uid}/logistics/${id}`)),
+        ];
+        for (let i = 0; i < refs.length; i += 400) {
+          const batch = fs.batch();
+          refs.slice(i, i + 400).forEach(r => batch.delete(r));
+          await batch.commit();
+        }
+      }
+      accounts.push({
+        uid, email,
+        recipients: found.recipients.length, doctors: found.doctors.length,
+        appointments: found.appointments.length, todos: found.logistics.length,
+        linkedKept: found.linkedKept,
+        recipientNames: userData.recipients.filter(r => found.recipients.includes(r.id)).map(r => r.name),
+      });
+    }
+    console.log(`cleanupDemoData ${dryRun ? 'scan' : 'DELETE'} by ${context.auth.uid}: ${accounts.length} accounts`);
+    return { dryRun, accounts };
+  });
