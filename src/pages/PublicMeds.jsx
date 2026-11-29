@@ -16,7 +16,8 @@ export default function PublicMeds() {
         if (!snap.exists()) { setData(false); return; }
         setData(snap.data());
       })
-      .catch(() => setError('Could not load this link.'));
+      // Expired links are refused by security rules → treat as expired
+      .catch(e => { if (e?.code === 'permission-denied') setData(false); else setError('Could not load this link.'); });
   }, [token]);
 
   if (data === null && !error) {
@@ -50,6 +51,7 @@ export default function PublicMeds() {
             {data.createdAt && (
               <p style={{ fontSize: 12, color: C.mutedLight, marginTop: 4 }}>
                 Generated {new Date(data.createdAt).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
+                {data.expiresAt?.toDate && ` · Link expires ${data.expiresAt.toDate().toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}`}
               </p>
             )}
           </div>

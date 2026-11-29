@@ -905,3 +905,103 @@ exports.cleanupDemoData = functions
     console.log(`cleanupDemoData ${dryRun ? 'scan' : 'DELETE'} by ${context.auth.uid}: ${accounts.length} accounts`);
     return { dryRun, accounts };
   });
+
+// ── Care guidance for the mobile app ──────────────────────────────────────────
+// The mobile app used to call Anthropic directly with a key shipped inside the
+// app. Now it sends the care recipient's profile here; the key and the prompt
+// stay on the server.
+exports.careGuidance = functions
+  .runWith({ secrets: ['ANTHROPIC_API_KEY'], timeoutSeconds: 120 })
+  .https.onCall(async (data, context) => {
+    if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'Login required');
+    const profile = String(data?.profile || '').slice(0, 6000);
+    const settingContext = String(data?.settingContext || '').slice(0, 1500);
+    if (!profile.trim()) throw new functions.https.HttpsError('invalid-argument', 'Missing profile');
+
+    const prompt = `You are Aiden, a compassionate AI assistant for family caregivers. A caregiver has come to you for guidance on caring for their loved one. Based on the profile below, provide warm, practical, personalized guidance.
+
+Care recipient profile:
+${profile}
+
+${settingContext}
+
+Return a JSON array of guidance sections. Each section has:
+- "title": a short, warm section heading (e.g. "Managing Diabetes Day-to-Day")
+- "items": an array of 3–5 specific, actionable recommendations
+
+Draw on trusted sources where relevant: CDC, NIH, Medicare.gov, AARP, National Institute on Aging, MedlinePlus, eldercare.acl.gov, Long-Term Care Ombudsman program. Be compassionate — acknowledge that caregiving is hard.
+
+If conditions, medications, or mobility needs are listed, address those specifically. If insurance is listed, include one section on navigating coverage. Always include a brief caregiver wellbeing section.
+
+Respond with ONLY a valid JSON array. No markdown fences, no other text.`;
+
+    const anthropic = new Anthropic.default({ apiKey: process.env.ANTHROPIC_API_KEY });
+    try {
+      const res = await anthropic.messages.create({
+        model: 'claude-haiku-5-5',
+        max_tokens: 2048,
+        messages: [{ role: 'user', content: prompt }],
+      });
+      const raw = (res.content?.[0]?.text || '').trim().replace(/^```[a-z]*\n?/i, '').replace(/```$/, '').trim();
+      const sections = JSON.parse(raw);
+      if (!Array.isArray(sections)) throw new Error('Unexpected response');
+      return { sections };
+    } catch (e) {
+      console.error('careGuidance error:', e?.message || e);
+      throw new functions.https.HttpsError('internal', 'Could not generate guidance — please try again.');
+    }
+  });
+
+// ── Delete account (everything) ───────────────────────────────────────────────
+// Removes the user's profile and every subcollection, their uploaded files,
+// medication share links and org membership, then the Auth account itself.
+// Requires a recent sign-in, like Firebase's own deleteUser.
+const RECENT_LOGIN_SECONDS = 10 * 60;
+
+exports.deleteAccount = functions
+  .runWith({ timeoutSeconds: 300, memory: '512MB' })
+  .https.onCall(async (data, context) => {
+    if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'Login required');
+    const uid = context.auth.uid;
+    const authTime = context.auth.token.auth_time || 0;
+    if (Date.now() / 1000 - authTime > RECENT_LOGIN_SECONDS) {
+      throw new functions.https.HttpsError('failed-precondition', 'recent-login-required');
+    }
+    const fs = admin.firestore();
+    const userRef = fs.doc(`users/${uid}`);
+    const profile = (await userRef.get()).data() || {};
+
+    // Organization membership
+    if (profile.orgId) {
+      const orgRef = fs.doc(`organizations/${profile.orgId}`);
+      const members = await orgRef.collection('members').get();
+      const me = members.docs.find(d => d.id === uid);
+      if (me && me.get('role') === 'owner') {
+        if (members.size > 1) {
+          throw new functions.https.HttpsError('failed-precondition', 'org-owner-with-members');
+        }
+        const invites = await fs.collection('orgInvites').where('orgId', '==', profile.orgId).get();
+        const batch = fs.batch();
+        invites.docs.forEach(d => batch.delete(d.ref));
+        await batch.commit();
+        await fs.recursiveDelete(orgRef);
+      } else if (me) {
+        await me.ref.delete();
+      }
+    }
+
+    // Medication share links they created
+    const links = await fs.collection('shareLinks').where('ownerUid', '==', uid).get();
+    if (!links.empty) {
+      const batch = fs.batch();
+      links.docs.forEach(d => batch.delete(d.ref));
+      await batch.commit();
+    }
+
+    // Profile + every subcollection, then uploaded files, then the sign-in account
+    await fs.recursiveDelete(userRef);
+    await admin.storage().bucket().deleteFiles({ prefix: `users/${uid}/` });
+    await admin.auth().deleteUser(uid);
+    console.log(`deleteAccount: removed ${uid}`);
+    return { deleted: true };
+  });
