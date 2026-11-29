@@ -11,7 +11,8 @@ import DashboardLayout from './dashboard/DashboardLayout';
 import { C, serif, shadow } from '../theme';
 import { saveTokens } from '../secureTokens';
 import { gcalTokenKey, exchangeGCalCode, fetchGCalUserEmail } from '../gcal';
-import { epicAccountKey, exchangeEpicCode } from '../epic';
+import { epicAccountKey, exchangeEpicCode, EPIC_FHIR_R4 } from '../epic';
+import { fetchEpicPatientProfile } from '@shared/epicProfile';
 import { UpgradeModal, RoleBadge, ORG_TYPES } from './Org';
 import { isBusinessAllowed } from '../businessBeta';
 
@@ -124,7 +125,8 @@ export default function Account() {
           const patientId = tokens.patient || '';
           const key       = epicAccountKey(patientId);
           await saveTokens(key, { accessToken: tokens.access_token, refreshToken: tokens.refresh_token || null, expiresAt: Date.now() + (tokens.expires_in || 3600) * 1000, patientId });
-          await setDoc(doc(db, 'users', user.uid, 'connections', 'status'), { epicAccounts: { [key]: { connectedAt: Date.now(), patientId } } }, { merge: true });
+          const profile   = await fetchEpicPatientProfile(EPIC_FHIR_R4, tokens.access_token, patientId);
+          await setDoc(doc(db, 'users', user.uid, 'connections', 'status'), { epicAccounts: { [key]: { connectedAt: Date.now(), patientId, ...profile } } }, { merge: true });
         }
       } catch (e) { console.error('Epic exchange error:', e); }
       navigate('/settings?connected=epic');

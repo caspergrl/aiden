@@ -4,7 +4,8 @@ import { Calendar, Activity, RefreshCw, Unlink, RotateCcw, Eye, Type, Zap, Info 
 import { db } from '../../firebase';
 import { useAuth } from '../../App';
 import { gcalClientId, gcalTokenKey, startGoogleCalendarOAuth, refreshGCalToken, fetchGCalEvents } from '../../gcal';
-import { epicClientId, epicAccountKey, startEpicOAuth, refreshEpicToken, fetchEpicAppointments, epicAppointmentToAiden } from '../../epic';
+import { epicClientId, epicAccountKey, startEpicOAuth, refreshEpicToken, fetchEpicAppointments, epicAppointmentToAiden, EPIC_FHIR_R4 } from '../../epic';
+import { fetchEpicPatientProfile, epicInitials } from '@shared/epicProfile';
 import { saveTokens, loadTokens, clearTokens } from '../../secureTokens';
 import { useAccessibility, DEFAULT_SETTINGS } from '../../contexts/AccessibilityContext';
 import { C, serif, sans } from '../../theme';
@@ -179,7 +180,15 @@ function IntegrationsTab() {
       existingSnap.docs.forEach(d => batch.delete(d.ref));
       aidenAppts.forEach(appt => batch.set(doc(collection(db, 'users', user.uid, 'appointments')), appt));
       await batch.commit();
-      const meta = { connectedAt: connStatus.epicAccounts?.[key]?.connectedAt || Date.now(), lastSync: Date.now(), appointmentCount: aidenAppts.length, patientId };
+      const prev = connStatus.epicAccounts?.[key] || {};
+      // Refresh the patient's name/photo on each sync (also backfills older connections)
+      const profile = await fetchEpicPatientProfile(EPIC_FHIR_R4, accessToken, patientId);
+      const meta = {
+        ...prev,
+        connectedAt: prev.connectedAt || Date.now(), lastSync: Date.now(), appointmentCount: aidenAppts.length, patientId,
+        patientName:  profile.patientName  || prev.patientName  || '',
+        patientPhoto: profile.patientPhoto || prev.patientPhoto || '',
+      };
       await setDoc(doc(db, 'users', user.uid, 'connections', 'status'), { epicAccounts: { [key]: meta } }, { merge: true });
       setConnStatus(p => ({ ...p, epicAccounts: { ...(p.epicAccounts || {}), [key]: meta } }));
     } catch (e) { setEpicError(e.message || 'Epic sync failed — try reconnecting.'); }
@@ -267,15 +276,23 @@ function IntegrationsTab() {
         )}
         {epicError && <p style={{ fontSize: 13, color: C.coral, marginBottom: 12 }}>{epicError}</p>}
 
-        {epicAccounts.map(({ key, patientId, lastSync, appointmentCount }) => (
+        {epicAccounts.map(({ key, patientId, lastSync, appointmentCount, patientName, patientPhoto }) => (
           <div key={key} style={{ background: C.bgWarm, borderRadius: 12, padding: '12px 14px', marginBottom: 10, border: `1px solid ${C.border}` }}>
-            <div style={{ marginBottom: 10 }}>
-              <p style={{ fontSize: 14, fontWeight: 700, color: C.text, margin: 0 }}>Epic MyChart</p>
+            <div style={{ marginBottom: 10, display: 'flex', alignItems: 'center', gap: 12 }}>
+              {patientPhoto
+                ? <img src={patientPhoto} alt="" style={{ width: 36, height: 36, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />
+                : <div aria-hidden="true" style={{ width: 36, height: 36, borderRadius: '50%', background: '#f3e3e3', color: '#c06060', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 800, flexShrink: 0 }}>
+                    {patientName ? epicInitials(patientName) : <Activity size={16} />}
+                  </div>}
+              <div style={{ minWidth: 0 }}>
+              <p style={{ fontSize: 14, fontWeight: 700, color: C.text, margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{patientName || 'Epic MyChart'}</p>
+              {patientName && <p style={{ fontSize: 12, color: C.muted, margin: '1px 0 0' }}>Epic MyChart</p>}
               <p style={{ fontSize: 12, color: C.mutedLight, margin: '2px 0 0' }}>
                 {lastSync
                   ? <>Synced {new Date(lastSync).toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}{appointmentCount != null && ` · ${appointmentCount} appointments`}</>
                   : 'Connected — click Sync to import appointments'}
               </p>
+              </div>
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
               <button onClick={() => handleSyncEpic(key, patientId)} disabled={!!epicSyncing[key]}
