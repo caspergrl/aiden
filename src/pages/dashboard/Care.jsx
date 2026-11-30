@@ -318,14 +318,18 @@ function AllergiesPicker({ selected, onChange }) {
           ))}
         </div>
       )}
-      <div style={{ display: 'flex', gap: 8 }}>
-        <input value={input} onChange={e => setInput(e.target.value)}
+      {/* Input and button share one outline so the button clearly belongs to the field */}
+      <div style={{ display: 'flex', alignItems: 'stretch', border: `1px solid ${C.border}`, borderRadius: 8, background: '#f7f7f7', overflow: 'hidden' }}>
+        <input value={input} onChange={e => setInput(e.target.value)} aria-label="Allergy to add"
           onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add(); } }}
-          placeholder="e.g. Penicillin, Peanuts, Latex…" style={{ ...inp, flex: 1 }} />
-        <button onClick={add} style={{ background: C.bgWarm, border: 'none', borderRadius: 10, padding: '0 16px', fontSize: 13, fontWeight: 600, color: C.muted, cursor: 'pointer', whiteSpace: 'nowrap' }}>
-          + Add
+          placeholder="Type an allergy, e.g. Penicillin" style={{ ...inp, flex: 1, border: 'none', borderRadius: 0, background: 'transparent' }} />
+        <button type="button" onClick={add} disabled={!input.trim()}
+          style={{ display: 'flex', alignItems: 'center', gap: 5, border: 'none', borderLeft: `1px solid ${C.border}`, padding: '0 14px', fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap',
+            background: input.trim() ? C.roseDark : '#efeae6', color: input.trim() ? '#fff' : C.mutedLight, cursor: input.trim() ? 'pointer' : 'default', transition: 'background 0.15s' }}>
+          <Plus size={13} /> Add allergy
         </button>
       </div>
+      <p style={{ fontSize: 11, color: C.mutedLight, marginTop: 5 }}>Press Enter or tap Add allergy after each one.</p>
     </div>
   );
 }
@@ -699,7 +703,7 @@ function EditRecipientModal({ recipient, onClose, onSave }) {
   }
   return (
     <ModalWrap onClose={onClose} maxWidth={520} dismissable={false}>
-      <ModalHeader title={`Edit ${recipient.name.split(' ')[0]}`} onClose={onClose} dismissable={false} />
+      <ModalHeader title={`Edit ${recipient.nickname || recipient.name.split(' ')[0]}'s profile`} onClose={onClose} dismissable={false} />
       {/* Photo upload */}
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, marginBottom: 20 }}>
         <input ref={photoInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" style={{ display: 'none' }} onChange={handlePhotoChange} />
@@ -1686,8 +1690,8 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
             <ChevronLeft size={15} /> Back
           </button>
           <div style={{ display: 'flex', gap: 8 }}>
-            <button onClick={() => setShowEdit(true)} style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'rgba(255,255,255,0.85)', border: `1px solid ${col}30`, borderRadius: 10, padding: '6px 14px', fontSize: 13, fontWeight: 600, color: col, cursor: 'pointer' }}>
-              <Pencil size={13} /> Edit
+            <button onClick={() => setShowEdit(true)} title={`Edit ${r.nickname || r.name.split(' ')[0]}'s profile: name, photo, contact details, conditions, allergies, medications and notes`} style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'rgba(255,255,255,0.85)', border: `1px solid ${col}30`, borderRadius: 10, padding: '6px 14px', fontSize: 13, fontWeight: 600, color: col, cursor: 'pointer' }}>
+              <Pencil size={13} /> Edit profile
             </button>
             <button onClick={() => setShowDelete(true)} style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'rgba(255,255,255,0.85)', border: '1px solid #f5c0c030', borderRadius: 10, padding: '6px 14px', fontSize: 13, fontWeight: 600, color: C.coral, cursor: 'pointer' }}>
               <Trash2 size={13} /> Remove
