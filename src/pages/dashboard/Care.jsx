@@ -1684,7 +1684,8 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
       {showTimeline   && <CareTimelineModal changes={changes.filter(c => c.recipientId === r.id)} recipient={r} onClose={() => setShowTimeline(false)} />}
 
       {/* ── Header ─────────────────────────────────────────────────────── */}
-      <div style={{ background: `linear-gradient(135deg, ${col}22, ${col}10)`, borderRadius: 20, padding: '24px 28px', marginBottom: 20, border: `1px solid ${col}30` }}>
+      {/* One box holds the header, the tabs and whichever tab is open */}
+      <div style={{ background: `linear-gradient(180deg, ${col}22 0px, ${col}10 260px, ${col}08 100%)`, borderRadius: 20, padding: '24px 28px 28px', border: `1px solid ${col}30` }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
           <button onClick={onBack} style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'rgba(255,255,255,0.7)', border: 'none', borderRadius: 10, padding: '6px 14px', fontSize: 13, fontWeight: 600, color: C.muted, cursor: 'pointer' }}>
             <ChevronLeft size={15} /> Back
@@ -1717,11 +1718,13 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
         </div>
 
         <Tabs.List style={{ display: 'flex', marginTop: 20, borderTop: `1px solid ${col}20`, paddingTop: 14, gap: 4, flexWrap: 'wrap' }}>
-          {[['overview','Overview'],['team','Care Team'],['guidance','Guidance'],['changes','Changes'],['notes','Notes'],['docs','Documents'],['resources','Library']].map(([id, label]) => (
+          {[['overview','Overview'],['team','Care Team'],['guidance','Guidance'],['changes','Changes'],['notes','Notes'],['docs','Documents']].map(([id, label]) => (
             <Tabs.Tab key={id} value={id} style={{ padding: '7px 16px', borderRadius: 8, border: 'none', fontSize: 13, fontWeight: tab === id ? 700 : 500, color: tab === id ? '#fff' : C.muted, background: tab === id ? col : 'transparent', cursor: 'pointer' }}>{label}</Tabs.Tab>
           ))}
         </Tabs.List>
-      </div>
+
+        {/* Tab content lives inside the same box as the header and tabs */}
+        <div style={{ marginTop: 22 }}>
 
       {/* ── Overview ─────────────────────────────────────────────────────── */}
       <Tabs.Panel value="overview">
@@ -2192,64 +2195,8 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
         </div>
       </Tabs.Panel>
 
-      {/* ── Library (Resource Links) ────────────────────────────────────── */}
-      <Tabs.Panel value="resources">
-        <div>
-          {resourceSheet && (
-            <ResourceLinkModal
-              initial={resourceSheet === 'new' ? null : resourceSheet}
-              onClose={() => setResourceSheet(null)}
-              onSave={d => {
-                if (resourceSheet === 'new') onAddResource?.({ ...d, recipientId: r.id });
-                else onUpdateResource?.(resourceSheet.id, d);
-                setResourceSheet(null);
-              }}
-            />
-          )}
-
-          {myResources.length === 0 && (
-            <EmptyState icon={BookMarked} title="No links yet"
-              body={`Save useful websites, articles or contacts for ${r.nickname || r.name.split(' ')[0]}.`}
-              actionLabel="Add a link" onAction={() => setResourceSheet('new')} />
-          )}
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {myResources.map(res => {
-              const cc = CAT_COLORS[res.category] || C.primary;
-              return (
-                <div key={res.id} style={{ background: '#fff', borderRadius: 14, padding: '16px 18px', borderLeft: `4px solid ${cc}` }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      {res.category && (
-                        <span style={{ display: 'inline-block', background: cc + '18', color: cc, borderRadius: 6, padding: '2px 8px', fontSize: 11, fontWeight: 700, marginBottom: 6 }}>{res.category}</span>
-                      )}
-                      <p style={{ fontSize: 15, fontWeight: 700, color: C.text, marginBottom: 4 }}>{res.title}</p>
-                      {res.description && <p style={{ fontSize: 13, color: C.muted, marginBottom: 6 }}>{res.description}</p>}
-                      <a href={res.url} target="_blank" rel="noopener noreferrer"
-                        style={{ fontSize: 13, color: C.primary, display: 'flex', alignItems: 'center', gap: 5, textDecoration: 'none' }}>
-                        <ExternalLink size={12} /> {res.url.replace(/^https?:\/\//, '').split('/')[0]}
-                      </a>
-                    </div>
-                    <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
-                      <button onClick={() => setResourceSheet(res)} style={{ width: 34, height: 34, background: C.bgWarm || '#f5f0eb', border: 'none', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
-                        <Pencil size={14} color={C.muted} />
-                      </button>
-                      <button onClick={() => onDeleteResource?.(res.id)} style={{ width: 34, height: 34, background: C.bgWarm || '#f5f0eb', border: 'none', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
-                        <Trash2 size={14} color={C.mutedLight} />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          <button onClick={() => setResourceSheet('new')}
-            style={{ width: '100%', border: `1px solid ${C.rose}30`, borderRadius: 12, padding: '10px 18px', background: C.roseLight || '#fdf5f5', color: C.roseDark || C.rose, fontSize: 13, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 16 }}>
-            <Plus size={14} /> Add resource link
-          </button>
         </div>
-      </Tabs.Panel>
+      </div>
     </Tabs.Root>
   );
 }
