@@ -42,8 +42,8 @@ export function detectMobility(conditions = []) {
   return 'none';
 }
 
-// { needed, mobilityNeeds, notes, customProvider: null | { name, contact } }
-export const EMPTY_TRANSPORT = { needed: false, mobilityNeeds: 'none', notes: '', customProvider: null };
+// { needed, mobilityNeeds, duration, notes, customProvider: null | { name, contact } }
+export const EMPTY_TRANSPORT = { needed: false, mobilityNeeds: 'none', duration: '', notes: '', customProvider: null };
 
 const inp = {
   width: '100%', background: '#fff', border: `1px solid ${C.border}`,
@@ -71,9 +71,9 @@ export function buildTransportMessage({ apptDetails, transport }) {
     '',
   ];
   if (apptDetails.recipientName) lines.push(`Patient: ${apptDetails.recipientName}`);
-  lines.push(`Appointment: ${apptDetails.title || 'Appointment'}`);
   if (apptDetails.date) lines.push(`Date: ${fmtDate(apptDetails.date)}`);
   if (apptDetails.time) lines.push(`Time: ${apptDetails.time}`);
+  if (transport.duration) lines.push(`Approximate duration: ${transport.duration}`);
   if (apptDetails.location) lines.push(`Location: ${apptDetails.location}`);
   if (apptDetails.doctor) lines.push(`Doctor / Provider: ${apptDetails.doctor}`);
   if (mobilityLabel && transport.mobilityNeeds !== 'none') lines.push(`Mobility requirements: ${mobilityLabel}`);
@@ -204,6 +204,27 @@ export default function TransportSection({ transport, onChange, conditions = [],
                 <a href={s.url} target="_blank" rel="noreferrer" style={{ fontSize: 12, fontWeight: 700, color: C.primary, textDecoration: 'none', whiteSpace: 'nowrap', marginLeft: 12 }}>{s.cta} →</a>
               </div>
             ))}
+          </div>
+
+          {/* Duration */}
+          <p style={{ fontSize: 11, fontWeight: 700, color: C.mutedLight, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 6 }}>Approximate appointment duration</p>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
+            {['30 min', '1 hour', '1.5 hours', '2 hours', '2–3 hours', '3+ hours'].map(opt => {
+              const active = transport.duration === opt;
+              return (
+                <button key={opt} type="button"
+                  onClick={() => onChange({ ...transport, duration: active ? '' : opt })}
+                  style={{ padding: '6px 12px', borderRadius: 20, border: `1.5px solid ${active ? C.roseDark : C.border}`, background: active ? '#fdf0ef' : '#fff', color: active ? C.roseDark : C.muted, fontSize: 12, fontWeight: active ? 700 : 500, cursor: 'pointer' }}>
+                  {opt}
+                </button>
+              );
+            })}
+            <input
+              value={['30 min','1 hour','1.5 hours','2 hours','2–3 hours','3+ hours'].includes(transport.duration) ? '' : transport.duration}
+              onChange={e => onChange({ ...transport, duration: e.target.value })}
+              placeholder="Other…"
+              style={{ ...inp, width: 100, flex: '0 0 auto', marginBottom: 0 }}
+            />
           </div>
 
           {/* Notes */}
