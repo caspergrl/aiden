@@ -1174,29 +1174,6 @@ function EditAppointmentModal({ appointment, doctors, recipient, onClose, onSave
 }
 
 // ─── Add Important Number Modal ─────────────────────────────────────────────────
-function AddPhoneModal({ onClose, onAdd }) {
-  const [label, setLabel]   = useState('');
-  const [number, setNumber] = useState('');
-  const { errors, check } = useFieldErrors(sub => ({
-    label:  requiredError(label, 'Label', sub),
-    number: firstError(requiredError(number, 'Phone number', sub), phoneError(number, sub)),
-  }));
-  function handleAdd() {
-    if (!check()) return;
-    onAdd({ label: label.trim(), number: number.trim() });
-    onClose();
-  }
-  return (
-    <ModalWrap onClose={onClose} maxWidth={400}>
-      <ModalHeader title="Add phone number" onClose={onClose} />
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <div>{lbl('Label *')}<input value={label} onChange={e => setLabel(e.target.value)} placeholder="Dr. Kim's office" style={{ ...inp, ...errBorder(errors.label) }} /><FieldError msg={errors.label} /></div>
-        <div>{lbl('Phone number *')}<input type="tel" value={number} onChange={e => setNumber(e.target.value)} placeholder="(555) 200-1000" style={{ ...inp, ...errBorder(errors.number) }} /><FieldError msg={errors.number} /></div>
-      </div>
-      <ModalActions onConfirm={handleAdd} confirmLabel="Add number" onClose={onClose} />
-    </ModalWrap>
-  );
-}
 
 // ─── Small delete button ────────────────────────────────────────────────────────
 function DelBtn({ onClick }) {
@@ -1521,7 +1498,6 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
   const [removingMember, setRemovingMember] = useState(null);
   const [showInsurance, setShowInsurance] = useState(false);
   const [showAppt, setShowAppt]     = useState(false);
-  const [showPhone, setShowPhone]   = useState(false);
   const [showAllAppts, setShowAllAppts] = useState(false);
   const [showAddChange, setShowAddChange]   = useState(false);
   const [showTimeline, setShowTimeline]     = useState(false);
@@ -1679,7 +1655,6 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
       {showInsurance && <ManageInsuranceModal recipient={r} onClose={() => setShowInsurance(false)} onSave={onEdit} />}
       {showAppt    && <AddAppointmentModal recipient={r} doctors={myDoctors} onClose={() => setShowAppt(false)} onAdd={a => { onAddAppointment(a); setShowAppt(false); }} />}
       {editingAppt && <EditAppointmentModal appointment={editingAppt} doctors={myDoctors} recipient={r} onClose={() => setEditingAppt(null)} onSave={u => { onUpdateAppointment(editingAppt.id, u); setEditingAppt(null); }} />}
-      {showPhone      && <AddPhoneModal onClose={() => setShowPhone(false)} onAdd={n => onEdit({ ...r, importantNumbers: [...(r.importantNumbers || []), n] })} />}
       {showAddChange  && <AddChangeModal recipient={r} recipientId={r.id} onClose={() => setShowAddChange(false)} onAdd={d => onAddChange(d)} />}
       {showTimeline   && <CareTimelineModal changes={changes.filter(c => c.recipientId === r.id)} recipient={r} onClose={() => setShowTimeline(false)} />}
 
@@ -2063,28 +2038,6 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
 
       {/* ── Notes ────────────────────────────────────────────────────────── */}
       <Tabs.Panel value="notes">
-          <Card>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <SectionLabel>Important phone numbers</SectionLabel>
-              <button onClick={() => setShowPhone(true)} style={{ display: 'flex', alignItems: 'center', gap: 4, background: 'none', border: 'none', color: col, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}><Plus size={12} /> Add</button>
-            </div>
-            {(r.importantNumbers || []).length === 0
-              ? <EmptyState size="sm" icon={Phone} title="No numbers saved" body="Keep pharmacies, offices and emergency contacts one tap away." actionLabel="Add a number" onAction={() => setShowPhone(true)} />
-              : (r.importantNumbers || []).map((n, i) => (
-                <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', gap: 10 }}>
-                  <div style={{ flex: 1 }}>
-                    <p style={{ fontSize: 14, fontWeight: 600, color: C.text }}>{n.label}</p>
-                    <p style={{ fontSize: 13, color: C.muted }}>{n.number}</p>
-                  </div>
-                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
-                    <a href={`tel:${n.number}`} style={{ width: 34, height: 34, background: col + '18', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none' }}>
-                      <Phone size={14} color={col} />
-                    </a>
-                    <DelBtn onClick={() => onEdit({ ...r, importantNumbers: r.importantNumbers.filter((_, idx) => idx !== i) })} />
-                  </div>
-                </div>
-              ))}
-          </Card>
           <Card>
             <SectionLabel>Care notes</SectionLabel>
             {r.notes
