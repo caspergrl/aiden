@@ -14,7 +14,8 @@ import Insurance   from './dashboard/Insurance';
 import Claims      from './dashboard/Claims';
 import PriorAuth     from './dashboard/PriorAuth';
 import AppealBuilder from './dashboard/AppealBuilder';
-import Resources     from './dashboard/Resources';
+import LegalDocs    from './dashboard/LegalDocs';
+import Resources    from './dashboard/Resources';
 import Chat        from './dashboard/Chat';
 import SettingsPage from './dashboard/Settings';
 import { useAuth } from '../App';
@@ -43,6 +44,7 @@ export default function Dashboard() {
   const [changes,      setChanges]      = useState([]);
   const [claims,       setClaims]       = useState([]);
   const [priorAuths,   setPriorAuths]   = useState([]);
+  const [legalDocs,    setLegalDocs]    = useState([]);
 
   // ── Load from Firestore on login ──────────────────────────────────────────────
   useEffect(() => {
@@ -94,7 +96,7 @@ export default function Dashboard() {
         }
       }
 
-      const [recSnap, apptSnap, logSnap, docSnap, resSnap, chgSnap, claimSnap, paSnap] = await Promise.all([
+      const [recSnap, apptSnap, logSnap, docSnap, resSnap, chgSnap, claimSnap, paSnap, legalSnap] = await Promise.all([
         getDocs(collection(db, 'users', uid, 'recipients')),
         getDocs(collection(db, 'users', uid, 'appointments')),
         getDocs(collection(db, 'users', uid, 'logistics')),
@@ -103,6 +105,7 @@ export default function Dashboard() {
         getDocs(collection(db, 'users', uid, 'careChanges')),
         getDocs(collection(db, 'users', uid, 'claims')),
         getDocs(collection(db, 'users', uid, 'priorAuths')),
+        getDocs(collection(db, 'users', uid, 'legalDocs')),
       ]);
       setRecipients(recSnap.docs.map(d => ({ ...d.data(), id: d.id })));
       setAppointments(apptSnap.docs.map(d => ({ ...d.data(), id: d.id })));
@@ -112,6 +115,7 @@ export default function Dashboard() {
       setChanges(chgSnap.docs.map(d => ({ ...d.data(), id: d.id })));
       setClaims(claimSnap.docs.map(d => ({ ...d.data(), id: d.id })));
       setPriorAuths(paSnap.docs.map(d => ({ ...d.data(), id: d.id })));
+      setLegalDocs(legalSnap.docs.map(d => ({ ...d.data(), id: d.id })));
     } catch (e) {
       console.error('Failed to load data:', e);
     }
@@ -241,6 +245,31 @@ export default function Dashboard() {
     try {
       await deleteDoc(doc(db, 'users', user.uid, 'careChanges', id));
     } catch (e) { fsError('deleteChange', e); }
+  }
+
+  // ── Legal docs ────────────────────────────────────────────────────────────────
+  async function addLegalDoc(data) {
+    const tempId = `temp_${Date.now()}`;
+    setLegalDocs(prev => [{ ...data, id: tempId }, ...prev]);
+    try {
+      const ref = await addDoc(collection(db, 'users', user.uid, 'legalDocs'), data);
+      setLegalDocs(prev => prev.map(d => d.id === tempId ? { ...d, id: ref.id } : d));
+    } catch (e) {
+      fsError('addLegalDoc', e);
+      setLegalDocs(prev => prev.filter(d => d.id !== tempId));
+    }
+  }
+  async function updateLegalDoc(id, data) {
+    setLegalDocs(prev => prev.map(d => d.id === id ? { ...d, ...data } : d));
+    try {
+      await updateDoc(doc(db, 'users', user.uid, 'legalDocs', id), data);
+    } catch (e) { fsError('updateLegalDoc', e); }
+  }
+  async function deleteLegalDoc(id) {
+    setLegalDocs(prev => prev.filter(d => d.id !== id));
+    try {
+      await deleteDoc(doc(db, 'users', user.uid, 'legalDocs', id));
+    } catch (e) { fsError('deleteLegalDoc', e); }
   }
 
   // ── Prior auths ───────────────────────────────────────────────────────────────
@@ -406,6 +435,8 @@ export default function Dashboard() {
         return <PriorAuth priorAuths={priorAuths} recipients={recipients} onAdd={addPriorAuth} onUpdate={updatePriorAuth} onDelete={deletePriorAuth} />;
       case 'appeal':
         return <AppealBuilder recipients={recipients} claims={claims} priorAuths={priorAuths} />;
+      case 'legal':
+        return <LegalDocs legalDocs={legalDocs} recipients={recipients} onAdd={addLegalDoc} onUpdate={updateLegalDoc} onDelete={deleteLegalDoc} />;
       case 'resources':
         return <Resources resources={resources} onAdd={addResource} onUpdate={updateResource} onDelete={deleteResource} recipients={recipients} />;
       case 'chat': {
