@@ -1006,6 +1006,85 @@ exports.deleteAccount = functions
     return { deleted: true };
   });
 
+// ── Build family care digest ──────────────────────────────────────────────────
+exports.buildDigest = functions
+  .runWith({ secrets: ['ANTHROPIC_API_KEY'], timeoutSeconds: 60 })
+  .https.onCall(async (data, context) => {
+    if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'Login required');
+
+    const {
+      recipientName = '',
+      sinceDate     = '',            // ISO date string — start of window
+      appointments  = [],
+      careChanges   = [],
+      medications   = [],
+      conditions    = [],
+      personalNote  = '',
+      caregiverName = '',
+    } = data;
+
+    if (!recipientName) throw new functions.https.HttpsError('invalid-argument', 'recipientName required');
+
+    const fmtDate = ds => ds ? new Date(ds + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'long', day: 'numeric' }) : '';
+
+    const apptLines = appointments.length
+      ? appointments.map(a => `  - ${fmtDate(a.date)}${a.time ? ' at ' + a.time : ''}: ${a.title}${a.provider ? ' with ' + a.provider : ''}${a.location ? ' at ' + a.location : ''}`).join('\n')
+      : '  None in this period.';
+
+    const changeLines = careChanges.length
+      ? careChanges.map(c => `  - ${fmtDate(c.date)}: ${c.note || c.description || c.text || ''}`).join('\n')
+      : '  None logged in this period.';
+
+    const medLines = medications.length
+      ? medications.map(m => `  - ${typeof m === 'string' ? m : `${m.name}${m.dosage ? ' ' + m.dosage : ''}${m.frequency ? ', ' + m.frequency : ''}`}`).join('\n')
+      : '  No medications on file.';
+
+    const condLines = conditions.length ? conditions.join(', ') : 'not on file';
+
+    const sinceLabel = sinceDate ? `since ${fmtDate(sinceDate)}` : 'recently';
+
+    const prompt = `You are helping a family caregiver write a warm, plain-language family digest update about a care recipient. This digest will be shared with family members who want to stay informed but are not the primary caregiver.
+
+Write a friendly, conversational update. Use simple language — no medical jargon unless briefly explained. Be warm and human, not clinical. Organize into short sections with bolded headers. Aim for 250–400 words total.
+
+CARE RECIPIENT: ${recipientName}
+CONDITIONS: ${condLines}
+PERIOD COVERED: ${sinceLabel}
+
+APPOINTMENTS ${sinceLabel}:
+${apptLines}
+
+CARE CHANGES & UPDATES ${sinceLabel}:
+${changeLines}
+
+CURRENT MEDICATIONS:
+${medLines}
+
+PERSONAL NOTE FROM CAREGIVER:
+${personalNote || 'None provided.'}
+
+INSTRUCTIONS:
+- Start with a brief warm opening (1–2 sentences about how ${recipientName.split(' ')[0]} is doing overall, based on the data above)
+- Use bolded section headers: **Appointments**, **What's Changed**, **Medications**, and if there's a personal note, **A Note from ${caregiverName || 'the caregiver'}**
+- In **What's Changed**, summarize the care changes in plain language — group related items if possible
+- In **Medications**, briefly list what they're currently taking (keep it short)
+- End with a brief warm closing sentence
+- If a section has no data, write a short natural sentence rather than leaving it blank
+- Do NOT use bullet points — write in natural prose paragraphs
+- Do NOT include a subject line or greeting — start directly with the opening sentence
+- Return ONLY the digest text, no preamble`;
+
+    const anthropic = new Anthropic.default({ apiKey: process.env.ANTHROPIC_API_KEY });
+    const response = await anthropic.messages.create({
+      model: 'claude-opus-5-5',
+      max_tokens: 1024,
+      messages: [{ role: 'user', content: prompt }],
+    });
+
+    const digest = response.content?.[0]?.text || '';
+    return { digest };
+  });
+
 // ── Build insurance denial appeal letter ──────────────────────────────────────
 exports.buildAppeal = functions
   .runWith({ secrets: ['ANTHROPIC_API_KEY'], timeoutSeconds: 60 })

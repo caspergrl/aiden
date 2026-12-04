@@ -16,6 +16,7 @@ import PriorAuth     from './dashboard/PriorAuth';
 import AppealBuilder from './dashboard/AppealBuilder';
 import LegalDocs      from './dashboard/LegalDocs';
 import RefillTracker  from './dashboard/RefillTracker';
+import FamilyDigest   from './dashboard/FamilyDigest';
 import Resources      from './dashboard/Resources';
 import Chat        from './dashboard/Chat';
 import SettingsPage from './dashboard/Settings';
@@ -468,6 +469,8 @@ export default function Dashboard() {
         return <LegalDocs legalDocs={legalDocs} recipients={recipients} onAdd={addLegalDoc} onUpdate={updateLegalDoc} onDelete={deleteLegalDoc} />;
       case 'refills':
         return <RefillTracker refills={refills} recipients={recipients} onAdd={addRefill} onUpdate={updateRefill} onDelete={deleteRefill} />;
+      case 'digest':
+        return <FamilyDigest recipients={recipients} appointments={appointments} changes={changes} />;
       case 'resources':
         return <Resources resources={resources} onAdd={addResource} onUpdate={updateResource} onDelete={deleteResource} recipients={recipients} />;
       case 'chat': {
