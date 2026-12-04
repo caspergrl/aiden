@@ -12,8 +12,9 @@ import CalendarView from './dashboard/CalendarView';
 import MyList      from './dashboard/MyList';
 import Insurance   from './dashboard/Insurance';
 import Claims      from './dashboard/Claims';
-import PriorAuth   from './dashboard/PriorAuth';
-import Resources   from './dashboard/Resources';
+import PriorAuth     from './dashboard/PriorAuth';
+import AppealBuilder from './dashboard/AppealBuilder';
+import Resources     from './dashboard/Resources';
 import Chat        from './dashboard/Chat';
 import SettingsPage from './dashboard/Settings';
 import { useAuth } from '../App';
@@ -403,6 +404,8 @@ export default function Dashboard() {
         return <Claims claims={claims} recipients={recipients} onAdd={addClaim} onUpdate={updateClaim} onDelete={deleteClaim} />;
       case 'priorauth':
         return <PriorAuth priorAuths={priorAuths} recipients={recipients} onAdd={addPriorAuth} onUpdate={updatePriorAuth} onDelete={deletePriorAuth} />;
+      case 'appeal':
+        return <AppealBuilder recipients={recipients} claims={claims} priorAuths={priorAuths} />;
       case 'resources':
         return <Resources resources={resources} onAdd={addResource} onUpdate={updateResource} onDelete={deleteResource} recipients={recipients} />;
       case 'chat': {

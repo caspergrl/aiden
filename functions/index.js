@@ -1005,3 +1005,76 @@ exports.deleteAccount = functions
     console.log(`deleteAccount: removed ${uid}`);
     return { deleted: true };
   });
+
+// ── Build insurance denial appeal letter ──────────────────────────────────────
+exports.buildAppeal = functions
+  .runWith({ secrets: ['ANTHROPIC_API_KEY'], timeoutSeconds: 60 })
+  .https.onCall(async (data, context) => {
+    if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'Login required');
+
+    const {
+      recipientName = '',
+      recipientDOB  = '',
+      conditions    = [],
+      medications   = [],
+      service       = '',
+      provider      = '',
+      insurancePlan = '',
+      claimNumber   = '',
+      authNumber    = '',
+      serviceDate   = '',
+      denialDate    = '',
+      denialReason  = '',
+      additionalContext = '',
+      caregiverName = '',
+    } = data;
+
+    if (!service && !denialReason) {
+      throw new functions.https.HttpsError('invalid-argument', 'service or denialReason required');
+    }
+
+    const conditionsList  = conditions.length  ? conditions.join(', ')  : 'not provided';
+    const medicationsList = medications.length ? medications.map(m => typeof m === 'string' ? m : `${m.name}${m.dosage ? ` ${m.dosage}` : ''}`).join(', ') : 'not provided';
+
+    const prompt = `You are an experienced healthcare advocate helping a family caregiver write a formal insurance denial appeal letter. Write a professional, compassionate, and persuasive appeal letter based on the information below.
+
+PATIENT INFORMATION:
+- Name: ${recipientName || 'Patient'}
+- Date of birth: ${recipientDOB || 'not provided'}
+- Diagnosed conditions: ${conditionsList}
+- Current medications: ${medicationsList}
+
+DENIED SERVICE / PROCEDURE:
+- Service: ${service || 'not specified'}
+- Provider: ${provider || 'not specified'}
+- Insurance plan: ${insurancePlan || 'not specified'}
+- Claim number: ${claimNumber || 'not provided'}
+- Auth number: ${authNumber || 'not provided'}
+- Service date: ${serviceDate || 'not provided'}
+- Denial date: ${denialDate || 'not provided'}
+- Stated reason for denial: ${denialReason || 'not provided'}
+
+ADDITIONAL CONTEXT FROM CAREGIVER:
+${additionalContext || 'None provided.'}
+
+INSTRUCTIONS:
+Write a formal appeal letter in full. Include:
+1. Opening: patient info, claim/auth reference numbers, and date of denial
+2. Clear statement that you are appealing the denial
+3. Medical necessity argument — explain why this service is clinically appropriate given the patient's conditions and situation; reference the conditions and medications provided
+4. Address the stated denial reason directly and rebut it
+5. Request for expedited review if the denial affects ongoing care
+6. Closing with contact request and professional sign-off
+
+Write the letter as if it is being sent by the caregiver. Use the caregiver name "${caregiverName || 'The caregiver'}" for the signature. Use today's date for the letter date. Do NOT include placeholders like [INSERT X] — if information is missing, write around it naturally. Return ONLY the letter text with no preamble or explanation.`;
+
+    const anthropic = new Anthropic.default({ apiKey: process.env.ANTHROPIC_API_KEY });
+    const response = await anthropic.messages.create({
+      model: 'claude-opus-5-5',
+      max_tokens: 2048,
+      messages: [{ role: 'user', content: prompt }],
+    });
+
+    const letter = response.content?.[0]?.text || '';
+    return { letter };
+  });
