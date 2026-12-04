@@ -915,7 +915,7 @@ function MedicationsDiffModal({ diff, r, onClose, onEdit }) {
   );
 }
 
-function CareTeamMemberModal({ recipient, recipients = [], initial, onClose, onSave }) {
+export function CareTeamMemberModal({ recipient, recipients = [], initial, onClose, onSave }) {
   const first = r => r.nickname || r.name.split(' ')[0];
   const initialIds = initial ? memberRecipientIds(initial) : [String(recipient.id)];
   const initialMode = initial && isSharedWithAll(initial) ? 'all'
@@ -1292,7 +1292,7 @@ const CHANGE_TYPES = [
 ];
 
 
-function AddChangeModal({ recipient, recipientId, onClose, onAdd }) {
+export function AddChangeModal({ recipient, recipientId, onClose, onAdd }) {
   const today = new Date().toISOString().split('T')[0];
 
   function renderMarkdown(text) {

@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { CalendarDays, ChevronRight, Plus, AlertCircle, Pencil, Pill } from 'lucide-react';
+import { CalendarDays, ChevronRight, Plus, AlertCircle, Pencil, Pill, FileText, CalendarPlus, UserPlus, Activity, MessageSquare, X } from 'lucide-react';
 import AppointmentModal from '../../components/AppointmentModal';
 import { C, serif, shadow, shadowSm, radius } from '../../theme';
 import { INSURANCE_INFO } from '../../data';
 import { SAMPLE_BADGE_STYLE } from '../../sampleData';
-import { AddRecipientModal } from './Care';
+import { AddRecipientModal, CareTeamMemberModal, AddChangeModal } from './Care';
 import EmptyState from '../../components/EmptyState';
 
 function rColor(id) { return id === 1 ? C.rose : C.primary; }
@@ -45,27 +45,77 @@ function todayStr() {
   return new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
 }
 
-export default function Home({ recipients, appointments, logistics, onNavigate, onAddRecipient, onAddAppointment, onUpdateAppointment, onDeleteAppointment }) {
+const ADD_ACTIONS = [
+  { type: 'note',     icon: FileText,      label: 'Add a note' },
+  { type: 'event',    icon: CalendarPlus,  label: 'Add an event' },
+  { type: 'team',     icon: UserPlus,      label: 'Add care team member' },
+  { type: 'change',   icon: Activity,      label: 'Log a change' },
+  { type: 'guidance', icon: MessageSquare, label: 'Get guidance' },
+];
+
+export default function Home({ recipients, appointments, logistics, onNavigate, onAddRecipient, onAddAppointment, onUpdateAppointment, onDeleteAppointment, onUpdateRecipient, onAddChange, onAddDoctor, doctors }) {
   const [activeAppt, setActiveAppt] = useState(null);
-  const [newApptRecipient, setNewApptRecipient] = useState(null);
   const [showAddRecipient, setShowAddRecipient] = useState(false);
+
+  const [qa, setQa] = useState(null); // { type: 'note'|'event'|'team'|'change', recipient: obj }
+  const [openDropdown, setOpenDropdown] = useState(null); // recipientId | null
   const pending = logistics.filter(l => !l.completed).length;
   const now = Date.now();
 
+  function handleAction(type, recipient) {
+    setOpenDropdown(null);
+    if (type === 'guidance') { onNavigate('chat'); return; }
+    setQa({ type, recipient });
+  }
+  function closeQa() { setQa(null); }
+
   return (
-    <div className="page-body">
+    <div className="page-body" onClick={e => { if (openDropdown && !e.target.closest('[data-dropdown]')) setOpenDropdown(null); }}>
       {showAddRecipient && (
         <AddRecipientModal
           onClose={() => setShowAddRecipient(false)}
           onAdd={data => { onAddRecipient(data); setShowAddRecipient(false); }}
         />
       )}
+
+      {/* Quick action modals */}
+      {qa?.type === 'note' && (
+        <NoteModal
+          recipient={qa.recipient}
+          onClose={closeQa}
+          onSave={(notes) => { onUpdateRecipient(qa.recipient.id, { notes }); closeQa(); }}
+        />
+      )}
+      {qa?.type === 'event' && (
+        <AppointmentModal
+          appt={{ recipientId: qa.recipient.id }}
+          recipients={recipients}
+          onAdd={data => { onAddAppointment(data); closeQa(); }}
+          onClose={closeQa}
+        />
+      )}
+      {qa?.type === 'team' && (
+        <CareTeamMemberModal
+          recipient={qa.recipient}
+          recipients={recipients}
+          onClose={closeQa}
+          onSave={(data) => { onAddDoctor(data); closeQa(); }}
+        />
+      )}
+      {qa?.type === 'change' && (
+        <AddChangeModal
+          recipient={qa.recipient}
+          recipientId={qa.recipient.id}
+          onClose={closeQa}
+          onAdd={(data) => { onAddChange(data); closeQa(); }}
+        />
+      )}
+
       {/* Greeting */}
       <p style={{ fontSize: 13, color: C.mutedLight, marginBottom: 6 }}>{todayStr()}</p>
       <h1 style={{ fontFamily: serif, fontSize: 36, fontWeight: 600, color: C.text, marginBottom: 32, letterSpacing: -0.5 }}>
         {getGreeting()}
       </h1>
-
 
       {/* Alert */}
       {pending > 0 && (
@@ -108,10 +158,10 @@ export default function Home({ recipients, appointments, logistics, onNavigate, 
                 .slice(0, 3);
               const medCount = (r.medications || []).length;
               return (
-                <div key={r.id} style={{ display: 'flex', flexDirection: 'column', background: '#fff', borderRadius: radius.lg, overflow: 'hidden', boxShadow: '0 1px 3px rgba(0,0,0,0.06)' }}>
+                <div key={r.id} style={{ display: 'flex', flexDirection: 'column', background: '#fff', borderRadius: radius.lg, boxShadow: '0 1px 3px rgba(0,0,0,0.06)', position: 'relative' }}>
                   {/* Header */}
                   <button onClick={() => onNavigate('care', r.id)}
-                    style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '20px 20px 18px', background: col + '10', border: 'none', cursor: 'pointer', textAlign: 'left' }}
+                    style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '20px 20px 18px', background: col + '10', border: 'none', cursor: 'pointer', textAlign: 'left', borderRadius: `${radius.lg}px ${radius.lg}px 0 0` }}
                     onMouseEnter={e => e.currentTarget.style.background = col + '1e'}
                     onMouseLeave={e => e.currentTarget.style.background = col + '10'}>
                     {r.photo
@@ -131,7 +181,7 @@ export default function Home({ recipients, appointments, logistics, onNavigate, 
                   {/* Body */}
                   <div style={{ display: 'flex', flexDirection: 'column', padding: '16px 20px', gap: 12, flex: 1 }}>
                     {/* Next appointment */}
-                    <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
+                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
                       {nextAppt ? (
                         <button onClick={() => onNavigate('calendar')} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, background: 'none', border: 'none', cursor: 'pointer', padding: 0, textAlign: 'left', flex: 1 }}>
                           <CalendarDays size={14} color={C.primary} style={{ marginTop: 2, flexShrink: 0 }} />
@@ -147,11 +197,6 @@ export default function Home({ recipients, appointments, logistics, onNavigate, 
                           <p style={{ fontSize: 13, color: C.mutedLight, fontStyle: 'italic' }}>No upcoming appointments</p>
                         </div>
                       )}
-                      <button
-                        onClick={() => setNewApptRecipient(r)}
-                        style={{ display: 'flex', alignItems: 'center', gap: 4, background: C.primary + '14', border: 'none', borderRadius: 8, padding: '5px 10px', fontSize: 12, fontWeight: 600, color: C.primaryDark, cursor: 'pointer', flexShrink: 0 }}>
-                        <Plus size={11} /> Add
-                      </button>
                     </div>
 
                     {/* Medications */}
@@ -177,10 +222,30 @@ export default function Home({ recipients, appointments, logistics, onNavigate, 
                   </div>
 
                   {/* Footer */}
-                  <div style={{ padding: '12px 20px' }}>
+                  <div style={{ padding: '12px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderTop: `1px solid ${C.border}` }}>
                     <button onClick={() => onNavigate('care', r.id)} style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'none', border: 'none', cursor: 'pointer', padding: 0, fontSize: 13, fontWeight: 600, color: C.muted }}>
                       <Pencil size={12} /> Edit details
                     </button>
+                    <div data-dropdown style={{ position: 'relative' }}>
+                      <button
+                        onClick={e => { e.stopPropagation(); setOpenDropdown(openDropdown === r.id ? null : r.id); }}
+                        style={{ display: 'flex', alignItems: 'center', gap: 5, background: C.roseDark, border: 'none', borderRadius: 8, padding: '6px 12px', fontSize: 12, fontWeight: 700, color: '#fff', cursor: 'pointer' }}>
+                        <Plus size={12} /> Add
+                      </button>
+                      {openDropdown === r.id && (
+                        <div style={{ position: 'absolute', bottom: 'calc(100% + 6px)', right: 0, background: '#fff', borderRadius: 12, boxShadow: '0 4px 20px rgba(0,0,0,0.13)', border: `1px solid ${C.border}`, padding: 6, zIndex: 200, minWidth: 200 }}>
+                          {ADD_ACTIONS.map(({ type, icon: Icon, label }) => (
+                            <button key={type} onClick={() => handleAction(type, r)}
+                              style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', padding: '8px 12px', background: 'none', border: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 13, color: C.text, fontWeight: 500, textAlign: 'left' }}
+                              onMouseEnter={e => e.currentTarget.style.background = '#faf8f6'}
+                              onMouseLeave={e => e.currentTarget.style.background = 'none'}>
+                              <Icon size={14} color={C.roseDark} />
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               );
@@ -196,14 +261,34 @@ export default function Home({ recipients, appointments, logistics, onNavigate, 
           onClose={() => setActiveAppt(null)}
         />
       )}
-      {newApptRecipient && (
-        <AppointmentModal
-          appt={{ recipientId: newApptRecipient.id }}
-          recipients={recipients}
-          onAdd={onAddAppointment}
-          onClose={() => setNewApptRecipient(null)}
+    </div>
+  );
+}
+
+function NoteModal({ recipient, onClose, onSave }) {
+  const [notes, setNotes] = useState(recipient.notes || '');
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+      <div style={{ background: '#fff', borderRadius: 20, padding: 28, width: '100%', maxWidth: 480, boxShadow: '0 8px 32px rgba(0,0,0,0.12)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+          <div>
+            <p style={{ fontSize: 18, fontWeight: 700, color: C.text }}>Care notes</p>
+            <p style={{ fontSize: 13, color: C.muted, marginTop: 2 }}>{recipient.nickname || recipient.name.split(' ')[0]}</p>
+          </div>
+          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4 }}><X size={20} color={C.muted} /></button>
+        </div>
+        <textarea
+          value={notes}
+          onChange={e => setNotes(e.target.value)}
+          rows={6}
+          placeholder="Add notes about care preferences, routines, or anything helpful…"
+          style={{ width: '100%', border: `1.5px solid ${C.border}`, borderRadius: 12, padding: '12px 14px', fontSize: 14, color: C.text, resize: 'vertical', outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box' }}
         />
-      )}
+        <div style={{ display: 'flex', gap: 10, marginTop: 16, justifyContent: 'flex-end' }}>
+          <button onClick={onClose} style={{ padding: '9px 20px', borderRadius: 10, border: `1.5px solid ${C.border}`, background: '#fff', fontSize: 14, fontWeight: 600, color: C.muted, cursor: 'pointer' }}>Cancel</button>
+          <button onClick={() => onSave(notes)} style={{ padding: '9px 20px', borderRadius: 10, border: 'none', background: C.roseDark, fontSize: 14, fontWeight: 600, color: '#fff', cursor: 'pointer' }}>Save</button>
+        </div>
+      </div>
     </div>
   );
 }
