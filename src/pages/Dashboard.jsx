@@ -11,6 +11,7 @@ import Care        from './dashboard/Care';
 import CalendarView from './dashboard/CalendarView';
 import MyList      from './dashboard/MyList';
 import Insurance   from './dashboard/Insurance';
+import Claims      from './dashboard/Claims';
 import Resources   from './dashboard/Resources';
 import Chat        from './dashboard/Chat';
 import SettingsPage from './dashboard/Settings';
@@ -38,6 +39,7 @@ export default function Dashboard() {
   const [logistics,    setLogistics]    = useState([]);
   const [resources,    setResources]    = useState([]);
   const [changes,      setChanges]      = useState([]);
+  const [claims,       setClaims]       = useState([]);
 
   // ── Load from Firestore on login ──────────────────────────────────────────────
   useEffect(() => {
@@ -89,13 +91,14 @@ export default function Dashboard() {
         }
       }
 
-      const [recSnap, apptSnap, logSnap, docSnap, resSnap, chgSnap] = await Promise.all([
+      const [recSnap, apptSnap, logSnap, docSnap, resSnap, chgSnap, claimSnap] = await Promise.all([
         getDocs(collection(db, 'users', uid, 'recipients')),
         getDocs(collection(db, 'users', uid, 'appointments')),
         getDocs(collection(db, 'users', uid, 'logistics')),
         getDocs(collection(db, 'users', uid, 'doctors')),
         getDocs(collection(db, 'users', uid, 'resources')),
         getDocs(collection(db, 'users', uid, 'careChanges')),
+        getDocs(collection(db, 'users', uid, 'claims')),
       ]);
       setRecipients(recSnap.docs.map(d => ({ ...d.data(), id: d.id })));
       setAppointments(apptSnap.docs.map(d => ({ ...d.data(), id: d.id })));
@@ -103,6 +106,7 @@ export default function Dashboard() {
       setDoctors(docSnap.docs.map(d => ({ ...d.data(), id: d.id })));
       setResources(resSnap.docs.map(d => ({ ...d.data(), id: d.id })));
       setChanges(chgSnap.docs.map(d => ({ ...d.data(), id: d.id })));
+      setClaims(claimSnap.docs.map(d => ({ ...d.data(), id: d.id })));
     } catch (e) {
       console.error('Failed to load data:', e);
     }
@@ -234,6 +238,31 @@ export default function Dashboard() {
     } catch (e) { fsError('deleteChange', e); }
   }
 
+  // ── Claims ────────────────────────────────────────────────────────────────────
+  async function addClaim(data) {
+    const tempId = `temp_${Date.now()}`;
+    setClaims(prev => [{ ...data, id: tempId }, ...prev]);
+    try {
+      const ref = await addDoc(collection(db, 'users', user.uid, 'claims'), data);
+      setClaims(prev => prev.map(c => c.id === tempId ? { ...c, id: ref.id } : c));
+    } catch (e) {
+      fsError('addClaim', e);
+      setClaims(prev => prev.filter(c => c.id !== tempId));
+    }
+  }
+  async function updateClaim(id, data) {
+    setClaims(prev => prev.map(c => c.id === id ? { ...c, ...data } : c));
+    try {
+      await updateDoc(doc(db, 'users', user.uid, 'claims', id), data);
+    } catch (e) { fsError('updateClaim', e); }
+  }
+  async function deleteClaim(id) {
+    setClaims(prev => prev.filter(c => c.id !== id));
+    try {
+      await deleteDoc(doc(db, 'users', user.uid, 'claims', id));
+    } catch (e) { fsError('deleteClaim', e); }
+  }
+
   // ── Logistics ─────────────────────────────────────────────────────────────────
   async function addLogistic(data) {
     const tempId = `temp_${Date.now()}`;
@@ -341,6 +370,8 @@ export default function Dashboard() {
         );
       case 'insurance':
         return <Insurance recipients={recipients} />;
+      case 'claims':
+        return <Claims claims={claims} recipients={recipients} onAdd={addClaim} onUpdate={updateClaim} onDelete={deleteClaim} />;
       case 'resources':
         return <Resources resources={resources} onAdd={addResource} onUpdate={updateResource} onDelete={deleteResource} recipients={recipients} />;
       case 'chat': {
