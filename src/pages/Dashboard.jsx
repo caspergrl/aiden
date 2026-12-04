@@ -12,6 +12,7 @@ import CalendarView from './dashboard/CalendarView';
 import MyList      from './dashboard/MyList';
 import Insurance   from './dashboard/Insurance';
 import Claims      from './dashboard/Claims';
+import PriorAuth   from './dashboard/PriorAuth';
 import Resources   from './dashboard/Resources';
 import Chat        from './dashboard/Chat';
 import SettingsPage from './dashboard/Settings';
@@ -40,6 +41,7 @@ export default function Dashboard() {
   const [resources,    setResources]    = useState([]);
   const [changes,      setChanges]      = useState([]);
   const [claims,       setClaims]       = useState([]);
+  const [priorAuths,   setPriorAuths]   = useState([]);
 
   // ── Load from Firestore on login ──────────────────────────────────────────────
   useEffect(() => {
@@ -91,7 +93,7 @@ export default function Dashboard() {
         }
       }
 
-      const [recSnap, apptSnap, logSnap, docSnap, resSnap, chgSnap, claimSnap] = await Promise.all([
+      const [recSnap, apptSnap, logSnap, docSnap, resSnap, chgSnap, claimSnap, paSnap] = await Promise.all([
         getDocs(collection(db, 'users', uid, 'recipients')),
         getDocs(collection(db, 'users', uid, 'appointments')),
         getDocs(collection(db, 'users', uid, 'logistics')),
@@ -99,6 +101,7 @@ export default function Dashboard() {
         getDocs(collection(db, 'users', uid, 'resources')),
         getDocs(collection(db, 'users', uid, 'careChanges')),
         getDocs(collection(db, 'users', uid, 'claims')),
+        getDocs(collection(db, 'users', uid, 'priorAuths')),
       ]);
       setRecipients(recSnap.docs.map(d => ({ ...d.data(), id: d.id })));
       setAppointments(apptSnap.docs.map(d => ({ ...d.data(), id: d.id })));
@@ -107,6 +110,7 @@ export default function Dashboard() {
       setResources(resSnap.docs.map(d => ({ ...d.data(), id: d.id })));
       setChanges(chgSnap.docs.map(d => ({ ...d.data(), id: d.id })));
       setClaims(claimSnap.docs.map(d => ({ ...d.data(), id: d.id })));
+      setPriorAuths(paSnap.docs.map(d => ({ ...d.data(), id: d.id })));
     } catch (e) {
       console.error('Failed to load data:', e);
     }
@@ -236,6 +240,31 @@ export default function Dashboard() {
     try {
       await deleteDoc(doc(db, 'users', user.uid, 'careChanges', id));
     } catch (e) { fsError('deleteChange', e); }
+  }
+
+  // ── Prior auths ───────────────────────────────────────────────────────────────
+  async function addPriorAuth(data) {
+    const tempId = `temp_${Date.now()}`;
+    setPriorAuths(prev => [{ ...data, id: tempId }, ...prev]);
+    try {
+      const ref = await addDoc(collection(db, 'users', user.uid, 'priorAuths'), data);
+      setPriorAuths(prev => prev.map(p => p.id === tempId ? { ...p, id: ref.id } : p));
+    } catch (e) {
+      fsError('addPriorAuth', e);
+      setPriorAuths(prev => prev.filter(p => p.id !== tempId));
+    }
+  }
+  async function updatePriorAuth(id, data) {
+    setPriorAuths(prev => prev.map(p => p.id === id ? { ...p, ...data } : p));
+    try {
+      await updateDoc(doc(db, 'users', user.uid, 'priorAuths', id), data);
+    } catch (e) { fsError('updatePriorAuth', e); }
+  }
+  async function deletePriorAuth(id) {
+    setPriorAuths(prev => prev.filter(p => p.id !== id));
+    try {
+      await deleteDoc(doc(db, 'users', user.uid, 'priorAuths', id));
+    } catch (e) { fsError('deletePriorAuth', e); }
   }
 
   // ── Claims ────────────────────────────────────────────────────────────────────
@@ -372,6 +401,8 @@ export default function Dashboard() {
         return <Insurance recipients={recipients} />;
       case 'claims':
         return <Claims claims={claims} recipients={recipients} onAdd={addClaim} onUpdate={updateClaim} onDelete={deleteClaim} />;
+      case 'priorauth':
+        return <PriorAuth priorAuths={priorAuths} recipients={recipients} onAdd={addPriorAuth} onUpdate={updatePriorAuth} onDelete={deletePriorAuth} />;
       case 'resources':
         return <Resources resources={resources} onAdd={addResource} onUpdate={updateResource} onDelete={deleteResource} recipients={recipients} />;
       case 'chat': {
