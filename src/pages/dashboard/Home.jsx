@@ -134,7 +134,7 @@ export default function Home({ recipients, appointments, logistics, onNavigate, 
           <div style={{ padding: '20px 24px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <p style={{ fontSize: 15, fontWeight: 600, color: C.text }}>People I'm Caring For</p>
             <button onClick={() => setShowAddRecipient(true)} style={{ display: 'flex', alignItems: 'center', gap: 4, background: '#f0ece8', border: 'none', borderRadius: 8, padding: '5px 12px', fontSize: 12, fontWeight: 500, color: C.muted, cursor: 'pointer' }}>
-              <Plus size={12} /> Add
+              <Plus size={12} /> Add care recipient
             </button>
           </div>
           {recipients.length === 0 && (
