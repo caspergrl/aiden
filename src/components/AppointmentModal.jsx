@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { getFunctions, httpsCallable } from 'firebase/functions';
-import { X, Pencil, Trash2, Check, MapPin, Clock, Tag, Share2, Copy, Mail, MessageSquare, Car, Send } from 'lucide-react';
+import { X, Pencil, Trash2, Check, MapPin, Clock, Tag, Share2, Copy, Mail, MessageSquare, Car, Send, ClipboardList } from 'lucide-react';
 import { Dialog } from '@base-ui-components/react/dialog';
 import { C, serif, sans } from '../theme';
 import { useFieldErrors, FieldError, errBorder, requiredError, ERROR_RED } from '../validation';
 import PlacesInput from './PlacesInput';
 import TransportSection, { MOBILITY_OPTIONS, EMPTY_TRANSPORT, detectMobility } from './TransportSection';
+import PrepSheet from './PrepSheet';
 
 const FI = 'https://cdn-icons-png.flaticon.com/512';
 const EVENT_TYPES = [
@@ -53,9 +54,9 @@ const labelStyle = {
 
 const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
-export default function AppointmentModal({ appt, recipients, onUpdate, onAdd, onDelete, onClose }) {
+export default function AppointmentModal({ appt, recipients, onUpdate, onAdd, onDelete, onClose, changes = [], doctors = [] }) {
   const isNew = !appt?.id;
-  const [mode, setMode]           = useState(isNew ? 'edit' : 'view'); // 'view' | 'edit'
+  const [mode, setMode]           = useState(isNew ? 'edit' : 'view'); // 'view' | 'edit' | 'prep'
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [showShare, setShowShare] = useState(false);
   const [copied, setCopied]       = useState(false);
@@ -169,7 +170,15 @@ export default function AppointmentModal({ appt, recipients, onUpdate, onAdd, on
           </button>
         </div>
 
-        {mode === 'view' ? (
+        {mode === 'prep' ? (
+          <PrepSheet
+            appt={appt}
+            recipient={r}
+            changes={changes}
+            doctors={doctors}
+            onBack={() => setMode('view')}
+          />
+        ) : mode === 'view' ? (
           <>
             <div style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 14 }}>
               {/* Title + recipient */}
@@ -229,6 +238,11 @@ export default function AppointmentModal({ appt, recipients, onUpdate, onAdd, on
               <button onClick={() => setMode('edit')} style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, background: C.roseLight, color: C.roseDark, border: 'none', borderRadius: 12, padding: '12px 0', fontSize: 14, fontWeight: 700, fontFamily: sans, cursor: 'pointer' }}>
                 <Pencil size={14} /> Edit
               </button>
+              {r && (
+                <button onClick={() => { setMode('prep'); setShowShare(false); setConfirmDelete(false); }} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, background: C.bgWarm, color: C.muted, border: 'none', borderRadius: 12, padding: '12px 16px', fontSize: 14, fontWeight: 600, fontFamily: sans, cursor: 'pointer' }}>
+                  <ClipboardList size={14} /> Prep sheet
+                </button>
+              )}
               <button onClick={() => { setShowShare(s => !s); setConfirmDelete(false); }} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, background: showShare ? '#dde8f5' : C.bgWarm, color: showShare ? C.primaryDark : C.muted, border: 'none', borderRadius: 12, padding: '12px 16px', fontSize: 14, fontWeight: 600, fontFamily: sans, cursor: 'pointer' }}>
                 <Share2 size={14} /> Share
               </button>

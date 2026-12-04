@@ -504,7 +504,7 @@ function DateClickModal({ selectedDate, appointments, recipients, onAdd, onSelec
 }
 
 // ── Calendar View ──────────────────────────────────────────────────────────────
-export default function CalendarView({ appointments, recipients, onAddAppointment, onUpdateAppointment, onDeleteAppointment }) {
+export default function CalendarView({ appointments, recipients, onAddAppointment, onUpdateAppointment, onDeleteAppointment, changes = [], doctors = [] }) {
   const today = new Date();
   const [month, setMonth]       = useState(today.getMonth());
   const [year, setYear]         = useState(today.getFullYear());
@@ -729,6 +729,8 @@ export default function CalendarView({ appointments, recipients, onAddAppointmen
           onUpdate={onUpdateAppointment}
           onDelete={onDeleteAppointment}
           onClose={() => setActiveAppt(null)}
+          changes={changes}
+          doctors={doctors}
         />
       )}
     </div>

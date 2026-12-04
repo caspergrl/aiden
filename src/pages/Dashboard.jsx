@@ -328,7 +328,7 @@ export default function Dashboard() {
           />
         );
       case 'calendar':
-        return <CalendarView appointments={appointments} recipients={recipients} onAddAppointment={addAppointment} onUpdateAppointment={updateAppointment} onDeleteAppointment={deleteAppointment} />;
+        return <CalendarView appointments={appointments} recipients={recipients} onAddAppointment={addAppointment} onUpdateAppointment={updateAppointment} onDeleteAppointment={deleteAppointment} changes={changes} doctors={doctors} />;
       case 'todo':
         return (
           <MyList
