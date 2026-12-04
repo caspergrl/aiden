@@ -14,8 +14,9 @@ import Insurance   from './dashboard/Insurance';
 import Claims      from './dashboard/Claims';
 import PriorAuth     from './dashboard/PriorAuth';
 import AppealBuilder from './dashboard/AppealBuilder';
-import LegalDocs    from './dashboard/LegalDocs';
-import Resources    from './dashboard/Resources';
+import LegalDocs      from './dashboard/LegalDocs';
+import RefillTracker  from './dashboard/RefillTracker';
+import Resources      from './dashboard/Resources';
 import Chat        from './dashboard/Chat';
 import SettingsPage from './dashboard/Settings';
 import { useAuth } from '../App';
@@ -45,6 +46,7 @@ export default function Dashboard() {
   const [claims,       setClaims]       = useState([]);
   const [priorAuths,   setPriorAuths]   = useState([]);
   const [legalDocs,    setLegalDocs]    = useState([]);
+  const [refills,      setRefills]      = useState([]);
 
   // ── Load from Firestore on login ──────────────────────────────────────────────
   useEffect(() => {
@@ -96,7 +98,7 @@ export default function Dashboard() {
         }
       }
 
-      const [recSnap, apptSnap, logSnap, docSnap, resSnap, chgSnap, claimSnap, paSnap, legalSnap] = await Promise.all([
+      const [recSnap, apptSnap, logSnap, docSnap, resSnap, chgSnap, claimSnap, paSnap, legalSnap, refillSnap] = await Promise.all([
         getDocs(collection(db, 'users', uid, 'recipients')),
         getDocs(collection(db, 'users', uid, 'appointments')),
         getDocs(collection(db, 'users', uid, 'logistics')),
@@ -106,6 +108,7 @@ export default function Dashboard() {
         getDocs(collection(db, 'users', uid, 'claims')),
         getDocs(collection(db, 'users', uid, 'priorAuths')),
         getDocs(collection(db, 'users', uid, 'legalDocs')),
+        getDocs(collection(db, 'users', uid, 'refills')),
       ]);
       setRecipients(recSnap.docs.map(d => ({ ...d.data(), id: d.id })));
       setAppointments(apptSnap.docs.map(d => ({ ...d.data(), id: d.id })));
@@ -116,6 +119,7 @@ export default function Dashboard() {
       setClaims(claimSnap.docs.map(d => ({ ...d.data(), id: d.id })));
       setPriorAuths(paSnap.docs.map(d => ({ ...d.data(), id: d.id })));
       setLegalDocs(legalSnap.docs.map(d => ({ ...d.data(), id: d.id })));
+      setRefills(refillSnap.docs.map(d => ({ ...d.data(), id: d.id })));
     } catch (e) {
       console.error('Failed to load data:', e);
     }
@@ -245,6 +249,31 @@ export default function Dashboard() {
     try {
       await deleteDoc(doc(db, 'users', user.uid, 'careChanges', id));
     } catch (e) { fsError('deleteChange', e); }
+  }
+
+  // ── Refills ───────────────────────────────────────────────────────────────────
+  async function addRefill(data) {
+    const tempId = `temp_${Date.now()}`;
+    setRefills(prev => [{ ...data, id: tempId }, ...prev]);
+    try {
+      const ref = await addDoc(collection(db, 'users', user.uid, 'refills'), data);
+      setRefills(prev => prev.map(r => r.id === tempId ? { ...r, id: ref.id } : r));
+    } catch (e) {
+      fsError('addRefill', e);
+      setRefills(prev => prev.filter(r => r.id !== tempId));
+    }
+  }
+  async function updateRefill(id, data) {
+    setRefills(prev => prev.map(r => r.id === id ? { ...r, ...data } : r));
+    try {
+      await updateDoc(doc(db, 'users', user.uid, 'refills', id), data);
+    } catch (e) { fsError('updateRefill', e); }
+  }
+  async function deleteRefill(id) {
+    setRefills(prev => prev.filter(r => r.id !== id));
+    try {
+      await deleteDoc(doc(db, 'users', user.uid, 'refills', id));
+    } catch (e) { fsError('deleteRefill', e); }
   }
 
   // ── Legal docs ────────────────────────────────────────────────────────────────
@@ -437,6 +466,8 @@ export default function Dashboard() {
         return <AppealBuilder recipients={recipients} claims={claims} priorAuths={priorAuths} />;
       case 'legal':
         return <LegalDocs legalDocs={legalDocs} recipients={recipients} onAdd={addLegalDoc} onUpdate={updateLegalDoc} onDelete={deleteLegalDoc} />;
+      case 'refills':
+        return <RefillTracker refills={refills} recipients={recipients} onAdd={addRefill} onUpdate={updateRefill} onDelete={deleteRefill} />;
       case 'resources':
         return <Resources resources={resources} onAdd={addResource} onUpdate={updateResource} onDelete={deleteResource} recipients={recipients} />;
       case 'chat': {

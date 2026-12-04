@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { signOut } from 'firebase/auth';
 import { collection, doc, getDoc, setDoc, addDoc, deleteDoc, onSnapshot, orderBy, query, limit, serverTimestamp } from 'firebase/firestore';
-import { Home, CalendarDays, ClipboardList, Shield, MessageCircle, Users, Settings, Power, Menu, X, BookMarked, Plus, MoreHorizontal, ChevronDown, ChevronLeft, ChevronRight, SlidersHorizontal, FileText, ShieldCheck, Wand2, Scroll } from 'lucide-react';
+import { Home, CalendarDays, ClipboardList, Shield, MessageCircle, Users, Settings, Power, Menu, X, BookMarked, Plus, MoreHorizontal, ChevronDown, ChevronLeft, ChevronRight, SlidersHorizontal, FileText, ShieldCheck, Wand2, Scroll, Pill } from 'lucide-react';
 import { auth, db } from '../../firebase';
 import { useAuth } from '../../App';
 import { C } from '../../theme';
@@ -18,6 +18,7 @@ const NAV = [
   { id: 'priorauth', label: 'Prior Auth', Icon: ShieldCheck },
   { id: 'appeal',    label: 'Appeal',    Icon: Wand2 },
   { id: 'legal',     label: 'Legal Docs', Icon: Scroll },
+  { id: 'refills',   label: 'Refills',   Icon: Pill },
   { id: 'resources', label: 'Resources', Icon: BookMarked },
 ];
 
