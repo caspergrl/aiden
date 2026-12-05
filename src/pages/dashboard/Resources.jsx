@@ -7,7 +7,7 @@ import { Dialog } from '@base-ui-components/react/dialog';
 import { C, serif, shadowSm, radius } from '../../theme';
 import ModalFooter from '../../components/ModalFooter';
 import EmptyState from '../../components/EmptyState';
-// import DocumentsPanel from '../../components/DocumentsPanel'; — enable when documents launch
+import LegalDocs from './LegalDocs';
 import { useFieldErrors, FieldError, ERROR_RED, requiredError, urlError, firstError, emailError, phoneError } from '../../validation';
 
 const CATEGORIES = ['Medical', 'Legal', 'Caregiver Support', 'Financial', 'Community', 'Other'];
@@ -344,7 +344,7 @@ const CATEGORY_COLORS = {
   Other:              { bg: '#f0f0f4', color: '#7a7a8c' },
 };
 
-export default function Resources({ resources, onAdd, onUpdate, onDelete, recipients }) {
+export default function Resources({ resources, onAdd, onUpdate, onDelete, recipients, legalDocs = [], onAddLegalDoc, onUpdateLegalDoc, onDeleteLegalDoc }) {
   const [showAdd, setShowAdd]       = useState(false);
   const [editItem, setEditItem]     = useState(null);
   const [shareItem, setShareItem]   = useState(null);
@@ -398,11 +398,8 @@ export default function Resources({ resources, onAdd, onUpdate, onDelete, recipi
         ))}
       </div>
 
-      {/* Documents library is built (DocumentsPanel) but not launched yet */}
       {tab === 'documents' && (
-        <div style={{ background: '#fff', borderRadius: 16 }}>
-          <EmptyState icon={FileText} title="Coming soon!" body="Document storage is on its way. You'll be able to upload and organize records, insurance cards and legal documents here." />
-        </div>
+        <LegalDocs legalDocs={legalDocs} recipients={recipients} onAdd={onAddLegalDoc} onUpdate={onUpdateLegalDoc} onDelete={onDeleteLegalDoc} embedded />
       )}
 
       {tab === 'links' && (<>

@@ -242,6 +242,7 @@ export default function App() {
             <Route path="/calendar"  element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
             <Route path="/todo"      element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
             <Route path="/resources" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+            <Route path="/handoff"   element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
             <Route path="/chat"      element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
             <Route path="/settings"  element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
             <Route path="/dashboard" element={<Navigate to="/home" replace />} />

@@ -201,7 +201,7 @@ function PriorAuthModal({ initial, recipients, onSave, onDelete, onClose }) {
 }
 
 // ── Main page ─────────────────────────────────────────────────────────────────
-export default function PriorAuth({ priorAuths = [], recipients = [], onAdd, onUpdate, onDelete }) {
+export default function PriorAuth({ priorAuths = [], recipients = [], onAdd, onUpdate, onDelete, embedded = false }) {
   const [modal, setModal] = useState(null);
   const [filterRecip, setFilterRecip] = useState('all');
   const [filterStatus, setFilterStatus] = useState('all');
@@ -234,19 +234,27 @@ export default function PriorAuth({ priorAuths = [], recipients = [], onAdd, onU
   const SEL = { border: `1px solid ${C.border}`, borderRadius: 10, padding: '7px 12px', fontSize: 13, fontFamily: sans, color: C.text, background: '#fff', cursor: 'pointer', outline: 'none' };
 
   return (
-    <div className="page-body">
-      {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24 }}>
-        <div>
-          <p style={{ fontSize: 12, fontWeight: 700, color: C.roseDark, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 6 }}>Insurance</p>
-          <h1 style={{ fontFamily: serif, fontSize: 30, color: C.text, letterSpacing: -0.5 }}>Prior auth log</h1>
-          <p style={{ fontSize: 14, color: C.muted, marginTop: 6 }}>Track prior authorization requests and decisions</p>
+    <div className={embedded ? undefined : 'page-body'}>
+      {!embedded ? (
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 24 }}>
+          <div>
+            <p style={{ fontSize: 12, fontWeight: 700, color: C.roseDark, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 6 }}>Insurance</p>
+            <h1 style={{ fontFamily: serif, fontSize: 30, color: C.text, letterSpacing: -0.5 }}>Prior auth log</h1>
+            <p style={{ fontSize: 14, color: C.muted, marginTop: 6 }}>Track prior authorization requests and decisions</p>
+          </div>
+          <button onClick={() => setModal('new')}
+            style={{ display: 'flex', alignItems: 'center', gap: 7, background: C.roseDark, border: 'none', borderRadius: 12, padding: '10px 20px', fontSize: 14, fontWeight: 700, color: '#fff', cursor: 'pointer', fontFamily: sans, flexShrink: 0 }}>
+            <Plus size={15} /> Log a prior auth
+          </button>
         </div>
-        <button onClick={() => setModal('new')}
-          style={{ display: 'flex', alignItems: 'center', gap: 7, background: C.roseDark, border: 'none', borderRadius: 12, padding: '10px 20px', fontSize: 14, fontWeight: 700, color: '#fff', cursor: 'pointer', fontFamily: sans, flexShrink: 0 }}>
-          <Plus size={15} /> Log a prior auth
-        </button>
-      </div>
+      ) : (
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 20 }}>
+          <button onClick={() => setModal('new')}
+            style={{ display: 'flex', alignItems: 'center', gap: 7, background: C.roseDark, border: 'none', borderRadius: 12, padding: '10px 20px', fontSize: 14, fontWeight: 700, color: '#fff', cursor: 'pointer', fontFamily: sans }}>
+            <Plus size={15} /> Log a prior auth
+          </button>
+        </div>
+      )}
 
       {/* Expiring soon banner */}
       {expiringSoon.length > 0 && (

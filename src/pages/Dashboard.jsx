@@ -11,12 +11,7 @@ import Care        from './dashboard/Care';
 import CalendarView from './dashboard/CalendarView';
 import MyList      from './dashboard/MyList';
 import Insurance   from './dashboard/Insurance';
-import Claims      from './dashboard/Claims';
-import PriorAuth     from './dashboard/PriorAuth';
-import AppealBuilder from './dashboard/AppealBuilder';
-import LegalDocs      from './dashboard/LegalDocs';
-import RefillTracker  from './dashboard/RefillTracker';
-import FamilyDigest   from './dashboard/FamilyDigest';
+import HandoffNotes   from './dashboard/HandoffNotes';
 import Resources      from './dashboard/Resources';
 import Chat        from './dashboard/Chat';
 import SettingsPage from './dashboard/Settings';
@@ -48,6 +43,7 @@ export default function Dashboard() {
   const [priorAuths,   setPriorAuths]   = useState([]);
   const [legalDocs,    setLegalDocs]    = useState([]);
   const [refills,      setRefills]      = useState([]);
+  const [handoffNotes, setHandoffNotes] = useState([]);
 
   // ── Load from Firestore on login ──────────────────────────────────────────────
   useEffect(() => {
@@ -99,7 +95,7 @@ export default function Dashboard() {
         }
       }
 
-      const [recSnap, apptSnap, logSnap, docSnap, resSnap, chgSnap, claimSnap, paSnap, legalSnap, refillSnap] = await Promise.all([
+      const [recSnap, apptSnap, logSnap, docSnap, resSnap, chgSnap, claimSnap, paSnap, legalSnap, refillSnap, handoffSnap] = await Promise.all([
         getDocs(collection(db, 'users', uid, 'recipients')),
         getDocs(collection(db, 'users', uid, 'appointments')),
         getDocs(collection(db, 'users', uid, 'logistics')),
@@ -110,6 +106,7 @@ export default function Dashboard() {
         getDocs(collection(db, 'users', uid, 'priorAuths')),
         getDocs(collection(db, 'users', uid, 'legalDocs')),
         getDocs(collection(db, 'users', uid, 'refills')),
+        getDocs(collection(db, 'users', uid, 'handoffNotes')),
       ]);
       setRecipients(recSnap.docs.map(d => ({ ...d.data(), id: d.id })));
       setAppointments(apptSnap.docs.map(d => ({ ...d.data(), id: d.id })));
@@ -121,6 +118,7 @@ export default function Dashboard() {
       setPriorAuths(paSnap.docs.map(d => ({ ...d.data(), id: d.id })));
       setLegalDocs(legalSnap.docs.map(d => ({ ...d.data(), id: d.id })));
       setRefills(refillSnap.docs.map(d => ({ ...d.data(), id: d.id })));
+      setHandoffNotes(handoffSnap.docs.map(d => ({ ...d.data(), id: d.id })));
     } catch (e) {
       console.error('Failed to load data:', e);
     }
@@ -352,6 +350,25 @@ export default function Dashboard() {
     } catch (e) { fsError('deleteClaim', e); }
   }
 
+  // ── Handoff notes ─────────────────────────────────────────────────────────────
+  async function addHandoffNote(data) {
+    const tempId = `temp_${Date.now()}`;
+    setHandoffNotes(prev => [{ ...data, id: tempId }, ...prev]);
+    try {
+      const ref = await addDoc(collection(db, 'users', user.uid, 'handoffNotes'), data);
+      setHandoffNotes(prev => prev.map(n => n.id === tempId ? { ...n, id: ref.id } : n));
+    } catch (e) {
+      fsError('addHandoffNote', e);
+      setHandoffNotes(prev => prev.filter(n => n.id !== tempId));
+    }
+  }
+  async function deleteHandoffNote(id) {
+    setHandoffNotes(prev => prev.filter(n => n.id !== id));
+    try {
+      await deleteDoc(doc(db, 'users', user.uid, 'handoffNotes', id));
+    } catch (e) { fsError('deleteHandoffNote', e); }
+  }
+
   // ── Logistics ─────────────────────────────────────────────────────────────────
   async function addLogistic(data) {
     const tempId = `temp_${Date.now()}`;
@@ -443,6 +460,18 @@ export default function Dashboard() {
             onAddResource={addResource}
             onUpdateResource={updateResource}
             onDeleteResource={deleteResource}
+            claims={claims}
+            onAddClaim={addClaim}
+            onUpdateClaim={updateClaim}
+            onDeleteClaim={deleteClaim}
+            priorAuths={priorAuths}
+            onAddPriorAuth={addPriorAuth}
+            onUpdatePriorAuth={updatePriorAuth}
+            onDeletePriorAuth={deletePriorAuth}
+            refills={refills}
+            onAddRefill={addRefill}
+            onUpdateRefill={updateRefill}
+            onDeleteRefill={deleteRefill}
           />
         );
       case 'calendar':
@@ -459,20 +488,10 @@ export default function Dashboard() {
         );
       case 'insurance':
         return <Insurance recipients={recipients} />;
-      case 'claims':
-        return <Claims claims={claims} recipients={recipients} onAdd={addClaim} onUpdate={updateClaim} onDelete={deleteClaim} />;
-      case 'priorauth':
-        return <PriorAuth priorAuths={priorAuths} recipients={recipients} onAdd={addPriorAuth} onUpdate={updatePriorAuth} onDelete={deletePriorAuth} />;
-      case 'appeal':
-        return <AppealBuilder recipients={recipients} claims={claims} priorAuths={priorAuths} />;
-      case 'legal':
-        return <LegalDocs legalDocs={legalDocs} recipients={recipients} onAdd={addLegalDoc} onUpdate={updateLegalDoc} onDelete={deleteLegalDoc} />;
-      case 'refills':
-        return <RefillTracker refills={refills} recipients={recipients} onAdd={addRefill} onUpdate={updateRefill} onDelete={deleteRefill} />;
-      case 'digest':
-        return <FamilyDigest recipients={recipients} appointments={appointments} changes={changes} />;
+      case 'handoff':
+        return <HandoffNotes handoffNotes={handoffNotes} recipients={recipients} appointments={appointments} onAdd={addHandoffNote} onDelete={deleteHandoffNote} onAddChange={addChange} />;
       case 'resources':
-        return <Resources resources={resources} onAdd={addResource} onUpdate={updateResource} onDelete={deleteResource} recipients={recipients} />;
+        return <Resources resources={resources} onAdd={addResource} onUpdate={updateResource} onDelete={deleteResource} recipients={recipients} legalDocs={legalDocs} onAddLegalDoc={addLegalDoc} onUpdateLegalDoc={updateLegalDoc} onDeleteLegalDoc={deleteLegalDoc} />;
       case 'chat': {
         const convId = searchParams.get('c') || null;
         return (

@@ -229,7 +229,7 @@ function LetterView({ letter, onBack, onRegenerate }) {
 }
 
 // ── Main page ─────────────────────────────────────────────────────────────────
-export default function AppealBuilder({ recipients = [], claims = [], priorAuths = [] }) {
+export default function AppealBuilder({ recipients = [], claims = [], priorAuths = [], embedded = false }) {
   const [step,    setStep]    = useState('form'); // 'form' | 'loading' | 'letter' | 'error'
   const [letter,  setLetter]  = useState('');
   const [errMsg,  setErrMsg]  = useState('');
@@ -256,13 +256,14 @@ export default function AppealBuilder({ recipients = [], claims = [], priorAuths
   }
 
   return (
-    <div className="page-body">
-      {/* Page header */}
-      <div style={{ marginBottom: 28 }}>
-        <p style={{ fontSize: 12, fontWeight: 700, color: C.roseDark, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 6 }}>Insurance</p>
-        <h1 style={{ fontFamily: serif, fontSize: 30, color: C.text, letterSpacing: -0.5 }}>Denial appeal builder</h1>
-        <p style={{ fontSize: 14, color: C.muted, marginTop: 6 }}>Generate a personalized appeal letter using your care recipient's medical context</p>
-      </div>
+    <div className={embedded ? undefined : 'page-body'}>
+      {!embedded && (
+        <div style={{ marginBottom: 28 }}>
+          <p style={{ fontSize: 12, fontWeight: 700, color: C.roseDark, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 6 }}>Insurance</p>
+          <h1 style={{ fontFamily: serif, fontSize: 30, color: C.text, letterSpacing: -0.5 }}>Denial appeal builder</h1>
+          <p style={{ fontSize: 14, color: C.muted, marginTop: 6 }}>Generate a personalized appeal letter using your care recipient's medical context</p>
+        </div>
+      )}
 
       {step === 'form' && (
         <ContextForm
