@@ -504,7 +504,7 @@ function DateClickModal({ selectedDate, appointments, recipients, onAdd, onSelec
 }
 
 // ── Calendar View ──────────────────────────────────────────────────────────────
-export default function CalendarView({ appointments, recipients, onAddAppointment, onUpdateAppointment, onDeleteAppointment, changes = [], doctors = [] }) {
+export default function CalendarView({ appointments, recipients, onAddAppointment, onUpdateAppointment, onDeleteAppointment, changes = [], doctors = [], orgRole = null }) {
   const today = new Date();
   const [month, setMonth]       = useState(today.getMonth());
   const [year, setYear]         = useState(today.getFullYear());
@@ -512,6 +512,8 @@ export default function CalendarView({ appointments, recipients, onAddAppointmen
   const [clickedDate, setClickedDate] = useState(null);
   const [activeAppt, setActiveAppt] = useState(null);
   const [showShare, setShowShare] = useState(false);
+
+  const canEdit = orgRole !== 'viewer';
 
   const days  = getDaysInMonth(month, year);
   const first = getFirstDay(month, year);
@@ -542,9 +544,11 @@ export default function CalendarView({ appointments, recipients, onAddAppointmen
           <button onClick={() => setShowShare(true)} style={{ display: 'flex', alignItems: 'center', gap: 6, background: '#f0ece8', border: 'none', borderRadius: 12, padding: '9px 16px', fontSize: 13, fontWeight: 600, color: C.muted, cursor: 'pointer' }}>
             <Share2 size={14} /> Share
           </button>
-          <button onClick={() => setClickedDate(todayISO())} style={{ display: 'flex', alignItems: 'center', gap: 6, background: C.roseLight, border: `1px solid ${C.rose}30`, borderRadius: 12, padding: '9px 18px', fontSize: 13, fontWeight: 700, color: C.roseDark, cursor: 'pointer' }}>
-            <Plus size={14} /> Add appointment
-          </button>
+          {canEdit && (
+            <button onClick={() => setClickedDate(todayISO())} style={{ display: 'flex', alignItems: 'center', gap: 6, background: C.roseLight, border: `1px solid ${C.rose}30`, borderRadius: 12, padding: '9px 18px', fontSize: 13, fontWeight: 700, color: C.roseDark, cursor: 'pointer' }}>
+              <Plus size={14} /> Add appointment
+            </button>
+          )}
         </div>
       </div>
 
@@ -579,7 +583,7 @@ export default function CalendarView({ appointments, recipients, onAddAppointmen
               return (
                 <button key={day} onClick={() => {
                   setSelected(ds);
-                  setClickedDate(ds);
+                  if (canEdit) setClickedDate(ds);
                 }}
                   style={{ aspectRatio: '1', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', borderRadius: 10, border: isToday && !isSel ? `2px solid ${C.rose}` : '2px solid transparent', background: isSel ? C.roseDark : 'transparent', cursor: 'pointer', position: 'relative', gap: 2 }}>
                   <span style={{ fontSize: 13, fontWeight: (isToday || isSel) ? 800 : 400, color: isSel ? '#fff' : isToday ? C.roseDark : C.text }}>{day}</span>
@@ -619,8 +623,8 @@ export default function CalendarView({ appointments, recipients, onAddAppointmen
                 icon={CalendarDays}
                 title="Your calendar is clear"
                 body="Add appointments for the people you care for and Aiden will keep track of times, places and reminders."
-                actionLabel="Add an appointment"
-                onAction={() => setClickedDate(selected && selected >= todayISO() ? selected : todayISO())}
+                actionLabel={canEdit ? 'Add an appointment' : null}
+                onAction={canEdit ? () => setClickedDate(selected && selected >= todayISO() ? selected : todayISO()) : null}
                 style={{ padding: '28px 16px 24px' }}
               />
             ) : upcoming.length === 0 && past.length === 0 ? (

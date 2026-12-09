@@ -299,7 +299,7 @@ function HandoffForm({ recipients, appointments, onSave, onClose }) {
 }
 
 // ── Note detail / print view ──────────────────────────────────────────────────
-function NoteDetail({ note, recipients, onBack, onDelete }) {
+function NoteDetail({ note, recipients, onBack, onDelete, canEdit = true }) {
   const [copied,    setCopied]    = useState(false);
   const [showEmail, setShowEmail] = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
@@ -366,7 +366,7 @@ function NoteDetail({ note, recipients, onBack, onDelete }) {
           <ChevronLeft size={15} /> All notes
         </button>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-          {!confirmDel ? (
+          {canEdit && (!confirmDel ? (
             <button onClick={() => setConfirmDel(true)} style={{ display: 'flex', alignItems: 'center', gap: 6, background: '#fff', border: `1px solid #fca5a5`, borderRadius: 10, padding: '8px 14px', fontSize: 13, fontWeight: 600, color: '#b91c1c', cursor: 'pointer', fontFamily: sans }}>
               <Trash2 size={13} /> Delete
             </button>
@@ -376,7 +376,7 @@ function NoteDetail({ note, recipients, onBack, onDelete }) {
               <button onClick={() => { onDelete(note.id); onBack(); }} style={{ background: '#b91c1c', border: 'none', borderRadius: 8, padding: '7px 14px', fontSize: 13, fontWeight: 600, color: '#fff', cursor: 'pointer', fontFamily: sans }}>Yes</button>
               <button onClick={() => setConfirmDel(false)} style={{ background: 'none', border: `1px solid ${C.border}`, borderRadius: 8, padding: '7px 14px', fontSize: 13, fontWeight: 600, color: C.muted, cursor: 'pointer', fontFamily: sans }}>No</button>
             </div>
-          )}
+          ))}
           <button onClick={handleCopy} style={{ display: 'flex', alignItems: 'center', gap: 6, background: '#fff', border: `1px solid ${C.border}`, borderRadius: 10, padding: '8px 14px', fontSize: 13, fontWeight: 600, color: copied ? C.sage : C.muted, cursor: 'pointer', fontFamily: sans }}>
             {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? 'Copied!' : 'Copy'}
           </button>
@@ -516,7 +516,7 @@ function convertTo24(time12) {
 }
 
 // ── Main page ─────────────────────────────────────────────────────────────────
-export default function HandoffNotes({ handoffNotes = [], recipients = [], appointments = [], onAdd, onDelete, onAddChange }) {
+export default function HandoffNotes({ handoffNotes = [], recipients = [], appointments = [], onAdd, onDelete, onAddChange, orgRole = null }) {
   const [showForm, setShowForm] = useState(false);
   const [viewing, setViewing]  = useState(null); // note id
   const [filterRecip, setFilterRecip] = useState('all');
@@ -531,11 +531,12 @@ export default function HandoffNotes({ handoffNotes = [], recipients = [], appoi
   [sorted, filterRecip]);
 
   const viewingNote = viewing ? handoffNotes.find(n => n.id === viewing) : null;
+  const canEdit = orgRole !== 'viewer';
 
   if (viewingNote) {
     return (
       <div className="page-body">
-        <NoteDetail note={viewingNote} recipients={recipients} onBack={() => setViewing(null)} onDelete={id => { onDelete(id); setViewing(null); }} />
+        <NoteDetail note={viewingNote} recipients={recipients} onBack={() => setViewing(null)} onDelete={id => { onDelete(id); setViewing(null); }} canEdit={canEdit} />
       </div>
     );
   }
@@ -551,10 +552,12 @@ export default function HandoffNotes({ handoffNotes = [], recipients = [], appoi
           <h1 style={{ fontFamily: serif, fontSize: 30, color: C.text, letterSpacing: -0.5 }}>Handoff notes</h1>
           <p style={{ fontSize: 14, color: C.muted, marginTop: 6 }}>Document care transitions so nothing gets lost between shifts</p>
         </div>
-        <button onClick={() => setShowForm(true)}
-          style={{ display: 'flex', alignItems: 'center', gap: 7, background: C.roseDark, border: 'none', borderRadius: 12, padding: '10px 20px', fontSize: 14, fontWeight: 700, color: '#fff', cursor: 'pointer', fontFamily: sans, flexShrink: 0 }}>
-          <Plus size={15} /> New handoff note
-        </button>
+        {canEdit && (
+          <button onClick={() => setShowForm(true)}
+            style={{ display: 'flex', alignItems: 'center', gap: 7, background: C.roseDark, border: 'none', borderRadius: 12, padding: '10px 20px', fontSize: 14, fontWeight: 700, color: '#fff', cursor: 'pointer', fontFamily: sans, flexShrink: 0 }}>
+            <Plus size={15} /> New handoff note
+          </button>
+        )}
       </div>
 
       {/* Filter */}
@@ -573,8 +576,8 @@ export default function HandoffNotes({ handoffNotes = [], recipients = [], appoi
           icon={ArrowRightLeft}
           title="No handoff notes yet"
           body="Create a handoff note at the end of a care shift — mood, medications, incidents, tasks — so the incoming caregiver has everything they need."
-          actionLabel="New handoff note"
-          onAction={() => setShowForm(true)}
+          actionLabel={canEdit ? 'New handoff note' : null}
+          onAction={canEdit ? () => setShowForm(true) : null}
         />
       ) : filtered.length === 0 ? (
         <p style={{ fontSize: 14, color: C.muted, fontFamily: sans, padding: '32px 0', textAlign: 'center' }}>No notes for this recipient.</p>

@@ -1597,6 +1597,8 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
   const [showInsuranceCard, setShowInsuranceCard] = useState(false);
   const [showAssign, setShowAssign] = useState(false);
 
+  const canEdit = orgRole !== 'viewer';
+
   // Docs state
   const [rdocs, setRdocs]               = useState([]);
   const [rdocsLoading, setRdocsLoading] = useState(false);
@@ -1759,14 +1761,16 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
           <button onClick={onBack} style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'rgba(255,255,255,0.7)', border: 'none', borderRadius: 10, padding: '6px 14px', fontSize: 13, fontWeight: 600, color: C.muted, cursor: 'pointer' }}>
             <ChevronLeft size={15} /> Back
           </button>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button onClick={() => setShowEdit(true)} title={`Edit ${r.nickname || r.name.split(' ')[0]}'s profile: name, photo, contact details, conditions, allergies, medications and notes`} style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'rgba(255,255,255,0.85)', border: `1px solid ${col}30`, borderRadius: 10, padding: '6px 14px', fontSize: 13, fontWeight: 600, color: col, cursor: 'pointer' }}>
-              <Pencil size={13} /> Edit profile
-            </button>
-            <button onClick={() => setShowAddChange(true)} style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'rgba(255,255,255,0.85)', border: `1px solid ${col}30`, borderRadius: 10, padding: '6px 14px', fontSize: 13, fontWeight: 600, color: col, cursor: 'pointer' }}>
-              <Plus size={13} /> Log a change
-            </button>
-          </div>
+          {canEdit && (
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button onClick={() => setShowEdit(true)} title={`Edit ${r.nickname || r.name.split(' ')[0]}'s profile: name, photo, contact details, conditions, allergies, medications and notes`} style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'rgba(255,255,255,0.85)', border: `1px solid ${col}30`, borderRadius: 10, padding: '6px 14px', fontSize: 13, fontWeight: 600, color: col, cursor: 'pointer' }}>
+                <Pencil size={13} /> Edit profile
+              </button>
+              <button onClick={() => setShowAddChange(true)} style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'rgba(255,255,255,0.85)', border: `1px solid ${col}30`, borderRadius: 10, padding: '6px 14px', fontSize: 13, fontWeight: 600, color: col, cursor: 'pointer' }}>
+                <Plus size={13} /> Log a change
+              </button>
+            </div>
+          )}
         </div>
 
         <div style={{ display: 'flex', gap: 20, alignItems: 'center' }}>
@@ -1862,10 +1866,12 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
               <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                 {pdfError && <span style={{ fontSize: 11, color: C.coral }}>{pdfError}</span>}
                 {shareMsg && <span style={{ fontSize: 11, color: C.primary }}>{shareMsg}</span>}
-                <button onClick={() => { setPdfError(''); pdfInputRef.current?.click(); }} disabled={pdfImporting}
-                  style={{ display: 'flex', alignItems: 'center', gap: 4, background: C.bgWarm, border: 'none', borderRadius: 8, padding: '4px 10px', fontSize: 11, fontWeight: 600, color: C.muted, cursor: pdfImporting ? 'default' : 'pointer' }}>
-                  <Upload size={11} />{pdfImporting ? 'Parsing…' : 'Import medications list'}
-                </button>
+                {canEdit && (
+                  <button onClick={() => { setPdfError(''); pdfInputRef.current?.click(); }} disabled={pdfImporting}
+                    style={{ display: 'flex', alignItems: 'center', gap: 4, background: C.bgWarm, border: 'none', borderRadius: 8, padding: '4px 10px', fontSize: 11, fontWeight: 600, color: C.muted, cursor: pdfImporting ? 'default' : 'pointer' }}>
+                    <Upload size={11} />{pdfImporting ? 'Parsing…' : 'Import medications list'}
+                  </button>
+                )}
                 <button onClick={handleShareMeds}
                   style={{ display: 'flex', alignItems: 'center', gap: 4, background: C.bgWarm, border: 'none', borderRadius: 8, padding: '4px 10px', fontSize: 11, fontWeight: 600, color: C.muted, cursor: 'pointer' }}>
                   <Link2 size={11} />Share list
@@ -1908,13 +1914,15 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
                     Print card
                   </button>
                 )}
-                <button onClick={() => setShowInsurance(true)} style={{ display: 'flex', alignItems: 'center', gap: 4, background: 'none', border: 'none', color: col, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
-                  <Pencil size={12} /> Manage
-                </button>
+                {canEdit && (
+                  <button onClick={() => setShowInsurance(true)} style={{ display: 'flex', alignItems: 'center', gap: 4, background: 'none', border: 'none', color: col, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
+                    <Pencil size={12} /> Manage
+                  </button>
+                )}
               </div>
             </div>
             {(r.insurancePlans || []).length === 0
-              ? <EmptyState size="sm" icon={Shield} title="No insurance yet" body={`Add ${r.nickname || r.name.split(' ')[0]}'s plans to see what's covered and who to call.`} actionLabel="Add insurance" onAction={() => setShowInsurance(true)} />
+              ? <EmptyState size="sm" icon={Shield} title="No insurance yet" body={`Add ${r.nickname || r.name.split(' ')[0]}'s plans to see what's covered and who to call.`} actionLabel={canEdit ? 'Add insurance' : null} onAction={canEdit ? () => setShowInsurance(true) : null} />
               : (r.insurancePlans || []).map((key, idx) => {
                 const info = INSURANCE_INFO[key];
                 const isLast = idx === r.insurancePlans.length - 1;
@@ -1947,12 +1955,14 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
                 <CalendarDays size={15} color={col} />
                 <SectionLabel>Upcoming appointments</SectionLabel>
               </div>
-              <button onClick={() => setShowAppt(true)} style={{ display: 'flex', alignItems: 'center', gap: 4, background: 'none', border: 'none', color: col, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
-                <Plus size={12} /> Add appointment
-              </button>
+              {canEdit && (
+                <button onClick={() => setShowAppt(true)} style={{ display: 'flex', alignItems: 'center', gap: 4, background: 'none', border: 'none', color: col, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
+                  <Plus size={12} /> Add appointment
+                </button>
+              )}
             </div>
             {upcomingAppts.length === 0 && previousAppts.length === 0
-              ? <EmptyState size="sm" icon={CalendarDays} title="No appointments yet" body="Add upcoming visits so reminders and transport are taken care of." actionLabel="Add appointment" onAction={() => setShowAppt(true)} />
+              ? <EmptyState size="sm" icon={CalendarDays} title="No appointments yet" body="Add upcoming visits so reminders and transport are taken care of." actionLabel={canEdit ? 'Add appointment' : null} onAction={canEdit ? () => setShowAppt(true) : null} />
               : null}
             {visibleUpcoming.map((a, i) => (
               <div key={a.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '10px 0' }}>
@@ -1969,15 +1979,17 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
                     </p>
                   )}
                 </div>
-                <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
-                  <button onClick={() => setEditingAppt(a)}
-                    style={{ width: 30, height: 30, borderRadius: '50%', background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: C.muted, transition: 'all 0.15s' }}
-                    onMouseEnter={e => { e.currentTarget.style.background = '#f0f4ff'; e.currentTarget.style.color = C.primary; }}
-                    onMouseLeave={e => { e.currentTarget.style.background = 'none'; e.currentTarget.style.color = C.muted; }}>
-                    <Pencil size={13} />
-                  </button>
-                  <DelBtn onClick={() => onDeleteAppointment(a.id)} />
-                </div>
+                {canEdit && (
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
+                    <button onClick={() => setEditingAppt(a)}
+                      style={{ width: 30, height: 30, borderRadius: '50%', background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: C.muted, transition: 'all 0.15s' }}
+                      onMouseEnter={e => { e.currentTarget.style.background = '#f0f4ff'; e.currentTarget.style.color = C.primary; }}
+                      onMouseLeave={e => { e.currentTarget.style.background = 'none'; e.currentTarget.style.color = C.muted; }}>
+                      <Pencil size={13} />
+                    </button>
+                    <DelBtn onClick={() => onDeleteAppointment(a.id)} />
+                  </div>
+                )}
               </div>
             ))}
             {previousAppts.length > 0 && (
@@ -1990,7 +2002,8 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
                       <p style={{ fontSize: 12, color: C.mutedLight, marginTop: 2 }}>{a.date}{a.time ? ` · ${a.time}` : ''}</p>
                       {a.doctor && <p style={{ fontSize: 12, color: C.mutedLight, fontWeight: 600, marginTop: 2 }}>{a.doctor}</p>}
                     </div>
-                    <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
+                    {canEdit && (
+                      <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
                       <button onClick={() => setEditingAppt(a)}
                         style={{ width: 30, height: 30, borderRadius: '50%', background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: C.muted, transition: 'all 0.15s' }}
                         onMouseEnter={e => { e.currentTarget.style.background = '#f0f4ff'; e.currentTarget.style.color = C.primary; }}
@@ -1998,7 +2011,8 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
                         <Pencil size={13} />
                       </button>
                       <DelBtn onClick={() => onDeleteAppointment(a.id)} />
-                    </div>
+                      </div>
+                    )}
                   </div>
                 ))}
               </>
@@ -2018,7 +2032,7 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
             <p style={{ fontSize: 14, fontWeight: 800, color: C.text }}>{r.nickname || r.name.split(' ')[0]}'s care team</p>
             <p style={{ fontSize: 13, color: C.muted, marginTop: 4 }}>Doctors, nurses, therapists and anyone else who helps with care.</p>
           </div>
-          {myDoctors.length > 0 && (
+          {myDoctors.length > 0 && canEdit && (
             <button onClick={() => setShowDoctor('new')} style={{ display: 'flex', alignItems: 'center', gap: 6, background: col, color: '#fff', border: 'none', borderRadius: 10, padding: '8px 16px', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
               <Plus size={14} /> Add member
             </button>
@@ -2028,7 +2042,7 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
           <Card>
             <EmptyState icon={Stethoscope} title="Build the care team"
               body={`Add ${r.nickname || r.name.split(' ')[0]}'s doctors, nurses and specialists so their details are close at hand. Someone who helps more than one person can be shared.`}
-              actionLabel="Add member" onAction={() => setShowDoctor('new')} />
+              actionLabel={canEdit ? 'Add member' : null} onAction={canEdit ? () => setShowDoctor('new') : null} />
           </Card>
         ) : myDoctors.map(d => {
           const shared = sharingLabel(d, recipients, r.id);
@@ -2090,10 +2104,14 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
                         <Phone size={14} color={col} />
                       </a>
                     )}
-                    <button onClick={() => setShowDoctor(d)} title="Edit" style={{ width: 34, height: 34, background: 'none', border: 'none', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: C.muted }}>
-                      <Pencil size={14} />
-                    </button>
-                    <DelBtn onClick={() => setRemovingMember(d.id)} />
+                    {canEdit && (
+                      <>
+                        <button onClick={() => setShowDoctor(d)} title="Edit" style={{ width: 34, height: 34, background: 'none', border: 'none', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: C.muted }}>
+                          <Pencil size={14} />
+                        </button>
+                        <DelBtn onClick={() => setRemovingMember(d.id)} />
+                      </>
+                    )}
                   </div>
                 </div>
               )}
@@ -2108,7 +2126,7 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
             <p style={{ fontSize: 13, color: C.muted, marginTop: 4 }}>Based on {r.nickname}'s conditions and profile</p>
           </div>
           {r.conditions.filter(c => CAREGIVING_RECS[c]).length === 0
-            ? <Card><EmptyState size="sm" icon={Sparkles} title="Guidance appears here" body={`Add ${r.nickname || r.name.split(' ')[0]}'s conditions and Aiden will suggest practical caregiving tips.`} actionLabel="Add conditions" actionIcon={Pencil} onAction={() => setShowEdit(true)} /></Card>
+            ? <Card><EmptyState size="sm" icon={Sparkles} title="Guidance appears here" body={`Add ${r.nickname || r.name.split(' ')[0]}'s conditions and Aiden will suggest practical caregiving tips.`} actionLabel={canEdit ? 'Add conditions' : null} actionIcon={canEdit ? Pencil : null} onAction={canEdit ? () => setShowEdit(true) : null} /></Card>
             : r.conditions.map(cond => CAREGIVING_RECS[cond] ? (
               <Card key={cond}>
                 <p style={{ fontSize: 15, fontWeight: 800, color: C.text, marginBottom: 12 }}>{cond}</p>
@@ -2134,15 +2152,15 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
                   <ScrollText size={13} /> Timeline
                 </button>
               )}
-              <button onClick={() => setShowAddChange(true)} style={{ display: 'flex', alignItems: 'center', gap: 6, background: col + '18', border: `1px solid ${col}30`, borderRadius: 12, padding: '8px 16px', fontSize: 13, fontWeight: 700, color: col, cursor: 'pointer' }}>
+              {canEdit && <button onClick={() => setShowAddChange(true)} style={{ display: 'flex', alignItems: 'center', gap: 6, background: col + '18', border: `1px solid ${col}30`, borderRadius: 12, padding: '8px 16px', fontSize: 13, fontWeight: 700, color: col, cursor: 'pointer' }}>
                 <Plus size={13} /> Log change
-              </button>
+              </button>}
             </div>
           </div>
           {changes.filter(c => c.recipientId === r.id).length === 0
             ? (
               <Card>
-                <EmptyState size="sm" icon={Activity} title="No changes logged yet" body="Record health updates, moves and medication changes to build a timeline you can share with doctors." actionLabel="Log a change" onAction={() => setShowAddChange(true)} />
+                <EmptyState size="sm" icon={Activity} title="No changes logged yet" body="Record health updates, moves and medication changes to build a timeline you can share with doctors." actionLabel={canEdit ? 'Log a change' : null} onAction={canEdit ? () => setShowAddChange(true) : null} />
               </Card>
             )
             : changes
@@ -2165,7 +2183,7 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
                             {c.details && <p style={{ fontSize: 13, color: C.muted, lineHeight: 1.6 }}>{c.details}</p>}
                           </div>
                         </div>
-                        <DelBtn onClick={() => onDeleteChange(c.id)} />
+                        {canEdit && <DelBtn onClick={() => onDeleteChange(c.id)} />}
                       </div>
                     </Card>
                   );
@@ -2179,7 +2197,7 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
             <SectionLabel>Care notes</SectionLabel>
             {r.notes
               ? <p style={{ fontSize: 14, color: '#4a4038', lineHeight: 1.8 }}>{r.notes}</p>
-              : <EmptyState size="sm" icon={StickyNote} title="No notes yet" body="Jot down routines, preferences and anything others should know." actionLabel="Add notes" actionIcon={Pencil} onAction={() => setShowEdit(true)} />}
+              : <EmptyState size="sm" icon={StickyNote} title="No notes yet" body="Jot down routines, preferences and anything others should know." actionLabel={canEdit ? 'Add notes' : null} actionIcon={canEdit ? Pencil : null} onAction={canEdit ? () => setShowEdit(true) : null} />}
           </Card>
       </Tabs.Panel>
 
@@ -2215,10 +2233,12 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
             <p style={{ fontSize: 13, color: C.muted }}>Wills, directives & legal records for {r.nickname || r.name.split(' ')[0]}.</p>
-            <button onClick={() => setShowDocTypePick(true)} disabled={ruploading}
-              style={{ display: 'flex', alignItems: 'center', gap: 6, background: ruploading ? C.border : col, color: '#fff', border: 'none', borderRadius: 10, padding: '8px 16px', fontSize: 13, fontWeight: 700, cursor: ruploading ? 'default' : 'pointer' }}>
-              <Upload size={14} /> {ruploading ? 'Uploading…' : 'Upload'}
-            </button>
+            {canEdit && (
+              <button onClick={() => setShowDocTypePick(true)} disabled={ruploading}
+                style={{ display: 'flex', alignItems: 'center', gap: 6, background: ruploading ? C.border : col, color: '#fff', border: 'none', borderRadius: 10, padding: '8px 16px', fontSize: 13, fontWeight: 700, cursor: ruploading ? 'default' : 'pointer' }}>
+                <Upload size={14} /> {ruploading ? 'Uploading…' : 'Upload'}
+              </button>
+            )}
           </div>
 
           {rdocError && (
@@ -2233,7 +2253,7 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
           {!rdocsLoading && rdocs.length === 0 && !rdocError && (
             <EmptyState icon={FileText} title="No documents yet"
               body={`Upload ${r.nickname || r.name.split(' ')[0]}'s will, directives, insurance cards or medical records — PDF, image or Word doc.`}
-              actionLabel="Upload a document" actionIcon={Upload} onAction={() => setShowDocTypePick(true)} />
+              actionLabel={canEdit ? 'Upload a document' : null} actionIcon={canEdit ? Upload : null} onAction={canEdit ? () => setShowDocTypePick(true) : null} />
           )}
 
           {!rdocsLoading && rdocs.map(d => {
@@ -2266,9 +2286,11 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
                       <button onClick={() => handleRdocDownload(d)} style={{ width: 34, height: 34, background: col + '18', border: 'none', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
                         <Download size={15} color={col} />
                       </button>
-                      <button onClick={() => setRdeletingDoc(d.fullPath)} style={{ width: 34, height: 34, background: C.bgWarm || '#f5f0eb', border: 'none', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
-                        <Trash2 size={15} color={C.mutedLight} />
-                      </button>
+                      {canEdit && (
+                        <button onClick={() => setRdeletingDoc(d.fullPath)} style={{ width: 34, height: 34, background: C.bgWarm || '#f5f0eb', border: 'none', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
+                          <Trash2 size={15} color={C.mutedLight} />
+                        </button>
+                      )}
                     </div>
                   </div>
                 )}
@@ -2276,7 +2298,7 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
             );
           })}
 
-          {!rdocsLoading && rdocs.length > 0 && (
+          {!rdocsLoading && rdocs.length > 0 && canEdit && (
             <button onClick={() => setShowDocTypePick(true)} disabled={ruploading}
               style={{ width: '100%', border: `1.5px dashed ${col}`, borderRadius: 14, padding: 14, background: 'none', color: col, fontSize: 13, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 4 }}>
               <Plus size={15} /> Upload another

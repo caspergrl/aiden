@@ -167,7 +167,7 @@ export default function Dashboard() {
 
   // Personal accounts are limited to 3 care recipients; org/business accounts are unlimited
   const PERSONAL_RECIPIENT_LIMIT = 3;
-  const canAddRecipient = !!(org) || recipients.length < PERSONAL_RECIPIENT_LIMIT;
+  const canAddRecipient = (org ? orgRole !== 'viewer' : recipients.length < PERSONAL_RECIPIENT_LIMIT);
 
   // Sample records are removed once the user adds their first real one.
   function removeSamples(col, items) {
@@ -541,7 +541,7 @@ export default function Dashboard() {
           />
         );
       case 'calendar':
-        return <CalendarView appointments={appointments} recipients={recipients} onAddAppointment={addAppointment} onUpdateAppointment={updateAppointment} onDeleteAppointment={deleteAppointment} changes={changes} doctors={doctors} />;
+        return <CalendarView appointments={appointments} recipients={recipients} onAddAppointment={addAppointment} onUpdateAppointment={updateAppointment} onDeleteAppointment={deleteAppointment} changes={changes} doctors={doctors} orgRole={orgRole} />;
       case 'todo':
         return (
           <MyList
@@ -555,7 +555,7 @@ export default function Dashboard() {
       case 'insurance':
         return <Insurance recipients={recipients} />;
       case 'handoff':
-        return <HandoffNotes handoffNotes={handoffNotes} recipients={recipients} appointments={appointments} onAdd={addHandoffNote} onDelete={deleteHandoffNote} onAddChange={addChange} />;
+        return <HandoffNotes handoffNotes={handoffNotes} recipients={recipients} appointments={appointments} onAdd={addHandoffNote} onDelete={deleteHandoffNote} onAddChange={addChange} orgRole={orgRole} />;
       case 'resources':
         return <Resources resources={resources} onAdd={addResource} onUpdate={updateResource} onDelete={deleteResource} recipients={recipients} legalDocs={legalDocs} onAddLegalDoc={addLegalDoc} onUpdateLegalDoc={updateLegalDoc} onDeleteLegalDoc={deleteLegalDoc} />;
       case 'chat': {
