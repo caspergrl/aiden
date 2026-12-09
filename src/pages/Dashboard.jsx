@@ -499,7 +499,7 @@ export default function Dashboard() {
   function renderContent() {
     switch (active) {
       case 'home':
-        return <Home recipients={recipients} appointments={appointments} logistics={logistics} onNavigate={(section, recipientId) => navigate('/' + section + (recipientId ? `?r=${recipientId}` : ''))} onAddRecipient={addRecipient} onAddAppointment={addAppointment} onUpdateAppointment={updateAppointment} onDeleteAppointment={deleteAppointment} onUpdateRecipient={updateRecipient} onAddChange={addChange} onAddDoctor={addDoctor} doctors={doctors} />;
+        return <Home recipients={recipients} appointments={appointments} logistics={logistics} onNavigate={(section, recipientId) => navigate('/' + section + (recipientId ? `?r=${recipientId}` : ''))} onAddRecipient={addRecipient} onAddAppointment={addAppointment} onUpdateAppointment={updateAppointment} onDeleteAppointment={deleteAppointment} onUpdateRecipient={updateRecipient} onAddChange={addChange} onAddDoctor={addDoctor} doctors={doctors} changes={changes} orgMembers={orgMembers} orgRole={orgRole} />;
       case 'care':
         return (
           <Care
