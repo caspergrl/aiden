@@ -712,6 +712,49 @@ exports.parseMedicationsPDF = functions
     }
   });
 
+// ── Parse medications from a camera photo (mobile) ────────────────────────────
+exports.parseMedicationsImage = functions
+  .runWith({ secrets: ['ANTHROPIC_API_KEY'], timeoutSeconds: 120, memory: '512MB' })
+  .https.onCall(async (data, context) => {
+    if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'Login required');
+    const { imageBase64, mediaType = 'image/jpeg', existingMedications = [] } = data;
+    if (!imageBase64) throw new functions.https.HttpsError('invalid-argument', 'imageBase64 required');
+
+    try {
+      const anthropic = new Anthropic.default({ apiKey: process.env.ANTHROPIC_API_KEY });
+      const existingJson = JSON.stringify(existingMedications);
+      const response = await anthropic.messages.create({
+        model: 'claude-opus-5-5',
+        max_tokens: 2048,
+        messages: [{
+          role: 'user',
+          content: [
+            {
+              type: 'image',
+              source: { type: 'base64', media_type: mediaType, data: imageBase64 },
+            },
+            {
+              type: 'text',
+              text: `This is a photo of a medications list (prescription printout, medication bottle labels, discharge instructions, etc). Extract all medications and compare against this existing list:\n${existingJson}\n\nReturn ONLY a JSON object with no markdown. Use fuzzy matching for names (handle brand/generic differences, ignore "Oral Tablet"/"Capsule" suffixes, case-insensitive). Format:\n{\n  "new": [{"name":"","dosage":"","frequency":"","instructions":""}],\n  "changed": [{"old":{"name":"","dosage":"","frequency":"","instructions":""},"new":{"name":"","dosage":"","frequency":"","instructions":""}}],\n  "removed": [{"name":"","dosage":"","frequency":"","instructions":""}],\n  "unchanged": [{"name":"","dosage":"","frequency":"","instructions":""}]\n}\n- "new": in photo but not in existing list\n- "changed": in both but dosage/frequency/instructions differ — old is what Aiden has, new is what the photo shows\n- "removed": in existing list but not in photo\n- "unchanged": in both with no meaningful differences\nIf the image does not appear to contain a medications list, return all empty arrays.`,
+            },
+          ],
+        }],
+      });
+
+      const raw = (response.content.find(b => b.type === 'text')?.text || '{}')
+        .replace(/```json?\n?/g, '').replace(/```/g, '').trim();
+      try {
+        const diff = JSON.parse(raw);
+        return { diff: { new: diff.new || [], changed: diff.changed || [], removed: diff.removed || [], unchanged: diff.unchanged || [] } };
+      } catch {
+        return { diff: { new: [], changed: [], removed: [], unchanged: [] } };
+      }
+    } catch (e) {
+      console.error('parseMedicationsImage error:', e);
+      return { diff: { new: [], changed: [], removed: [], unchanged: [] } };
+    }
+  });
+
 // ── Send event details by email ────────────────────────────────────────────────
 exports.sendEventEmail = functions
   .runWith({ secrets: ['RESEND_API_KEY'] })
