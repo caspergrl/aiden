@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { signOut } from 'firebase/auth';
 import { collection, doc, getDoc, setDoc, addDoc, deleteDoc, onSnapshot, orderBy, query, limit, serverTimestamp } from 'firebase/firestore';
-import { Home, CalendarDays, ClipboardList, Shield, MessageCircle, Users, Settings, Power, Menu, X, BookMarked, Plus, MoreHorizontal, ChevronDown, ChevronLeft, ChevronRight, SlidersHorizontal, ClipboardCheck } from 'lucide-react';
+import { Home, CalendarDays, ClipboardList, Shield, MessageCircle, Users, Settings, Power, Menu, X, BookMarked, Plus, MoreHorizontal, ChevronDown, ChevronLeft, ChevronRight, SlidersHorizontal, ClipboardCheck, Activity } from 'lucide-react';
 import { auth, db } from '../../firebase';
 import { useAuth } from '../../App';
 import { C } from '../../theme';
@@ -17,7 +17,8 @@ const BASE_NAV = [
   { id: 'resources', label: 'Resources', Icon: BookMarked },
 ];
 const ORG_NAV = [
-  { id: 'handoff', label: 'Handoff', Icon: ClipboardCheck },
+  { id: 'handoff',  label: 'Handoff',  Icon: ClipboardCheck },
+  { id: 'activity', label: 'Activity', Icon: Activity },
 ];
 
 const W_FULL = 220;

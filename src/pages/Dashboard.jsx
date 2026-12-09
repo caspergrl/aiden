@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   collection, doc, getDocs, getDoc, addDoc, updateDoc,
-  deleteDoc, setDoc, writeBatch,
+  deleteDoc, setDoc, writeBatch, serverTimestamp,
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import DashboardLayout from './dashboard/DashboardLayout';
@@ -12,6 +12,7 @@ import CalendarView from './dashboard/CalendarView';
 import MyList      from './dashboard/MyList';
 import Insurance   from './dashboard/Insurance';
 import HandoffNotes   from './dashboard/HandoffNotes';
+import TeamActivity   from './dashboard/TeamActivity';
 import Resources      from './dashboard/Resources';
 import Chat        from './dashboard/Chat';
 import SettingsPage from './dashboard/Settings';
@@ -44,6 +45,20 @@ export default function Dashboard() {
     return org?.id
       ? doc(db, 'organizations', org.id, col, id)
       : doc(db, 'users', user.uid, col, id);
+  }
+
+  function logActivity(action, entityType, entityName, recipientName = null, details = null) {
+    if (!org?.id || !user) return;
+    addDoc(collection(db, 'organizations', org.id, 'activity'), {
+      uid: user.uid,
+      userName: profile?.name || user.email || 'Unknown',
+      action,
+      entityType,
+      entityName: entityName || '',
+      recipientName: recipientName || null,
+      details: details || null,
+      createdAt: serverTimestamp(),
+    }).catch(() => {});
   }
 
   const [recipients,   setRecipients]   = useState([]);
@@ -178,21 +193,31 @@ export default function Dashboard() {
       const { id: _localId, ...firestoreData } = data;
       const ref = await addDoc(sharedCol('recipients'), firestoreData);
       setRecipients(prev => prev.map(r => r.id === tempId ? { ...r, id: ref.id } : r));
+      logActivity('added', 'recipient', data.name);
     } catch (e) {
       fsError('addRecipient', e);
       setRecipients(prev => prev.filter(r => r.id !== tempId));
     }
   }
   async function updateRecipient(id, data) {
-    setRecipients(prev => prev.map(r => r.id === id ? { ...r, ...data } : r));
+    const prev = recipients.find(r => r.id === id);
+    setRecipients(ps => ps.map(r => r.id === id ? { ...r, ...data } : r));
     try {
       await updateDoc(sharedDoc('recipients', id), data);
+      if (data.assignedTo) {
+        const names = (data.assignedTo || []).map(uid => orgMembers.find(m => m.uid === uid)?.name || uid).join(', ');
+        logActivity('assigned', 'recipient', prev?.name || '', null, names ? `Assigned to: ${names}` : 'Cleared assignments');
+      } else {
+        logActivity('updated', 'recipient', prev?.name || data.name || '');
+      }
     } catch (e) { fsError('updateRecipient', e); }
   }
   async function deleteRecipient(id) {
+    const r = recipients.find(r => r.id === id);
     setRecipients(prev => prev.filter(r => r.id !== id));
     try {
       await deleteDoc(sharedDoc('recipients', id));
+      logActivity('deleted', 'recipient', r?.name || '');
     } catch (e) { fsError('deleteRecipient', e); }
   }
 
@@ -204,21 +229,26 @@ export default function Dashboard() {
       const { id: _localId, ...firestoreData } = data;
       const ref = await addDoc(sharedCol('doctors'), firestoreData);
       setDoctors(prev => prev.map(d => d.id === tempId ? { ...d, id: ref.id } : d));
+      logActivity('added', 'doctor', data.name);
     } catch (e) {
       fsError('addDoctor', e);
       setDoctors(prev => prev.filter(d => d.id !== tempId));
     }
   }
   async function deleteDoctor(id) {
+    const d = doctors.find(d => d.id === id);
     setDoctors(prev => prev.filter(d => d.id !== id));
     try {
       await deleteDoc(sharedDoc('doctors', id));
+      logActivity('deleted', 'doctor', d?.name || '');
     } catch (e) { fsError('deleteDoctor', e); }
   }
   async function updateDoctor(id, changes) {
+    const d = doctors.find(d => d.id === id);
     setDoctors(prev => prev.map(d => d.id === id ? { ...d, ...changes } : d));
     try {
       await updateDoc(sharedDoc('doctors', id), changes);
+      logActivity('updated', 'doctor', d?.name || changes.name || '');
     } catch (e) { fsError('updateDoctor', e); }
   }
 
@@ -230,22 +260,30 @@ export default function Dashboard() {
       const { id: _localId, ...firestoreData } = data;
       const ref = await addDoc(sharedCol('appointments'), firestoreData);
       setAppointments(prev => prev.map(a => a.id === tempId ? { ...a, id: ref.id } : a));
+      const rName = recipients.find(r => r.id === data.recipientId)?.name || '';
+      logActivity('added', 'appointment', data.title || data.type || 'Appointment', rName);
     } catch (e) {
       fsError('addAppointment', e);
       setAppointments(prev => prev.filter(a => a.id !== tempId));
     }
   }
   async function updateAppointment(id, updates) {
+    const appt = appointments.find(a => a.id === id);
     setAppointments(prev => prev.map(a => a.id === id ? { ...a, ...updates } : a));
     try {
       const { id: _id, ...data } = updates;
       await updateDoc(sharedDoc('appointments', id), data);
+      const rName = recipients.find(r => r.id === (appt?.recipientId))?.name || '';
+      logActivity('updated', 'appointment', appt?.title || appt?.type || 'Appointment', rName);
     } catch (e) { fsError('updateAppointment', e); }
   }
   async function deleteAppointment(id) {
+    const appt = appointments.find(a => a.id === id);
     setAppointments(prev => prev.filter(a => a.id !== id));
     try {
       await deleteDoc(sharedDoc('appointments', id));
+      const rName = recipients.find(r => r.id === appt?.recipientId)?.name || '';
+      logActivity('deleted', 'appointment', appt?.title || appt?.type || 'Appointment', rName);
     } catch (e) { fsError('deleteAppointment', e); }
   }
 
@@ -256,15 +294,20 @@ export default function Dashboard() {
     try {
       const ref = await addDoc(sharedCol('careChanges'), data);
       setChanges(prev => prev.map(c => c.id === tempId ? { ...c, id: ref.id } : c));
+      const rName = recipients.find(r => r.id === data.recipientId)?.name || '';
+      logActivity('added', 'careChange', data.title || data.type || 'Care change', rName);
     } catch (e) {
       fsError('addChange', e);
       setChanges(prev => prev.filter(c => c.id !== tempId));
     }
   }
   async function deleteChange(id) {
+    const c = changes.find(c => c.id === id);
     setChanges(prev => prev.filter(c => c.id !== id));
     try {
       await deleteDoc(sharedDoc('careChanges', id));
+      const rName = recipients.find(r => r.id === c?.recipientId)?.name || '';
+      logActivity('deleted', 'careChange', c?.title || c?.type || 'Care change', rName);
     } catch (e) { fsError('deleteChange', e); }
   }
 
@@ -375,15 +418,18 @@ export default function Dashboard() {
     try {
       const ref = await addDoc(sharedCol('handoffNotes'), data);
       setHandoffNotes(prev => prev.map(n => n.id === tempId ? { ...n, id: ref.id } : n));
+      logActivity('added', 'handoffNote', data.title || 'Handoff note');
     } catch (e) {
       fsError('addHandoffNote', e);
       setHandoffNotes(prev => prev.filter(n => n.id !== tempId));
     }
   }
   async function deleteHandoffNote(id) {
+    const n = handoffNotes.find(n => n.id === id);
     setHandoffNotes(prev => prev.filter(n => n.id !== id));
     try {
       await deleteDoc(sharedDoc('handoffNotes', id));
+      logActivity('deleted', 'handoffNote', n?.title || 'Handoff note');
     } catch (e) { fsError('deleteHandoffNote', e); }
   }
 
@@ -532,6 +578,8 @@ export default function Dashboard() {
           />
         );
       }
+      case 'activity':
+        return <TeamActivity orgMembers={orgMembers} />;
       case 'settings':
         return <SettingsPage />;
       default:

@@ -77,6 +77,14 @@ service cloud.firestore {
         allow write: if canWrite();
       }
 
+      // Activity log: all members can read; any member can append their own events.
+      match /activity/{eventId} {
+        allow read:   if isMember();
+        allow create: if isMember()
+          && request.resource.data.uid == request.auth.uid;
+        allow update, delete: if false;
+      }
+
       match /members/{memberId} {
         function isSelf() {
           return signedIn() && request.auth.uid == memberId;
