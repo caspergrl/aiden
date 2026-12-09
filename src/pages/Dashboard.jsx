@@ -24,7 +24,7 @@ import { SAMPLE_RECIPIENT, SAMPLE_TODO } from '../sampleData';
 let _seedLock = false;
 
 export default function Dashboard() {
-  const { user, profile, org } = useAuth();
+  const { user, profile, org, orgRole } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const active = location.pathname.slice(1) || 'home';
@@ -58,12 +58,21 @@ export default function Dashboard() {
   const [legalDocs,    setLegalDocs]    = useState([]);
   const [refills,      setRefills]      = useState([]);
   const [handoffNotes, setHandoffNotes] = useState([]);
+  const [orgMembers,   setOrgMembers]   = useState([]);
 
   // ── Load from Firestore on login or org change ───────────────────────────────
   useEffect(() => {
     if (!user) return;
     loadData(user.uid);
   }, [user, org?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── Load org members whenever the org changes ────────────────────────────────
+  useEffect(() => {
+    if (!org?.id) { setOrgMembers([]); return; }
+    getDocs(collection(db, 'organizations', org.id, 'members'))
+      .then(snap => setOrgMembers(snap.docs.map(d => ({ uid: d.id, ...d.data() }))))
+      .catch(() => setOrgMembers([]));
+  }, [org?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Business accounts with nothing of their own get one sample recipient and/or
   // one sample to-do (flagged isSample). Existing data is never touched.
@@ -451,6 +460,8 @@ export default function Dashboard() {
             recipients={recipients}
             initialRecipientId={initialRecipientId}
             canAddRecipient={canAddRecipient}
+            orgMembers={orgMembers}
+            orgRole={orgRole}
             onAddRecipient={addRecipient}
             onUpdateRecipient={updateRecipient}
             onDeleteRecipient={deleteRecipient}

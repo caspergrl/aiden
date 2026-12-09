@@ -1580,7 +1580,7 @@ function InsuranceCardModal({ recipient, onClose }) {
 }
 
 // ─── Recipient detail view ──────────────────────────────────────────────────────
-function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, onUpdateDoctor, onDeleteDoctor, appointments, onAddAppointment, onDeleteAppointment, onUpdateAppointment, recipients, changes = [], onAddChange, onDeleteChange, resources = [], onAddResource, onUpdateResource, onDeleteResource, claims = [], onAddClaim, onUpdateClaim, onDeleteClaim, priorAuths = [], onAddPriorAuth, onUpdatePriorAuth, onDeletePriorAuth, refills = [], onAddRefill, onUpdateRefill, onDeleteRefill }) {
+function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, onUpdateDoctor, onDeleteDoctor, appointments, onAddAppointment, onDeleteAppointment, onUpdateAppointment, recipients, changes = [], onAddChange, onDeleteChange, resources = [], onAddResource, onUpdateResource, onDeleteResource, claims = [], onAddClaim, onUpdateClaim, onDeleteClaim, priorAuths = [], onAddPriorAuth, onUpdatePriorAuth, onDeletePriorAuth, refills = [], onAddRefill, onUpdateRefill, onDeleteRefill, orgMembers = [], orgRole = null }) {
   const { user } = useAuth();
   const [tab, setTab]               = useState('overview');
   const [insuranceTab, setInsuranceTab] = useState('refills');
@@ -1595,6 +1595,7 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
   const [showTimeline, setShowTimeline]     = useState(false);
   const [editingAppt, setEditingAppt] = useState(null);
   const [showInsuranceCard, setShowInsuranceCard] = useState(false);
+  const [showAssign, setShowAssign] = useState(false);
 
   // Docs state
   const [rdocs, setRdocs]               = useState([]);
@@ -1782,8 +1783,40 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
                   : <span key={p} style={{ background: '#e0e0e020', color: C.muted, borderRadius: 12, padding: '3px 10px', fontSize: 11, fontWeight: 700 }}>{p}</span>;
               })}
             </div>
+            {/* Assigned caregivers row — only shown for org accounts */}
+            {orgMembers.length > 0 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+                <Users size={13} color={C.muted} />
+                {(r.assignedTo || []).length === 0 ? (
+                  <span style={{ fontSize: 12, color: C.mutedLight }}>No caregivers assigned</span>
+                ) : (
+                  (r.assignedTo || []).map(uid => {
+                    const m = orgMembers.find(m => m.uid === uid);
+                    if (!m) return null;
+                    const initials = (m.name || m.email || '?').split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase();
+                    return (
+                      <span key={uid} title={m.name || m.email} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 26, height: 26, borderRadius: '50%', background: col + '30', color: col, fontSize: 10, fontWeight: 800, border: `1.5px solid ${col}60` }}>{initials}</span>
+                    );
+                  })
+                )}
+                {['owner', 'admin'].includes(orgRole) && (
+                  <button onClick={() => setShowAssign(true)} style={{ fontSize: 11, fontWeight: 600, color: col, background: 'none', border: `1px solid ${col}40`, borderRadius: 8, padding: '2px 8px', cursor: 'pointer' }}>
+                    {(r.assignedTo || []).length === 0 ? 'Assign' : 'Edit'}
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
+
+        {showAssign && (
+          <AssignmentPickerModal
+            recipient={r}
+            orgMembers={orgMembers}
+            onClose={() => setShowAssign(false)}
+            onSave={uids => { onEdit({ ...r, assignedTo: uids }); setShowAssign(false); }}
+          />
+        )}
 
         <Tabs.List style={{ display: 'flex', marginTop: 20, borderTop: `1px solid ${col}20`, paddingTop: 14, gap: 4, flexWrap: 'wrap' }}>
           {[['overview','Overview'],['team','Care Team'],['guidance','Guidance'],['changes','Changes'],['insurance','Insurance'],['notes','Notes'],['docs','Documents'],['digest','Digest']].map(([id, label]) => (
@@ -2279,6 +2312,52 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
 }
 
 // ─── Recipients list view ───────────────────────────────────────────────────────
+function AssignmentPickerModal({ recipient, orgMembers, onClose, onSave }) {
+  const [selected, setSelected] = useState(new Set(recipient.assignedTo || []));
+
+  function toggle(uid) {
+    setSelected(prev => {
+      const next = new Set(prev);
+      next.has(uid) ? next.delete(uid) : next.add(uid);
+      return next;
+    });
+  }
+
+  const ROLE_ORDER = { owner: 0, admin: 1, caregiver: 2, viewer: 3 };
+  const sorted = [...orgMembers].sort((a, b) => (ROLE_ORDER[a.role] ?? 9) - (ROLE_ORDER[b.role] ?? 9));
+
+  return (
+    <ModalWrap onClose={onClose} maxWidth={420}>
+      <ModalHeader title={`Assign caregivers — ${recipient.name}`} onClose={onClose} />
+      <div style={{ padding: '0 24px 8px' }}>
+        <p style={{ fontSize: 13, color: C.muted, marginBottom: 16 }}>
+          Selected caregivers will see this recipient highlighted under "My recipients."
+        </p>
+        {sorted.map(m => {
+          const on = selected.has(m.uid);
+          const initials = (m.name || m.email || '?').split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase();
+          return (
+            <button key={m.uid} onClick={() => toggle(m.uid)}
+              style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', borderRadius: 12, border: `1.5px solid ${on ? C.text : C.border}`, background: on ? C.text + '08' : '#fff', cursor: 'pointer', marginBottom: 8, textAlign: 'left' }}>
+              <div style={{ width: 36, height: 36, borderRadius: '50%', background: on ? C.text + '20' : C.bgWarm, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 800, color: on ? C.text : C.muted, flexShrink: 0 }}>{initials}</div>
+              <div style={{ flex: 1 }}>
+                <p style={{ fontSize: 14, fontWeight: 700, color: C.text, margin: 0 }}>{m.name || m.email}</p>
+                <p style={{ fontSize: 12, color: C.muted, margin: 0, textTransform: 'capitalize' }}>{m.role}</p>
+              </div>
+              {on && <Check size={16} color={C.text} />}
+            </button>
+          );
+        })}
+      </div>
+      <ModalActions
+        onConfirm={() => onSave([...selected])}
+        confirmLabel="Save assignments"
+        onClose={onClose}
+      />
+    </ModalWrap>
+  );
+}
+
 export default function Care({
   recipients,
   canAddRecipient = true,
@@ -2291,13 +2370,18 @@ export default function Care({
   priorAuths = [], onAddPriorAuth, onUpdatePriorAuth, onDeletePriorAuth,
   refills = [], onAddRefill, onUpdateRefill, onDeleteRefill,
   initialRecipientId = null,
+  orgMembers = [],
+  orgRole = null,
 }) {
   const [selected, setSelected] = useState(
     () => initialRecipientId ? (recipients.find(r => r.id === initialRecipientId) ?? null) : null
   );
   const [showModal, setShowModal] = useState(false);
   const [sharedDoctorPrompt, setSharedDoctorPrompt] = useState(null); // { newRecipient, suggestedDoctors }
-  const { org } = useAuth();
+  const [myRecipientsOnly, setMyRecipientsOnly] = useState(
+    () => orgRole !== null && !['owner', 'admin'].includes(orgRole)
+  );
+  const { org, user } = useAuth();
 
   const currentSelected = selected ? recipients.find(r => r.id === selected.id) ?? null : null;
 
@@ -2357,6 +2441,8 @@ export default function Care({
           onAddRefill={onAddRefill}
           onUpdateRefill={onUpdateRefill}
           onDeleteRefill={onDeleteRefill}
+          orgMembers={orgMembers}
+          orgRole={orgRole}
         />
       </div>
     );
@@ -2369,6 +2455,12 @@ export default function Care({
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 28 }}>
         <div>
           <h1 style={{ fontFamily: serif, fontSize: 32, fontWeight: 600, color: C.text, letterSpacing: -0.5 }}>Care Recipients</h1>
+          {orgMembers.length > 0 && (
+            <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+              <button onClick={() => setMyRecipientsOnly(false)} style={{ fontSize: 12, fontWeight: 600, padding: '4px 12px', borderRadius: 20, border: 'none', cursor: 'pointer', background: !myRecipientsOnly ? C.text : C.bgWarm, color: !myRecipientsOnly ? '#fff' : C.muted }}>All</button>
+              <button onClick={() => setMyRecipientsOnly(true)} style={{ fontSize: 12, fontWeight: 600, padding: '4px 12px', borderRadius: 20, border: 'none', cursor: 'pointer', background: myRecipientsOnly ? C.text : C.bgWarm, color: myRecipientsOnly ? '#fff' : C.muted }}>My recipients</button>
+            </div>
+          )}
         </div>
         {canAddRecipient ? (
           <button onClick={() => setShowModal(true)} style={{ display: 'flex', alignItems: 'center', gap: 6, background: C.roseLight, border: `1px solid ${C.rose}30`, borderRadius: 12, padding: '9px 18px', fontSize: 13, fontWeight: 700, color: C.roseDark, cursor: 'pointer' }}>
@@ -2433,8 +2525,13 @@ export default function Care({
         />
       ) : (
         <>
-          {recipients.map(r => {
+          {recipients
+            .filter(r => !myRecipientsOnly || (r.assignedTo || []).includes(user?.uid))
+            .map(r => {
             const col = rColor(r.id, recipients);
+            const assignedMembers = orgMembers.length > 0
+              ? (r.assignedTo || []).map(uid => orgMembers.find(m => m.uid === uid)).filter(Boolean)
+              : [];
             return (
               <button key={r.id} onClick={() => setSelected(r)}
                 style={{ width: '100%', background: '#fff', border: 'none', borderRadius: 20, padding: '20px 24px', textAlign: 'left', cursor: 'pointer', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 18, transition: 'box-shadow 0.2s' }}
@@ -2450,10 +2547,20 @@ export default function Care({
                   <p style={{ fontSize: 13, color: C.muted, marginBottom: 10 }}>
                     {(calcAge(r.birthdate) ?? r.age) ? `Age ${calcAge(r.birthdate) ?? r.age}` : ''}{(calcAge(r.birthdate) ?? r.age) && r.conditions.length > 0 ? ' · ' : ''}{r.conditions.length > 0 ? `${r.conditions[0]}${r.conditions.length > 1 ? ` +${r.conditions.length - 1} more` : ''}` : ''}
                   </p>
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                     {(r.insurancePlans || []).map(p => (
                       <span key={p} style={{ background: INSURANCE_INFO[p].color + '18', color: INSURANCE_INFO[p].color, borderRadius: 12, padding: '3px 10px', fontSize: 11, fontWeight: 700 }}>{INSURANCE_INFO[p].shortName}</span>
                     ))}
+                    {assignedMembers.length > 0 && (
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 4, marginLeft: 4 }}>
+                        <Users size={11} color={C.mutedLight} />
+                        {assignedMembers.slice(0, 3).map(m => {
+                          const initials = (m.name || m.email || '?').split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase();
+                          return <span key={m.uid} title={m.name || m.email} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 20, height: 20, borderRadius: '50%', background: col + '25', color: col, fontSize: 9, fontWeight: 800, border: `1px solid ${col}50` }}>{initials}</span>;
+                        })}
+                        {assignedMembers.length > 3 && <span style={{ fontSize: 11, color: C.mutedLight }}>+{assignedMembers.length - 3}</span>}
+                      </span>
+                    )}
                   </div>
                 </div>
                 <ChevronRight size={18} color={C.border} style={{ flexShrink: 0 }} />
