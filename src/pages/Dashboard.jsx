@@ -32,6 +32,20 @@ export default function Dashboard() {
   const initialRecipientId = searchParams.get('r') || null;
   const [dataLoading, setDataLoading] = useState(true);
 
+  // Care data (recipients, appointments, doctors, changes, handoff notes) lives
+  // under the org when the user is part of one, so all team members share it.
+  // Personal data (todos, resources, insurance, refills) stays user-scoped.
+  function sharedCol(col) {
+    return org?.id
+      ? collection(db, 'organizations', org.id, col)
+      : collection(db, 'users', user.uid, col);
+  }
+  function sharedDoc(col, id) {
+    return org?.id
+      ? doc(db, 'organizations', org.id, col, id)
+      : doc(db, 'users', user.uid, col, id);
+  }
+
   const [recipients,   setRecipients]   = useState([]);
   const [appointments, setAppointments] = useState([]);
   const [doctors,      setDoctors]      = useState([]);
@@ -45,23 +59,22 @@ export default function Dashboard() {
   const [refills,      setRefills]      = useState([]);
   const [handoffNotes, setHandoffNotes] = useState([]);
 
-  // ── Load from Firestore on login ──────────────────────────────────────────────
+  // ── Load from Firestore on login or org change ───────────────────────────────
   useEffect(() => {
     if (!user) return;
     loadData(user.uid);
-  }, [user]);
+  }, [user, org?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Business accounts with nothing of their own get one sample recipient and/or
   // one sample to-do (flagged isSample). Existing data is never touched.
   async function seedBusinessSamples(uid, { needRecipient, needTodo }) {
     if (_seedLock) return;
     _seedLock = true;
-    // Write the seeded flag first so any concurrent call reading it will bail out
     await setDoc(doc(db, 'users', uid), { seeded: true, createdAt: new Date().toISOString() }, { merge: true });
     const batch = writeBatch(db);
     let sampleRecipId = null;
     if (needRecipient) {
-      const ref = doc(collection(db, 'users', uid, 'recipients'));
+      const ref = doc(sharedCol('recipients'));
       sampleRecipId = ref.id;
       batch.set(ref, SAMPLE_RECIPIENT);
     }
@@ -77,13 +90,9 @@ export default function Dashboard() {
     try {
       const [userSnap, checkRecSnap, checkLogSnap] = await Promise.all([
         getDoc(doc(db, 'users', uid)),
-        getDocs(collection(db, 'users', uid, 'recipients')),
+        getDocs(sharedCol('recipients')),
         getDocs(collection(db, 'users', uid, 'logistics')),
       ]);
-      // Sample data is only for Business-tier accounts, and only for whatever
-      // they don't already have. Individual accounts start empty so they see
-      // the real empty states. Either way, mark the account as seeded on first
-      // load so this decision is made only once.
       const userData = userSnap.data() || {};
       if (!userData.seeded) {
         const needRecipient = checkRecSnap.empty;
@@ -96,17 +105,17 @@ export default function Dashboard() {
       }
 
       const [recSnap, apptSnap, logSnap, docSnap, resSnap, chgSnap, claimSnap, paSnap, legalSnap, refillSnap, handoffSnap] = await Promise.all([
-        getDocs(collection(db, 'users', uid, 'recipients')),
-        getDocs(collection(db, 'users', uid, 'appointments')),
+        getDocs(sharedCol('recipients')),
+        getDocs(sharedCol('appointments')),
         getDocs(collection(db, 'users', uid, 'logistics')),
-        getDocs(collection(db, 'users', uid, 'doctors')),
+        getDocs(sharedCol('doctors')),
         getDocs(collection(db, 'users', uid, 'resources')),
-        getDocs(collection(db, 'users', uid, 'careChanges')),
+        getDocs(sharedCol('careChanges')),
         getDocs(collection(db, 'users', uid, 'claims')),
         getDocs(collection(db, 'users', uid, 'priorAuths')),
         getDocs(collection(db, 'users', uid, 'legalDocs')),
         getDocs(collection(db, 'users', uid, 'refills')),
-        getDocs(collection(db, 'users', uid, 'handoffNotes')),
+        getDocs(sharedCol('handoffNotes')),
       ]);
       setRecipients(recSnap.docs.map(d => ({ ...d.data(), id: d.id })));
       setAppointments(apptSnap.docs.map(d => ({ ...d.data(), id: d.id })));
@@ -138,8 +147,10 @@ export default function Dashboard() {
 
   // Sample records are removed once the user adds their first real one.
   function removeSamples(col, items) {
+    const isShared = ['recipients', 'appointments', 'doctors', 'careChanges', 'handoffNotes'].includes(col);
     items.forEach(item => {
-      deleteDoc(doc(db, 'users', user.uid, col, item.id)).catch(e => console.error(`Failed to remove sample ${col}:`, e));
+      const ref = isShared ? sharedDoc(col, item.id) : doc(db, 'users', user.uid, col, item.id);
+      deleteDoc(ref).catch(e => console.error(`Failed to remove sample ${col}:`, e));
     });
   }
 
@@ -155,26 +166,24 @@ export default function Dashboard() {
     setRecipients(prev => [...prev.filter(r => !r.isSample), { ...data, id: tempId }]);
     removeSamples('recipients', samples);
     try {
-      // Strip local id so Firestore auto-generates the document ID
       const { id: _localId, ...firestoreData } = data;
-      const ref = await addDoc(collection(db, 'users', user.uid, 'recipients'), firestoreData);
-      // Replace temp id with real Firestore id
+      const ref = await addDoc(sharedCol('recipients'), firestoreData);
       setRecipients(prev => prev.map(r => r.id === tempId ? { ...r, id: ref.id } : r));
     } catch (e) {
       fsError('addRecipient', e);
-      setRecipients(prev => prev.filter(r => r.id !== tempId)); // rollback
+      setRecipients(prev => prev.filter(r => r.id !== tempId));
     }
   }
   async function updateRecipient(id, data) {
     setRecipients(prev => prev.map(r => r.id === id ? { ...r, ...data } : r));
     try {
-      await updateDoc(doc(db, 'users', user.uid, 'recipients', id), data);
+      await updateDoc(sharedDoc('recipients', id), data);
     } catch (e) { fsError('updateRecipient', e); }
   }
   async function deleteRecipient(id) {
     setRecipients(prev => prev.filter(r => r.id !== id));
     try {
-      await deleteDoc(doc(db, 'users', user.uid, 'recipients', id));
+      await deleteDoc(sharedDoc('recipients', id));
     } catch (e) { fsError('deleteRecipient', e); }
   }
 
@@ -184,7 +193,7 @@ export default function Dashboard() {
     setDoctors(prev => [...prev, { ...data, id: tempId }]);
     try {
       const { id: _localId, ...firestoreData } = data;
-      const ref = await addDoc(collection(db, 'users', user.uid, 'doctors'), firestoreData);
+      const ref = await addDoc(sharedCol('doctors'), firestoreData);
       setDoctors(prev => prev.map(d => d.id === tempId ? { ...d, id: ref.id } : d));
     } catch (e) {
       fsError('addDoctor', e);
@@ -194,13 +203,13 @@ export default function Dashboard() {
   async function deleteDoctor(id) {
     setDoctors(prev => prev.filter(d => d.id !== id));
     try {
-      await deleteDoc(doc(db, 'users', user.uid, 'doctors', id));
+      await deleteDoc(sharedDoc('doctors', id));
     } catch (e) { fsError('deleteDoctor', e); }
   }
   async function updateDoctor(id, changes) {
     setDoctors(prev => prev.map(d => d.id === id ? { ...d, ...changes } : d));
     try {
-      await updateDoc(doc(db, 'users', user.uid, 'doctors', id), changes);
+      await updateDoc(sharedDoc('doctors', id), changes);
     } catch (e) { fsError('updateDoctor', e); }
   }
 
@@ -210,7 +219,7 @@ export default function Dashboard() {
     setAppointments(prev => [...prev, { ...data, id: tempId }]);
     try {
       const { id: _localId, ...firestoreData } = data;
-      const ref = await addDoc(collection(db, 'users', user.uid, 'appointments'), firestoreData);
+      const ref = await addDoc(sharedCol('appointments'), firestoreData);
       setAppointments(prev => prev.map(a => a.id === tempId ? { ...a, id: ref.id } : a));
     } catch (e) {
       fsError('addAppointment', e);
@@ -221,13 +230,13 @@ export default function Dashboard() {
     setAppointments(prev => prev.map(a => a.id === id ? { ...a, ...updates } : a));
     try {
       const { id: _id, ...data } = updates;
-      await updateDoc(doc(db, 'users', user.uid, 'appointments', id), data);
+      await updateDoc(sharedDoc('appointments', id), data);
     } catch (e) { fsError('updateAppointment', e); }
   }
   async function deleteAppointment(id) {
     setAppointments(prev => prev.filter(a => a.id !== id));
     try {
-      await deleteDoc(doc(db, 'users', user.uid, 'appointments', id));
+      await deleteDoc(sharedDoc('appointments', id));
     } catch (e) { fsError('deleteAppointment', e); }
   }
 
@@ -236,7 +245,7 @@ export default function Dashboard() {
     const tempId = `temp_${Date.now()}`;
     setChanges(prev => [{ ...data, id: tempId }, ...prev]);
     try {
-      const ref = await addDoc(collection(db, 'users', user.uid, 'careChanges'), data);
+      const ref = await addDoc(sharedCol('careChanges'), data);
       setChanges(prev => prev.map(c => c.id === tempId ? { ...c, id: ref.id } : c));
     } catch (e) {
       fsError('addChange', e);
@@ -246,7 +255,7 @@ export default function Dashboard() {
   async function deleteChange(id) {
     setChanges(prev => prev.filter(c => c.id !== id));
     try {
-      await deleteDoc(doc(db, 'users', user.uid, 'careChanges', id));
+      await deleteDoc(sharedDoc('careChanges', id));
     } catch (e) { fsError('deleteChange', e); }
   }
 
@@ -355,7 +364,7 @@ export default function Dashboard() {
     const tempId = `temp_${Date.now()}`;
     setHandoffNotes(prev => [{ ...data, id: tempId }, ...prev]);
     try {
-      const ref = await addDoc(collection(db, 'users', user.uid, 'handoffNotes'), data);
+      const ref = await addDoc(sharedCol('handoffNotes'), data);
       setHandoffNotes(prev => prev.map(n => n.id === tempId ? { ...n, id: ref.id } : n));
     } catch (e) {
       fsError('addHandoffNote', e);
@@ -365,7 +374,7 @@ export default function Dashboard() {
   async function deleteHandoffNote(id) {
     setHandoffNotes(prev => prev.filter(n => n.id !== id));
     try {
-      await deleteDoc(doc(db, 'users', user.uid, 'handoffNotes', id));
+      await deleteDoc(sharedDoc('handoffNotes', id));
     } catch (e) { fsError('deleteHandoffNote', e); }
   }
 

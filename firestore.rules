@@ -66,6 +66,17 @@ service cloud.firestore {
       allow update: if isOrgAdminOf(orgId);
       allow delete: if isMember() && get(memberDoc(orgId)).data.role == 'owner';
 
+      // Shared care data: recipients, appointments, doctors, careChanges,
+      // handoffNotes. All members can read; viewers cannot write.
+      match /{careCollection}/{docId} {
+        function canWrite() {
+          return signedIn() && exists(memberDoc(orgId))
+            && get(memberDoc(orgId)).data.role in ['owner', 'admin', 'caregiver'];
+        }
+        allow read:  if isMember();
+        allow write: if canWrite();
+      }
+
       match /members/{memberId} {
         function isSelf() {
           return signedIn() && request.auth.uid == memberId;
