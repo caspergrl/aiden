@@ -249,7 +249,14 @@ export default function DashboardLayout({ active, children, fullWidth = false })
                 <HeartLogo />
               </button>
             )
-            : <Logo width={80} />
+            : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <Logo width={80} />
+                {org && (
+                  <span style={{ fontSize: 9, fontWeight: 700, letterSpacing: 0.8, textTransform: 'uppercase', color: '#a07060', marginLeft: 2 }}>for business</span>
+                )}
+              </div>
+            )
           }
         </div>
 

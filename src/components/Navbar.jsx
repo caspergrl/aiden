@@ -74,7 +74,7 @@ function UserAvatar({ user, profile, onSignOut }) {
 }
 
 export default function Navbar() {
-  const { user, profile } = useAuth();
+  const { user, profile, org } = useAuth();
   const location  = useLocation();
   const navigate  = useNavigate();
   const [open, setOpen]       = useState(false);
@@ -119,8 +119,11 @@ export default function Navbar() {
       <div style={{ maxWidth: 1100, margin: '0 auto', padding: '0 24px', height: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
 
         {/* Logo */}
-        <Link to="/" style={{ display: 'flex', alignItems: 'center', textDecoration: 'none', flexShrink: 0 }}>
+        <Link to="/" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', textDecoration: 'none', flexShrink: 0, gap: 2 }}>
           <Logo width={80} />
+          {org && (
+            <span style={{ fontSize: 9, fontWeight: 700, letterSpacing: 0.8, textTransform: 'uppercase', color: '#a07060', marginLeft: 2 }}>for business</span>
+          )}
         </Link>
 
         {/* Desktop nav */}
