@@ -19,6 +19,7 @@ import PrivacyPolicy from './pages/PrivacyPolicy';
 import Terms         from './pages/Terms';
 import PublicMeds    from './pages/PublicMeds';
 import VerifyEmail   from './pages/VerifyEmail';
+import JoinOrg       from './pages/JoinOrg';
 import { sendBrandedVerification } from './sendVerification';
 
 // ─── Auth context ──────────────────────────────────────────────────────────────
@@ -254,6 +255,7 @@ export default function App() {
             <Route path="/terms"     element={<Terms />} />
             <Route path="/meds/:token"   element={<PublicMeds />} />
             <Route path="/verify-email"  element={<VerifyEmail />} />
+            <Route path="/join"          element={<JoinOrg />} />
             <Route path="*"              element={<Navigate to="/" replace />} />
           </Routes>
         </BrowserRouter>

@@ -9,6 +9,7 @@ import {
   Check, Trash2, Shield, Save, Crown,
 } from 'lucide-react';
 import { db } from '../firebase';
+import { getFunctions, httpsCallable } from 'firebase/functions';
 import { useAuth } from '../App';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
@@ -164,7 +165,7 @@ export function UpgradeModal({ onClose, onUpgraded }) {
 
 // ── Organization management page ────────────────────────────────────────────
 export default function Org() {
-  const { user, org, orgRole, setOrg, setOrgRole, setProfile } = useAuth();
+  const { user, profile, org, orgRole, setOrg, setOrgRole, setProfile } = useAuth();
   const navigate = useNavigate();
 
   const [members,       setMembers]       = useState([]);
@@ -243,8 +244,17 @@ export default function Org() {
         createdAt: serverTimestamp(), status: 'pending',
       });
       setPendingInvites(p => [...p, { id: ref.id, orgId: org.id, orgName: org.name, email, role: inviteRole, invitedBy: user.uid, invitedByEmail: user.email, status: 'pending' }]);
-      setInviteMsg({ type: 'success', text: `Invite sent to ${email}. They'll join automatically when they sign in to Aiden.` });
       setInviteEmail('');
+
+      // Send the invite email via Cloud Function (non-blocking — Firestore record is the source of truth)
+      try {
+        const fn = httpsCallable(getFunctions(), 'sendOrgInvite');
+        await fn({ inviteId: ref.id, email, role: inviteRole, orgName: org.name, inviterName: profile?.name || user.email });
+        setInviteMsg({ type: 'success', text: `Invite email sent to ${email}.` });
+      } catch (emailErr) {
+        console.warn('invite email failed (invite still created):', emailErr);
+        setInviteMsg({ type: 'success', text: `Invite created for ${email}. Email delivery failed — they can still join by signing in with this address.` });
+      }
     } catch (e) {
       console.error('invite:', e);
       setInviteMsg({ type: 'error', text: 'Could not send invite. Please try again.' });

@@ -885,6 +885,84 @@ exports.sendVerificationEmail = functions
     return { sent: true };
   });
 
+// ── Org invite email ─────────────────────────────────────────────────────────
+function buildInviteEmail({ inviterName, orgName, role, inviteUrl, toEmail }) {
+  const roleLabel = { owner: 'Owner', admin: 'Admin', caregiver: 'Caregiver', viewer: 'Viewer' }[role] || 'Team member';
+  const inviter   = escapeHtml(inviterName || 'Someone');
+  const org       = escapeHtml(orgName);
+  const url       = escapeHtml(inviteUrl);
+  const email     = escapeHtml(toEmail);
+  return `<!doctype html>
+<html>
+  <body style="margin:0;padding:0;background:#faf6f4;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#faf6f4;padding:32px 16px;">
+      <tr><td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:20px;box-shadow:0 4px 24px rgba(80,40,30,0.06);">
+          <tr><td align="center" style="padding:36px 32px 8px;">
+            <a href="${APP_URL}" style="text-decoration:none;"><img src="${EMAIL_LOGO_URL}" width="110" height="48" alt="Aiden" style="display:block;border:0;outline:none;"></a>
+          </td></tr>
+          <tr><td style="padding:20px 36px 0;font-family:Georgia,'Times New Roman',serif;font-size:24px;line-height:1.3;color:#211810;text-align:center;">
+            You're invited to join ${org}
+          </td></tr>
+          <tr><td style="padding:14px 36px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:15px;line-height:1.65;color:#6b5c52;text-align:center;">
+            ${inviter} has invited you to join <strong>${org}</strong> on Aiden as a <strong>${roleLabel}</strong>.
+          </td></tr>
+          <tr><td align="center" style="padding:28px 36px 8px;">
+            <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+              <td align="center" bgcolor="#c85c55" style="border-radius:14px;">
+                <a href="${url}" target="_blank" style="display:inline-block;padding:14px 32px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:14px;">Accept invitation</a>
+              </td>
+            </tr></table>
+          </td></tr>
+          <tr><td style="padding:12px 36px 20px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;line-height:1.6;color:#a09080;text-align:center;">
+            This invitation was sent to <strong>${email}</strong>. You'll need to sign in with this address to accept it.<br><br>
+            Button not working? <a href="${url}" style="color:#c85c55;word-break:break-all;">${url}</a>
+          </td></tr>
+          <tr><td style="padding:24px 36px 32px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;line-height:1.6;color:#a09080;text-align:center;border-top:1px solid #f1e8e1;">
+            If you weren't expecting this invitation, you can safely ignore this email.<br>
+            <a href="${APP_URL}" style="color:#c85c55;text-decoration:none;">aidencare.co</a> · Your caregiving companion
+          </td></tr>
+        </table>
+      </td></tr>
+    </table>
+  </body>
+</html>`;
+}
+
+exports.sendOrgInvite = functions
+  .runWith({ secrets: ['RESEND_API_KEY'] })
+  .https.onCall(async (data, context) => {
+    if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'Login required');
+
+    const { inviteId, email, role, orgName, inviterName } = data;
+    if (!inviteId || !email || !role || !orgName) {
+      throw new functions.https.HttpsError('invalid-argument', 'Missing required fields');
+    }
+
+    // Verify the invite exists and belongs to the calling user's org
+    const inviteRef  = admin.firestore().doc(`orgInvites/${inviteId}`);
+    const inviteSnap = await inviteRef.get();
+    if (!inviteSnap.exists()) throw new functions.https.HttpsError('not-found', 'Invite not found');
+    if (inviteSnap.data().invitedBy !== context.auth.uid) {
+      throw new functions.https.HttpsError('permission-denied', 'Not your invite');
+    }
+
+    const inviteUrl = `${APP_URL}/join?invite=${inviteId}`;
+    const resend    = new Resend(process.env.RESEND_API_KEY);
+    const { error } = await resend.emails.send({
+      from:    'Aiden <noreply@aidencare.co>',
+      to:      email,
+      subject: `${inviterName || 'Someone'} invited you to join ${orgName} on Aiden`,
+      html:    buildInviteEmail({ inviterName, orgName, role, inviteUrl, toEmail: email }),
+      text:    `${inviterName || 'Someone'} invited you to join ${orgName} on Aiden as ${role}.\n\nAccept your invitation: ${inviteUrl}\n\nThis invitation was sent to ${email}. You'll need to sign in with this address to accept it.`,
+    });
+    if (error) {
+      console.error('Resend error (org invite):', error);
+      throw new functions.https.HttpsError('internal', 'Could not send invite email');
+    }
+    return { sent: true };
+  });
+
 // ── Admin: remove old demo data ───────────────────────────────────────────────
 // Scans every account for the sample data older versions copied in (see
 // demoCleanup.js). { dryRun: true } (the default) only reports; { dryRun: false }
