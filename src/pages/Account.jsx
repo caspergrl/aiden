@@ -4,7 +4,7 @@ import { updatePassword, updateEmail, deleteUser, EmailAuthProvider, reauthentic
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { doc, updateDoc, deleteDoc, collection, getDocs, writeBatch, setDoc } from 'firebase/firestore';
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { User, Shield, Trash2, Save, ArrowRight, Heart, Check, Building2, Users, ChevronRight, Camera, Bell, RefreshCw } from 'lucide-react';
+import { User, Shield, Trash2, Save, ArrowRight, Heart, Check, Building2, Users, ChevronRight, Camera, Bell, RefreshCw, FileText, Activity } from 'lucide-react';
 import { Switch } from '@base-ui-components/react/switch';
 import { auth, db, storage } from '../firebase';
 import { useAuth } from '../App';
@@ -58,12 +58,14 @@ export default function Account() {
   const [deleting, setDeleting]   = useState(false);
   const [delError, setDelError]   = useState('');
 
-  // ── Reminder preferences ─────────────────────────────────────────────────────
-  const [notifEmail, setNotifEmail] = useState(profile?.notifEmail ?? true);
-  const [notifSms,   setNotifSms]   = useState(profile?.notifSms   ?? false);
-  const [notifPhone, setNotifPhone] = useState(profile?.notifPhone  || '');
-  const [notifSaving, setNotifSaving] = useState(false);
-  const [notifSaved,  setNotifSaved]  = useState(false);
+  // ── Reminder & notification preferences ──────────────────────────────────────
+  const [notifEmail,        setNotifEmail]        = useState(profile?.notifEmail        ?? true);
+  const [notifSms,          setNotifSms]           = useState(profile?.notifSms          ?? false);
+  const [notifPhone,        setNotifPhone]         = useState(profile?.notifPhone         || '');
+  const [notifHandoffNotes, setNotifHandoffNotes]  = useState(profile?.notifHandoffNotes  ?? true);
+  const [notifTeamActivity, setNotifTeamActivity]  = useState(profile?.notifTeamActivity  ?? true);
+  const [notifSaving,       setNotifSaving]        = useState(false);
+  const [notifSaved,        setNotifSaved]         = useState(false);
   const { errors: notifErrors, check: checkNotif } = useFieldErrors(sub => ({
     phone: firstError(notifSms ? requiredError(notifPhone, 'Phone number', sub) : '', phoneError(notifPhone, sub)),
   }));
@@ -72,7 +74,7 @@ export default function Account() {
     if (!checkNotif()) return;
     setNotifSaving(true);
     try {
-      const updates = { notifEmail, notifSms, notifPhone: notifPhone.trim() };
+      const updates = { notifEmail, notifSms, notifPhone: notifPhone.trim(), notifHandoffNotes, notifTeamActivity };
       await updateDoc(doc(db, 'users', user.uid), updates);
       setProfile(p => ({ ...p, ...updates }));
       setNotifSaved(true);
@@ -250,8 +252,10 @@ export default function Account() {
 
         {/* Header */}
         <div style={{ marginBottom: 32 }}>
-          <p style={{ fontSize: 12, fontWeight: 800, letterSpacing: 1, color: C.roseDark, textTransform: 'uppercase', marginBottom: 8 }}>My Account</p>
-          <h1 style={{ fontFamily: serif, fontSize: 32, color: C.text, letterSpacing: -0.5 }}>Account settings</h1>
+          <p style={{ fontSize: 12, fontWeight: 800, letterSpacing: 1, color: C.roseDark, textTransform: 'uppercase', marginBottom: 8 }}>
+            {org ? org.name : 'My Account'}
+          </p>
+          <h1 style={{ fontFamily: serif, fontSize: 32, color: C.text, letterSpacing: -0.5 }}>Settings</h1>
         </div>
 
         {/* Profile */}
@@ -314,6 +318,57 @@ export default function Account() {
           <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
         </Card>
 
+        {/* Organization — shown when user is in an org */}
+        {org && (() => {
+          const canAdmin  = orgRole === 'owner' || orgRole === 'admin';
+          const roleDescs = {
+            owner:     'Full control — org settings, all members, and all data.',
+            admin:     'Invite/remove members, edit org settings, and manage all care data.',
+            caregiver: 'Add, edit, and view all care recipients and their information.',
+            viewer:    'Read-only access to care recipients. Cannot make changes.',
+          };
+          return (
+            <Card style={{ marginBottom: 20 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 20 }}>
+                <Building2 size={17} color={C.primary} />
+                <h2 style={{ fontSize: 16, fontWeight: 800, color: C.text }}>Organization</h2>
+                <span style={{ marginLeft: 'auto', background: C.primary + '15', color: C.primary, borderRadius: 20, padding: '3px 10px', fontSize: 11, fontWeight: 800, letterSpacing: 0.5 }}>BUSINESS</span>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '14px 16px', background: C.bgWarm, borderRadius: 12, marginBottom: 16 }}>
+                <div style={{ width: 42, height: 42, borderRadius: 12, background: C.primary + '20', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  <Building2 size={20} color={C.primary} />
+                </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <p style={{ fontSize: 15, fontWeight: 800, color: C.text, margin: 0 }}>{org.name}</p>
+                  <p style={{ fontSize: 12, color: C.muted, marginTop: 2 }}>{ORG_TYPES.find(t => t.value === org.type)?.label || org.type}</p>
+                </div>
+                <RoleBadge role={orgRole} />
+              </div>
+
+              <div style={{ padding: '12px 16px', background: '#f8f4f0', borderRadius: 10, marginBottom: 16, display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+                <Shield size={14} color={C.muted} style={{ marginTop: 1, flexShrink: 0 }} />
+                <p style={{ fontSize: 13, color: C.muted, margin: 0, lineHeight: 1.55 }}>
+                  <strong>Your role: </strong>{roleDescs[orgRole] || ''}
+                </p>
+              </div>
+
+              {canAdmin && (
+                <button onClick={() => navigate('/org')}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, background: C.primary, color: '#fff', border: 'none', borderRadius: 10, padding: '10px 18px', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
+                  <Users size={14} /> Manage team & org settings <ChevronRight size={13} />
+                </button>
+              )}
+              {!canAdmin && (
+                <button onClick={() => navigate('/org')}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, background: C.bgWarm, color: C.muted, border: `1px solid ${C.border}`, borderRadius: 10, padding: '10px 18px', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
+                  <Users size={14} /> View team
+                </button>
+              )}
+            </Card>
+          );
+        })()}
+
         {/* Password */}
         <Card style={{ marginBottom: 20 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 20 }}>
@@ -336,15 +391,55 @@ export default function Account() {
           )}
         </Card>
 
-        {/* Reminders */}
+        {/* Notifications */}
         <Card style={{ marginBottom: 20 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
             <Bell size={17} color={C.primary} />
-            <h2 style={{ fontSize: 16, fontWeight: 800, color: C.text }}>Appointment reminders</h2>
+            <h2 style={{ fontSize: 16, fontWeight: 800, color: C.text }}>Notifications</h2>
           </div>
           <p style={{ fontSize: 14, color: C.muted, marginBottom: 20, lineHeight: 1.65 }}>
-            Get notified 1 week and 1 day before upcoming appointments.
+            {org ? 'Control how Aiden keeps you in the loop for your team and residents.' : 'Get notified 1 week and 1 day before upcoming appointments.'}
           </p>
+
+          {org && (
+            <>
+              <p style={{ fontSize: 11, fontWeight: 800, color: C.mutedLight, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 10 }}>Team alerts</p>
+
+              {/* Handoff notes */}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, padding: '12px 14px', background: C.bgWarm, borderRadius: 12, border: `1px solid ${C.border}` }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <FileText size={15} color={C.muted} />
+                  <div>
+                    <p style={{ fontSize: 14, fontWeight: 700, color: C.text, margin: 0 }}>Handoff notes</p>
+                    <p style={{ fontSize: 12, color: C.mutedLight, margin: '2px 0 0' }}>When a teammate posts a new handoff note</p>
+                  </div>
+                </div>
+                <Switch.Root checked={notifHandoffNotes} onCheckedChange={setNotifHandoffNotes}
+                  style={{ width: 44, height: 24, borderRadius: 12, background: notifHandoffNotes ? C.roseDark : C.border, border: 'none', cursor: 'pointer', position: 'relative', flexShrink: 0, padding: 0 }}>
+                  <Switch.Thumb style={{ position: 'absolute', top: 3, left: notifHandoffNotes ? 22 : 3, width: 18, height: 18, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />
+                </Switch.Root>
+              </div>
+
+              {/* Team activity — owner/admin only */}
+              {(orgRole === 'owner' || orgRole === 'admin') && (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, padding: '12px 14px', background: C.bgWarm, borderRadius: 12, border: `1px solid ${C.border}` }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <Activity size={15} color={C.muted} />
+                    <div>
+                      <p style={{ fontSize: 14, fontWeight: 700, color: C.text, margin: 0 }}>Team activity digest</p>
+                      <p style={{ fontSize: 12, color: C.mutedLight, margin: '2px 0 0' }}>Daily summary of care changes logged by your team</p>
+                    </div>
+                  </div>
+                  <Switch.Root checked={notifTeamActivity} onCheckedChange={setNotifTeamActivity}
+                    style={{ width: 44, height: 24, borderRadius: 12, background: notifTeamActivity ? C.roseDark : C.border, border: 'none', cursor: 'pointer', position: 'relative', flexShrink: 0, padding: 0 }}>
+                    <Switch.Thumb style={{ position: 'absolute', top: 3, left: notifTeamActivity ? 22 : 3, width: 18, height: 18, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.2)' }} />
+                  </Switch.Root>
+                </div>
+              )}
+
+              <p style={{ fontSize: 11, fontWeight: 800, color: C.mutedLight, letterSpacing: 0.8, textTransform: 'uppercase', margin: '18px 0 10px' }}>Appointment reminders</p>
+            </>
+          )}
 
           {/* Email toggle */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14, padding: '12px 14px', background: C.bgWarm, borderRadius: 12, border: `1px solid ${C.border}` }}>
@@ -389,54 +484,31 @@ export default function Account() {
 
           <button onClick={saveNotifPrefs} disabled={notifSaving}
             style={{ display: 'flex', alignItems: 'center', gap: 6, background: notifSaved ? '#4a9e7a' : C.roseDark, color: '#fff', border: 'none', borderRadius: 10, padding: '11px 20px', fontSize: 13, fontWeight: 700, cursor: notifSaving ? 'default' : 'pointer', transition: 'background 0.3s' }}>
-            {notifSaved ? <><Check size={14} /> Saved</> : notifSaving ? 'Saving…' : <><Save size={14} /> Save reminder settings</>}
+            {notifSaved ? <><Check size={14} /> Saved</> : notifSaving ? 'Saving…' : <><Save size={14} /> Save settings</>}
           </button>
         </Card>
 
-        {/* Account type */}
-        <Card style={{ marginBottom: 20 }}>
-          <p style={{ fontSize: 11, fontWeight: 800, color: C.mutedLight, letterSpacing: 1, textTransform: 'uppercase', marginBottom: 14 }}>Account type</p>
-          {org ? (
-            <>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
-                <div style={{ width: 36, height: 36, borderRadius: 10, background: C.primary + '18', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                  <Building2 size={18} color={C.primary} />
-                </div>
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span style={{ fontSize: 16, fontWeight: 800, color: C.text }}>Business</span>
-                  </div>
-                  <p style={{ fontSize: 13, color: C.muted, marginTop: 2 }}>{org.name} · {ORG_TYPES.find(t => t.value === org.type)?.label || org.type}</p>
-                </div>
-                <RoleBadge role={orgRole} style={{ marginLeft: 'auto', flexShrink: 0 }} />
+        {/* Account type — only shown for individual accounts (org users see the Organization card above) */}
+        {!org && (
+          <Card style={{ marginBottom: 20 }}>
+            <p style={{ fontSize: 11, fontWeight: 800, color: C.mutedLight, letterSpacing: 1, textTransform: 'uppercase', marginBottom: 14 }}>Account type</p>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+              <div style={{ width: 36, height: 36, borderRadius: 10, background: C.rose + '30', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                <Heart size={18} color={C.roseDark} />
               </div>
-              <button onClick={() => navigate('/org')}
-                style={{ display: 'flex', alignItems: 'center', gap: 6, background: C.primary, color: '#fff', border: 'none', borderRadius: 10, padding: '10px 18px', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
-                Manage team <ChevronRight size={14} />
+              <div>
+                <span style={{ fontSize: 16, fontWeight: 800, color: C.text }}>Individual</span>
+                <p style={{ fontSize: 13, color: C.muted, marginTop: 2 }}>Up to 3 care recipients</p>
+              </div>
+            </div>
+            {isBusinessAllowed(user?.email) && (
+              <button onClick={() => setShowUpgrade(true)}
+                style={{ display: 'flex', alignItems: 'center', gap: 7, background: 'none', border: `1px solid ${C.border}`, borderRadius: 10, padding: '9px 16px', fontSize: 13, fontWeight: 700, color: C.text, cursor: 'pointer' }}>
+                <Building2 size={14} color={C.muted} /> Upgrade to Business
               </button>
-            </>
-          ) : (
-            <>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
-                <div style={{ width: 36, height: 36, borderRadius: 10, background: C.rose + '30', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                  <Heart size={18} color={C.roseDark} />
-                </div>
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span style={{ fontSize: 16, fontWeight: 800, color: C.text }}>Individual</span>
-                  </div>
-                  <p style={{ fontSize: 13, color: C.muted, marginTop: 2 }}>Up to 3 care recipients</p>
-                </div>
-              </div>
-              {isBusinessAllowed(user?.email) && (
-                <button onClick={() => setShowUpgrade(true)}
-                  style={{ display: 'flex', alignItems: 'center', gap: 7, background: 'none', border: `1px solid ${C.border}`, borderRadius: 10, padding: '9px 16px', fontSize: 13, fontWeight: 700, color: C.text, cursor: 'pointer' }}>
-                  <Building2 size={14} color={C.muted} /> Upgrade to Business
-                </button>
-              )}
-            </>
-          )}
-        </Card>
+            )}
+          </Card>
+        )}
 
         {/* Admin link */}
         {profile?.role === 'admin' && (
