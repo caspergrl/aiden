@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import ImportRecipientsModal from './ImportRecipientsModal';
 import { Dialog } from '@base-ui-components/react/dialog';
 import { Tabs } from '@base-ui-components/react/tabs';
 import {
@@ -2399,6 +2400,7 @@ export default function Care({
     () => initialRecipientId ? (recipients.find(r => r.id === initialRecipientId) ?? null) : null
   );
   const [showModal, setShowModal] = useState(false);
+  const [showImport, setShowImport] = useState(false);
   const [sharedDoctorPrompt, setSharedDoctorPrompt] = useState(null); // { newRecipient, suggestedDoctors }
   const [myRecipientsOnly, setMyRecipientsOnly] = useState(
     () => orgRole !== null && !['owner', 'admin'].includes(orgRole)
@@ -2473,6 +2475,12 @@ export default function Care({
   return (
     <div className="page-body">
       {showModal && <AddRecipientModal onClose={() => setShowModal(false)} onAdd={handleAddRecipient} />}
+      {showImport && (
+        <ImportRecipientsModal
+          onClose={() => setShowImport(false)}
+          onImport={r => onAddRecipient(r)}
+        />
+      )}
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 28 }}>
         <div>
@@ -2484,15 +2492,22 @@ export default function Care({
             </div>
           )}
         </div>
-        {canAddRecipient ? (
-          <button onClick={() => setShowModal(true)} style={{ display: 'flex', alignItems: 'center', gap: 6, background: C.roseLight, border: `1px solid ${C.rose}30`, borderRadius: 12, padding: '9px 18px', fontSize: 13, fontWeight: 700, color: C.roseDark, cursor: 'pointer' }}>
-            <Plus size={14} /> Add recipient
-          </button>
-        ) : (
-          <Link to="/account" style={{ display: 'flex', alignItems: 'center', gap: 6, background: C.bgWarm, border: 'none', borderRadius: 12, padding: '9px 18px', fontSize: 13, fontWeight: 700, color: C.muted, textDecoration: 'none' }} title="3-recipient limit reached — upgrade to Business">
-            <Plus size={14} /> Add recipient
-          </Link>
-        )}
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          {org && canAddRecipient && (
+            <button onClick={() => setShowImport(true)} style={{ display: 'flex', alignItems: 'center', gap: 6, background: C.bgWarm, border: `1px solid ${C.border}`, borderRadius: 12, padding: '9px 18px', fontSize: 13, fontWeight: 700, color: C.muted, cursor: 'pointer' }}>
+              <Upload size={14} /> Import
+            </button>
+          )}
+          {canAddRecipient ? (
+            <button onClick={() => setShowModal(true)} style={{ display: 'flex', alignItems: 'center', gap: 6, background: C.roseLight, border: `1px solid ${C.rose}30`, borderRadius: 12, padding: '9px 18px', fontSize: 13, fontWeight: 700, color: C.roseDark, cursor: 'pointer' }}>
+              <Plus size={14} /> Add resident
+            </button>
+          ) : (
+            <Link to="/account" style={{ display: 'flex', alignItems: 'center', gap: 6, background: C.bgWarm, border: 'none', borderRadius: 12, padding: '9px 18px', fontSize: 13, fontWeight: 700, color: C.muted, textDecoration: 'none' }} title="3-recipient limit reached — upgrade to Business">
+              <Plus size={14} /> Add recipient
+            </Link>
+          )}
+        </div>
       </div>
       {sharedDoctorPrompt && (() => {
         const { newRecipient, suggestedDoctors } = sharedDoctorPrompt;
