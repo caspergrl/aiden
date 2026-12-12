@@ -46,11 +46,7 @@ function SendEmailModal({ digestText, recipientName, onClose }) {
     setErr('');
     try {
       const fn = httpsCallable(getFunctions(), 'sendEventEmail');
-      await fn({
-        to,
-        subject: `Care update for ${recipientName}`,
-        bodyText: digestText,
-      });
+      await fn({ to, notificationType: 'digest_ready' });
       setSent(true);
     } catch (e) {
       setErr(e.message || 'Could not send the email. Please try again.');

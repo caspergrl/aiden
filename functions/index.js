@@ -125,13 +125,13 @@ async function sendRemindersForUser(userRecord, in7, in1, resend, twilio, twilio
         from: 'Aiden <reminders@aidencare.co>',
         to: userRecord.email,
         subject: `Reminder: ${apptTitle} is ${label}`,
-        html: buildReminderEmail({ apptTitle, apptDate, apptTime, apptLoc, apptDoctor, recipName, label }),
+        html: buildReminderEmail({ apptTitle, apptDate, apptTime, apptLoc, apptDoctor, label }),
       });
       if (reminderErr) console.error('Resend error (reminder):', reminderErr);
     }
 
     if (wantsSms && twilio) {
-      const smsBody = buildReminderSms({ apptTitle, apptDate, apptTime, apptLoc, recipName, label });
+      const smsBody = buildReminderSms({ apptTitle, apptDate, apptTime, apptLoc, label });
       await twilio.messages.create({
         from: twilioFrom,
         to: normalizePhone(prefs.notifPhone),
@@ -141,13 +141,15 @@ async function sendRemindersForUser(userRecord, in7, in1, resend, twilio, twilio
   }
 }
 
-function buildReminderEmail({ apptTitle, apptDate, apptTime, apptLoc, apptDoctor, recipName, label }) {
+function buildReminderEmail({ apptTitle, apptDate, apptTime, apptLoc, apptDoctor, label }) {
+  // NOTE: recipName intentionally excluded — care recipient names are PHI.
+  // Resend does not have a BAA. Remove this comment once a BAA-eligible
+  // provider is configured.
   const rows = [
     ['Date', apptDate],
     apptTime   ? ['Time', apptTime]   : null,
     apptLoc    ? ['Location', apptLoc]   : null,
     apptDoctor ? ['Provider', apptDoctor] : null,
-    recipName  ? ['For', recipName]   : null,
   ].filter(Boolean);
 
   return `
@@ -167,11 +169,11 @@ function buildReminderEmail({ apptTitle, apptDate, apptTime, apptLoc, apptDoctor
   `;
 }
 
-function buildReminderSms({ apptTitle, apptDate, apptTime, apptLoc, recipName, label }) {
+function buildReminderSms({ apptTitle, apptDate, apptTime, apptLoc, label }) {
+  // recipName excluded — care recipient names are PHI; Twilio BAA not confirmed.
   const parts = [`Aiden reminder: ${apptTitle} is ${label} (${apptDate}`];
   if (apptTime) parts[0] += ` at ${apptTime}`;
   parts[0] += ')';
-  if (recipName) parts.push(`For: ${recipName}`);
   if (apptLoc) parts.push(`Location: ${apptLoc}`);
   return parts.join('\n');
 }
@@ -755,34 +757,70 @@ exports.parseMedicationsImage = functions
     }
   });
 
-// ── Send event details by email ────────────────────────────────────────────────
+// ── Send notification email (PHI-free) ────────────────────────────────────────
+// IMPORTANT: This function must NOT send PHI. Resend does not have a BAA.
+// Callers send a notification type + app deep link; content lives in Aiden,
+// not in the email body. Update this comment when a BAA-eligible provider
+// is configured and PHI-safe templates are approved.
+//
+// notificationType values: 'appointment_shared' | 'handoff_note' | 'digest_ready' | 'generic'
 exports.sendEventEmail = functions
   .runWith({ secrets: ['RESEND_API_KEY'] })
   .https.onCall(async (data, context) => {
     if (!context.auth) {
       throw new functions.https.HttpsError('unauthenticated', 'Login required');
     }
-    const { to, subject, bodyText } = data;
+    const { to, notificationType = 'generic', appUrl } = data;
     if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
       throw new functions.https.HttpsError('invalid-argument', 'A valid email address is required');
     }
-    if (!subject || !bodyText) {
-      throw new functions.https.HttpsError('invalid-argument', 'Missing subject or body');
-    }
+
+    // Log every send for abuse detection (uid → to, never log bodyText)
+    console.info('sendEventEmail', { uid: context.auth.uid, to, notificationType });
+
+    const APP_URL = process.env.APP_URL || 'https://app.aidencare.co';
+    const ctaUrl  = appUrl || APP_URL;
+
+    const TEMPLATES = {
+      appointment_shared: {
+        subject: 'An appointment was shared with you via Aiden',
+        heading: 'Appointment details shared',
+        body:    'Someone shared appointment details with you through Aiden. Open the app to view them.',
+        cta:     'View appointment',
+      },
+      handoff_note: {
+        subject: 'New handoff note in Aiden',
+        heading: 'You have a new handoff note',
+        body:    'A handoff note has been added. Open Aiden to review it.',
+        cta:     'View handoff note',
+      },
+      digest_ready: {
+        subject: 'Your Aiden care digest is ready',
+        heading: 'Care digest ready',
+        body:    'Your care digest has been generated. Open Aiden to read it.',
+        cta:     'View digest',
+      },
+      generic: {
+        subject: 'You have a notification from Aiden',
+        heading: 'New notification',
+        body:    'You have a notification in Aiden.',
+        cta:     'Open Aiden',
+      },
+    };
+    const tmpl = TEMPLATES[notificationType] || TEMPLATES.generic;
+
     const resend = new Resend(process.env.RESEND_API_KEY);
-    const htmlBody = bodyText
-      .split('\n')
-      .map(line => `<p style="margin:0 0 6px;font-family:sans-serif;font-size:14px;color:#333;">${line || '&nbsp;'}</p>`)
-      .join('');
     const { error: eventErr } = await resend.emails.send({
       from: 'Aiden <noreply@aidencare.co>',
       to,
-      subject,
+      subject: tmpl.subject,
       html: `
         <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:32px 24px;">
-          <h2 style="color:#904848;margin:0 0 20px;font-size:18px;">Event Details</h2>
-          ${htmlBody}
-          <p style="margin:24px 0 0;font-size:12px;color:#999;">Sent via Aiden</p>
+          <p style="font-size:12px;font-weight:700;color:#c85c55;letter-spacing:0.8px;text-transform:uppercase;margin:0 0 8px;">Aiden</p>
+          <h2 style="color:#2c2018;font-size:20px;margin:0 0 12px;">${tmpl.heading}</h2>
+          <p style="color:#6b5c52;font-size:15px;margin:0 0 24px;">${tmpl.body}</p>
+          <a href="${ctaUrl}" style="display:inline-block;background:#904848;color:#fff;text-decoration:none;padding:12px 24px;border-radius:10px;font-size:14px;font-weight:700;">${tmpl.cta}</a>
+          <p style="margin:24px 0 0;font-size:12px;color:#a09080;">Sent via <a href="https://aidencare.co" style="color:#c85c55;text-decoration:none;">Aiden</a></p>
         </div>
       `,
     });

@@ -37,7 +37,7 @@ function SendEmailModal({ noteText, recipientName, onClose }) {
     setSending(true); setErr('');
     try {
       const fn = httpsCallable(getFunctions(), 'sendEventEmail');
-      await fn({ to, subject: `Handoff notes — ${recipientName}`, bodyText: noteText });
+      await fn({ to, notificationType: 'handoff_note' });
       setSent(true);
     } catch (e) { setErr(e.message || 'Could not send. Please try again.'); }
     setSending(false);

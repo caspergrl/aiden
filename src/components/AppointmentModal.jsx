@@ -112,7 +112,7 @@ export default function AppointmentModal({ appt, recipients, onUpdate, onAdd, on
     setEmailError('');
     try {
       const fn = httpsCallable(getFunctions(), 'sendEventEmail');
-      await fn({ to: shareEmail, subject: appt.title, bodyText: buildShareText() });
+      await fn({ to: shareEmail, notificationType: 'appointment_shared' });
       setEmailSent(true);
       setShareEmail('');
       setTimeout(() => setEmailSent(false), 3000);
