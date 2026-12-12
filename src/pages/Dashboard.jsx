@@ -13,6 +13,7 @@ import MyList      from './dashboard/MyList';
 import Insurance   from './dashboard/Insurance';
 import HandoffNotes   from './dashboard/HandoffNotes';
 import TeamActivity   from './dashboard/TeamActivity';
+import Overview       from './dashboard/Overview';
 import Resources      from './dashboard/Resources';
 import Chat        from './dashboard/Chat';
 import SettingsPage from './dashboard/Settings';
@@ -580,6 +581,16 @@ export default function Dashboard() {
       }
       case 'activity':
         return <TeamActivity orgMembers={orgMembers} />;
+      case 'overview':
+        return (
+          <Overview
+            recipients={recipients}
+            appointments={appointments}
+            handoffNotes={handoffNotes}
+            changes={changes}
+            orgMembers={orgMembers}
+          />
+        );
       case 'settings':
         return <SettingsPage />;
       default:

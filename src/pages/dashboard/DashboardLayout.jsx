@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { signOut } from 'firebase/auth';
 import { collection, doc, getDoc, setDoc, addDoc, deleteDoc, onSnapshot, orderBy, query, limit, serverTimestamp } from 'firebase/firestore';
-import { Home, CalendarDays, ClipboardList, Shield, MessageCircle, Users, Settings, Power, Menu, X, BookMarked, Plus, MoreHorizontal, ChevronDown, ChevronLeft, ChevronRight, SlidersHorizontal, ClipboardCheck, Activity } from 'lucide-react';
+import { Home, CalendarDays, ClipboardList, Shield, MessageCircle, Users, Settings, Power, Menu, X, BookMarked, Plus, MoreHorizontal, ChevronDown, ChevronLeft, ChevronRight, SlidersHorizontal, ClipboardCheck, Activity, LayoutDashboard } from 'lucide-react';
 import { auth, db } from '../../firebase';
 import { useAuth } from '../../App';
 import { C } from '../../theme';
@@ -19,6 +19,9 @@ const BASE_NAV = [
 const ORG_NAV = [
   { id: 'handoff',  label: 'Handoff',  Icon: ClipboardCheck },
   { id: 'activity', label: 'Activity', Icon: Activity },
+];
+const ADMIN_NAV = [
+  { id: 'overview', label: 'Overview', Icon: LayoutDashboard },
 ];
 
 const W_FULL = 220;
@@ -63,8 +66,11 @@ function HeartLogo() {
 }
 
 export default function DashboardLayout({ active, children, fullWidth = false }) {
-  const { user, profile, org } = useAuth();
-  const NAV = org ? [...BASE_NAV, ...ORG_NAV] : BASE_NAV;
+  const { user, profile, org, orgRole } = useAuth();
+  const isAdmin = orgRole === 'owner' || orgRole === 'admin';
+  const NAV = org
+    ? [...BASE_NAV, ...ORG_NAV, ...(isAdmin ? ADMIN_NAV : [])]
+    : BASE_NAV;
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
