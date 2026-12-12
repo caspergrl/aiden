@@ -2395,10 +2395,15 @@ export default function Care({
   initialRecipientId = null,
   orgMembers = [],
   orgRole = null,
+  onViewRecipient = null,
 }) {
   const [selected, setSelected] = useState(
     () => initialRecipientId ? (recipients.find(r => r.id === initialRecipientId) ?? null) : null
   );
+  useEffect(() => {
+    if (selected) onViewRecipient?.('recipient', selected.name);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected?.id]);
   const [showModal, setShowModal] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [sharedDoctorPrompt, setSharedDoctorPrompt] = useState(null); // { newRecipient, suggestedDoctors }

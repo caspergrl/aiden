@@ -62,6 +62,20 @@ export default function Dashboard() {
     }).catch(() => {});
   }
 
+  function logRead(entityType, entityName) {
+    if (!org?.id || !user) return;
+    addDoc(collection(db, 'organizations', org.id, 'activity'), {
+      uid: user.uid,
+      userName: profile?.name || user.email || 'Unknown',
+      action: 'viewed',
+      entityType,
+      entityName: entityName || '',
+      recipientName: null,
+      details: null,
+      createdAt: serverTimestamp(),
+    }).catch(() => {});
+  }
+
   const [recipients,   setRecipients]   = useState([]);
   const [appointments, setAppointments] = useState([]);
   const [doctors,      setDoctors]      = useState([]);
@@ -539,6 +553,7 @@ export default function Dashboard() {
             onAddRefill={addRefill}
             onUpdateRefill={updateRefill}
             onDeleteRefill={deleteRefill}
+            onViewRecipient={logRead}
           />
         );
       case 'calendar':

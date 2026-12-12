@@ -132,10 +132,15 @@ service cloud.firestore {
       // Only an org's owners/admins can invite people to it
       allow create: if isOrgAdminOf(request.resource.data.orgId);
 
-      // The invited person (by email) or the org's admins can read
-      allow read: if signedIn() && (
-        resource.data.email == myEmail() || isOrgAdminOf(resource.data.orgId)
-      );
+      // Pending invites: readable unauthenticated so the /join page can show
+      // org name + role before the user logs in. Only 'pending' invites are
+      // exposed this way — accepted/cancelled ones stay private.
+      // Signed-in users: also allow reading their own invites and org admins
+      // reading invites they manage.
+      allow read: if resource.data.status == 'pending'
+        || (signedIn() && (
+          resource.data.email == myEmail() || isOrgAdminOf(resource.data.orgId)
+        ));
 
       // The invited person accepts; org admins cancel
       allow update: if signedIn() && (
