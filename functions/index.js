@@ -775,8 +775,34 @@ exports.sendEventEmail = functions
       throw new functions.https.HttpsError('invalid-argument', 'A valid email address is required');
     }
 
-    // Log every send for abuse detection (uid → to, never log bodyText)
-    console.info('sendEventEmail', { uid: context.auth.uid, to, notificationType });
+    // Relay prevention: to must be the caller's own email or a verified org member.
+    // This prevents any authenticated user from sending arbitrary emails through
+    // Aiden's domain to external targets.
+    const callerEmail = (context.auth.token.email || '').toLowerCase();
+    const toNorm      = to.toLowerCase();
+    let   allowed     = toNorm === callerEmail;
+
+    if (!allowed) {
+      // Check if `to` is a member of one of the caller's orgs
+      const userDoc = await admin.firestore().doc(`users/${context.auth.uid}`).get();
+      const orgId   = userDoc.data()?.orgId;
+      if (orgId) {
+        const membersSnap = await admin.firestore()
+          .collection(`organizations/${orgId}/members`)
+          .get();
+        allowed = membersSnap.docs.some(d => (d.data().email || '').toLowerCase() === toNorm);
+      }
+    }
+
+    if (!allowed) {
+      throw new functions.https.HttpsError(
+        'permission-denied',
+        'You can only send notifications to yourself or members of your organization'
+      );
+    }
+
+    // Log every send for abuse detection (uid → to, never log content)
+    console.info('sendEventEmail', { uid: context.auth.uid, to: toNorm, notificationType });
 
     const APP_URL = process.env.APP_URL || 'https://app.aidencare.co';
     const ctaUrl  = appUrl || APP_URL;
