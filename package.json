@@ -15,7 +15,7 @@
     "firebase": "^12.11.0",
     "lucide-react": "^0.383.0",
     "papaparse": "^5.7.1",
-    "postcss": "^8.5.15",
+    "postcss": "^8.5.34",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-router-dom": "^6.23.0",
