@@ -1,8 +1,9 @@
 import { useState, useMemo } from 'react';
-import { Plus, X, ArrowRightLeft, Printer, Copy, Check, Mail, ChevronLeft, Send, Trash2, Sparkles } from 'lucide-react';
+import { Plus, X, ArrowRightLeft, Printer, Copy, Check, Mail, ChevronLeft, Send, Trash2, Sparkles, CheckCircle2, Clock } from 'lucide-react';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { C, serif, sans } from '../../theme';
 import EmptyState from '../../components/EmptyState';
+import { useAuth } from '../../App';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function todayISO() { return new Date().toISOString().slice(0, 10); }
@@ -21,9 +22,10 @@ function fmtNow() {
   return new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
-const MOOD_OPTIONS = ['Great', 'Good', 'Okay', 'Tired', 'Anxious', 'Confused', 'In pain', 'Agitated'];
-const PAIN_OPTIONS = ['None', '1–2 (mild)', '3–4 (moderate)', '5–6 (noticeable)', '7–8 (significant)', '9–10 (severe)'];
+const MOOD_OPTIONS     = ['Great', 'Good', 'Okay', 'Tired', 'Anxious', 'Confused', 'In pain', 'Agitated'];
+const PAIN_OPTIONS     = ['None', '1–2 (mild)', '3–4 (moderate)', '5–6 (noticeable)', '7–8 (significant)', '9–10 (severe)'];
 const APPETITE_OPTIONS = ['Ate well', 'Ate some', 'Barely ate', 'Refused food'];
+const SHIFT_OPTIONS    = ['Morning', 'Afternoon', 'Evening', 'Overnight'];
 
 // ── Email send modal ──────────────────────────────────────────────────────────
 function SendEmailModal({ noteText, recipientName, onClose }) {
@@ -82,16 +84,17 @@ function SendEmailModal({ noteText, recipientName, onClose }) {
 
 // ── Handoff form ──────────────────────────────────────────────────────────────
 const BLANK_FORM = {
-  recipientId: '', handoffDate: '', handoffTime: '',
-  outgoingCaregiver: '', incomingCaregiver: '',
+  recipientId: '', handoffDate: '', handoffTime: '', shiftType: '',
+  incomingCaregiver: '',
   mood: '', pain: '', appetite: '', lastMealTime: '',
   medNotes: '', lastMedTime: '', nextMedTime: '',
   incidents: '', behaviorNotes: '',
-  tasksRaw: '',   // newline-separated task strings
+  tasksRaw: '',
   notes: '',
 };
 
 function HandoffForm({ recipients, appointments, onSave, onClose }) {
+  const { profile, user } = useAuth();
   const [form, setForm] = useState({
     ...BLANK_FORM,
     recipientId: recipients[0]?.id || '',
@@ -122,6 +125,10 @@ function HandoffForm({ recipients, appointments, onSave, onClose }) {
     if (!form.recipientId) return;
     onSave({
       ...form,
+      outgoingCaregiver: profile?.name || user?.email || '',
+      submittedBy: user?.uid || null,
+      submittedByName: profile?.name || user?.email || '',
+      status: 'submitted',
       createdAt: new Date().toISOString(),
       upcomingAppts,
       meds,
@@ -174,10 +181,16 @@ function HandoffForm({ recipients, appointments, onSave, onClose }) {
                 <input value={form.handoffTime} onChange={e => set('handoffTime', e.target.value)} placeholder="e.g. 3:00 PM" style={INP} />
               </div>
             </div>
+            <div>
+              <p style={LBL}>Shift</p>
+              <div style={PILL_ROW}>
+                {SHIFT_OPTIONS.map(o => <Pill key={o} label={o} active={form.shiftType === o} onClick={() => set('shiftType', form.shiftType === o ? '' : o)} />)}
+              </div>
+            </div>
             <div style={ROW2}>
               <div>
                 <p style={LBL}>Outgoing caregiver</p>
-                <input value={form.outgoingCaregiver} onChange={e => set('outgoingCaregiver', e.target.value)} placeholder="Your name" style={INP} />
+                <p style={{ fontSize: 13, color: C.text, fontFamily: sans, padding: '8px 11px', background: '#faf8f6', borderRadius: 8, border: `1px solid ${C.border}` }}>{profile?.name || user?.email || '—'}</p>
               </div>
               <div>
                 <p style={LBL}>Incoming caregiver</p>
@@ -299,13 +312,30 @@ function HandoffForm({ recipients, appointments, onSave, onClose }) {
 }
 
 // ── Note detail / print view ──────────────────────────────────────────────────
-function NoteDetail({ note, recipients, onBack, onDelete, canEdit = true }) {
-  const [copied,    setCopied]    = useState(false);
-  const [showEmail, setShowEmail] = useState(false);
-  const [confirmDel, setConfirmDel] = useState(false);
+function NoteDetail({ note, recipients, onBack, onDelete, onAcknowledge, canEdit = true }) {
+  const { user, profile } = useAuth();
+  const [copied,      setCopied]      = useState(false);
+  const [showEmail,   setShowEmail]   = useState(false);
+  const [confirmDel,  setConfirmDel]  = useState(false);
+  const [acking,      setAcking]      = useState(false);
 
   const recip = recipients.find(r => r.id === note.recipientId);
   const name  = recip?.name || 'Care recipient';
+
+  const isAcknowledged  = note.status === 'acknowledged';
+  const isMyNote        = note.submittedBy && note.submittedBy === user?.uid;
+  const canAcknowledge  = canEdit && !isAcknowledged && !isMyNote && onAcknowledge;
+
+  async function handleAcknowledge() {
+    setAcking(true);
+    await onAcknowledge(note.id, {
+      status: 'acknowledged',
+      acknowledgedBy: user?.uid,
+      acknowledgedByName: profile?.name || user?.email || '',
+      acknowledgedAt: new Date().toISOString(),
+    });
+    setAcking(false);
+  }
   const tasks = (note.tasksRaw || '').split('\n').map(t => t.trim()).filter(Boolean);
 
   // Build plain-text version for copy/email
@@ -366,6 +396,17 @@ function NoteDetail({ note, recipients, onBack, onDelete, canEdit = true }) {
           <ChevronLeft size={15} /> All notes
         </button>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          {canAcknowledge && (
+            <button onClick={handleAcknowledge} disabled={acking}
+              style={{ display: 'flex', alignItems: 'center', gap: 6, background: '#3a8a5c', border: 'none', borderRadius: 10, padding: '8px 16px', fontSize: 13, fontWeight: 700, color: '#fff', cursor: acking ? 'default' : 'pointer', fontFamily: sans, opacity: acking ? 0.7 : 1 }}>
+              <CheckCircle2 size={14} /> {acking ? 'Acknowledging…' : 'Acknowledge handoff'}
+            </button>
+          )}
+          {isAcknowledged && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, background: '#ecfdf5', border: '1px solid #6ee7b7', borderRadius: 10, padding: '8px 14px', fontSize: 13, fontWeight: 700, color: '#065f46', fontFamily: sans }}>
+              <CheckCircle2 size={14} /> Acknowledged{note.acknowledgedByName ? ` by ${note.acknowledgedByName}` : ''}
+            </div>
+          )}
           {canEdit && (!confirmDel ? (
             <button onClick={() => setConfirmDel(true)} style={{ display: 'flex', alignItems: 'center', gap: 6, background: '#fff', border: `1px solid #fca5a5`, borderRadius: 10, padding: '8px 14px', fontSize: 13, fontWeight: 600, color: '#b91c1c', cursor: 'pointer', fontFamily: sans }}>
               <Trash2 size={13} /> Delete
@@ -395,6 +436,7 @@ function NoteDetail({ note, recipients, onBack, onDelete, canEdit = true }) {
         <p style={{ fontSize: 11, fontWeight: 700, color: C.roseDark, letterSpacing: 1, textTransform: 'uppercase', fontFamily: sans, marginBottom: 4 }}>Handoff Notes</p>
         <h2 style={{ fontFamily: serif, fontSize: 24, color: C.text, marginBottom: 4 }}>{name}</h2>
         <p style={{ fontSize: 14, color: C.muted, fontFamily: sans }}>
+          {note.shiftType ? `${note.shiftType} shift · ` : ''}
           {note.handoffDate ? fmtDate(note.handoffDate) : ''}
           {note.handoffTime ? ` · ${note.handoffTime}` : ''}
           {note.outgoingCaregiver ? ` · ${note.outgoingCaregiver}` : ''}
@@ -516,11 +558,12 @@ function convertTo24(time12) {
 }
 
 // ── Main page ─────────────────────────────────────────────────────────────────
-export default function HandoffNotes({ handoffNotes = [], recipients = [], appointments = [], onAdd, onDelete, onAddChange, orgRole = null }) {
-  const [showForm, setShowForm] = useState(false);
-  const [viewing, setViewing]  = useState(null); // note id
+export default function HandoffNotes({ handoffNotes = [], recipients = [], appointments = [], onAdd, onDelete, onAcknowledge, onAddChange, orgRole = null }) {
+  const { user } = useAuth();
+  const [showForm,    setShowForm]    = useState(false);
+  const [viewing,     setViewing]     = useState(null);
   const [filterRecip, setFilterRecip] = useState('all');
-  const [changeNudge, setChangeNudge] = useState(null); // { note } — prompt to log a care change
+  const [changeNudge, setChangeNudge] = useState(null);
 
   const sorted = useMemo(() =>
     [...handoffNotes].sort((a, b) => (b.createdAt || b.handoffDate || '').localeCompare(a.createdAt || a.handoffDate || '')),
@@ -531,12 +574,24 @@ export default function HandoffNotes({ handoffNotes = [], recipients = [], appoi
   [sorted, filterRecip]);
 
   const viewingNote = viewing ? handoffNotes.find(n => n.id === viewing) : null;
-  const canEdit = orgRole !== 'viewer';
+  const canEdit     = orgRole !== 'viewer';
+
+  const today          = todayISO();
+  const needsReview    = handoffNotes.filter(n =>
+    n.status !== 'acknowledged' && n.handoffDate === today && n.submittedBy !== user?.uid
+  );
 
   if (viewingNote) {
     return (
       <div className="page-body">
-        <NoteDetail note={viewingNote} recipients={recipients} onBack={() => setViewing(null)} onDelete={id => { onDelete(id); setViewing(null); }} canEdit={canEdit} />
+        <NoteDetail
+          note={viewingNote}
+          recipients={recipients}
+          onBack={() => setViewing(null)}
+          onDelete={id => { onDelete(id); setViewing(null); }}
+          onAcknowledge={onAcknowledge}
+          canEdit={canEdit}
+        />
       </div>
     );
   }
@@ -559,6 +614,21 @@ export default function HandoffNotes({ handoffNotes = [], recipients = [], appoi
           </button>
         )}
       </div>
+
+      {/* Needs-review banner */}
+      {needsReview.length > 0 && (
+        <div style={{ background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: 14, padding: '12px 18px', marginBottom: 20, display: 'flex', alignItems: 'center', gap: 12 }}>
+          <Clock size={16} color="#b45309" style={{ flexShrink: 0 }} />
+          <div style={{ flex: 1 }}>
+            <p style={{ fontSize: 13, fontWeight: 700, color: '#78350f', fontFamily: sans, margin: 0 }}>
+              {needsReview.length} handoff note{needsReview.length !== 1 ? 's' : ''} need{needsReview.length === 1 ? 's' : ''} your acknowledgment today
+            </p>
+            <p style={{ fontSize: 12, color: '#92400e', fontFamily: sans, margin: '2px 0 0' }}>
+              {needsReview.map(n => recipients.find(r => r.id === n.recipientId)?.nickname || recipients.find(r => r.id === n.recipientId)?.name?.split(' ')[0] || 'Resident').join(', ')}
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Filter */}
       {handoffNotes.length > 1 && (
@@ -593,7 +663,7 @@ export default function HandoffNotes({ handoffNotes = [], recipients = [], appoi
                 onMouseEnter={e => e.currentTarget.style.boxShadow = '0 4px 16px rgba(80,60,40,0.1)'}
                 onMouseLeave={e => e.currentTarget.style.boxShadow = 'none'}>
 
-                <div style={{ width: 10, height: 10, borderRadius: '50%', background: urgent ? '#b91c1c' : C.sage, flexShrink: 0, marginTop: 5 }} />
+                <div style={{ width: 10, height: 10, borderRadius: '50%', background: urgent ? '#b91c1c' : note.status === 'acknowledged' ? '#3a8a5c' : C.sage, flexShrink: 0, marginTop: 5 }} />
 
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
@@ -608,8 +678,14 @@ export default function HandoffNotes({ handoffNotes = [], recipients = [], appoi
                       </div>
                     </div>
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                      {note.shiftType && <span style={{ background: '#f0f4ff', color: '#3a4a90', borderRadius: 10, padding: '2px 8px', fontSize: 11, fontWeight: 600, fontFamily: sans }}>{note.shiftType}</span>}
                       {note.mood && <span style={{ background: C.blueLight, color: C.primaryDark, borderRadius: 10, padding: '2px 8px', fontSize: 11, fontWeight: 600, fontFamily: sans }}>{note.mood}</span>}
                       {urgent && <span style={{ background: '#fee2e2', color: '#b91c1c', borderRadius: 10, padding: '2px 8px', fontSize: 11, fontWeight: 700, fontFamily: sans }}>Incident noted</span>}
+                      {note.status === 'acknowledged'
+                        ? <span style={{ display: 'flex', alignItems: 'center', gap: 4, background: '#ecfdf5', color: '#065f46', borderRadius: 10, padding: '2px 8px', fontSize: 11, fontWeight: 700, fontFamily: sans }}><CheckCircle2 size={10} /> Acknowledged</span>
+                        : note.submittedBy && note.submittedBy !== user?.uid && note.handoffDate === today
+                          ? <span style={{ display: 'flex', alignItems: 'center', gap: 4, background: '#fffbeb', color: '#92400e', borderRadius: 10, padding: '2px 8px', fontSize: 11, fontWeight: 700, fontFamily: sans }}><Clock size={10} /> Needs review</span>
+                          : null}
                     </div>
                   </div>
 

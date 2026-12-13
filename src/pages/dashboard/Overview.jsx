@@ -82,7 +82,7 @@ function MemberAvatar({ name, uid, size = 32 }) {
   );
 }
 
-const ACTION_COLOR = { added: '#3a8a5c', updated: '#2a6090', deleted: '#b04040', assigned: '#7a4a90' };
+const ACTION_COLOR = { added: '#3a8a5c', updated: '#2a6090', deleted: '#b04040', assigned: '#7a4a90', acknowledged: '#3a8a5c', viewed: '#2a6090' };
 const ENTITY_LABEL = { recipient: 'resident', appointment: 'appointment', doctor: 'care team member', careChange: 'care change', handoffNote: 'handoff note' };
 
 function ActivityRow({ item }) {

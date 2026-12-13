@@ -447,6 +447,13 @@ export default function Dashboard() {
       logActivity('deleted', 'handoffNote', n?.title || 'Handoff note');
     } catch (e) { fsError('deleteHandoffNote', e); }
   }
+  async function acknowledgeHandoffNote(id, fields) {
+    setHandoffNotes(prev => prev.map(n => n.id === id ? { ...n, ...fields } : n));
+    try {
+      await setDoc(sharedDoc('handoffNotes', id), fields, { merge: true });
+      logActivity('acknowledged', 'handoffNote', handoffNotes.find(n => n.id === id)?.title || 'Handoff note');
+    } catch (e) { fsError('acknowledgeHandoffNote', e); }
+  }
 
   // ── Logistics ─────────────────────────────────────────────────────────────────
   async function addLogistic(data) {
@@ -571,7 +578,7 @@ export default function Dashboard() {
       case 'insurance':
         return <Insurance recipients={recipients} />;
       case 'handoff':
-        return <HandoffNotes handoffNotes={handoffNotes} recipients={recipients} appointments={appointments} onAdd={addHandoffNote} onDelete={deleteHandoffNote} onAddChange={addChange} orgRole={orgRole} />;
+        return <HandoffNotes handoffNotes={handoffNotes} recipients={recipients} appointments={appointments} onAdd={addHandoffNote} onDelete={deleteHandoffNote} onAcknowledge={acknowledgeHandoffNote} onAddChange={addChange} orgRole={orgRole} />;
       case 'resources':
         return <Resources resources={resources} onAdd={addResource} onUpdate={updateResource} onDelete={deleteResource} recipients={recipients} legalDocs={legalDocs} onAddLegalDoc={addLegalDoc} onUpdateLegalDoc={updateLegalDoc} onDeleteLegalDoc={deleteLegalDoc} />;
       case 'chat': {
