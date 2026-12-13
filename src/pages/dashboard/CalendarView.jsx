@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react';
-import { ChevronLeft, ChevronRight, Plus, Clock, MapPin, X, Check, Video, Share2, CalendarDays } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Clock, MapPin, X, Check, Video, Share2, CalendarDays, Truck } from 'lucide-react';
 import EmptyState from '../../components/EmptyState';
 import { Dialog } from '@base-ui-components/react/dialog';
 import { C, serif, sans } from '../../theme';
@@ -76,17 +76,19 @@ const labelStyle = {
 function AddAppointmentModal({ recipients, onSave, onClose, initialDate }) {
   const now = new Date();
 
-  const [recipientId, setRecipientId] = useState(recipients[0]?.id || 'myself');
-  const [type, setType]               = useState('');
-  const [title, setTitle]             = useState('');
-  const [autoTitle, setAutoTitle]     = useState(true);
-  const [date, setDate]               = useState(initialDate || todayISO());
-  const [time24, setTime24]           = useState('10:00');
-  const [locMode, setLocMode]         = useState('inperson');
-  const [location, setLocation]       = useState('');
-  const [reminders, setReminders]     = useState(true);
-  const [notes, setNotes]             = useState('');
-  const [transport, setTransport]     = useState(EMPTY_TRANSPORT);
+  const [recipientId, setRecipientId]         = useState(recipients[0]?.id || 'myself');
+  const [type, setType]                       = useState('');
+  const [title, setTitle]                     = useState('');
+  const [autoTitle, setAutoTitle]             = useState(true);
+  const [date, setDate]                       = useState(initialDate || todayISO());
+  const [time24, setTime24]                   = useState('10:00');
+  const [locMode, setLocMode]                 = useState('inperson');
+  const [location, setLocation]               = useState('');
+  const [reminders, setReminders]             = useState(true);
+  const [notes, setNotes]                     = useState('');
+  const [transport, setTransport]             = useState(EMPTY_TRANSPORT);
+  const [needsFacilityTransport, setNeedsFT] = useState(false);
+  const [pickupTime, setPickupTime]           = useState('09:00');
 
   const selectedRecipient = recipients.find(r => r.id === recipientId) || null;
 
@@ -99,16 +101,18 @@ function AddAppointmentModal({ recipients, onSave, onClose, initialDate }) {
   function handleSave() {
     if (!checkDate()) return;
     onSave({
-      title:       title.trim() || type || 'Appointment',
+      title:                 title.trim() || type || 'Appointment',
       date,
-      time:        from24h(time24),
-      location:    location.trim() || null,
-      type:        type || null,
-      notes:       notes.trim() || null,
-      recipientId: recipientId === 'myself' ? null : recipientId,
+      time:                  from24h(time24),
+      location:              location.trim() || null,
+      type:                  type || null,
+      notes:                 notes.trim() || null,
+      recipientId:           recipientId === 'myself' ? null : recipientId,
       reminders,
-      doctor:      null,
+      doctor:                null,
       transport,
+      needsFacilityTransport,
+      pickupTime:            needsFacilityTransport ? pickupTime : null,
     });
     onClose();
   }
@@ -238,6 +242,39 @@ function AddAppointmentModal({ recipients, onSave, onClose, initialDate }) {
             <button onClick={() => setReminders(r => !r)} style={{ width: 48, height: 28, borderRadius: 14, background: reminders ? C.rose : C.border, border: 'none', cursor: 'pointer', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}>
               <div style={{ position: 'absolute', top: 3, left: reminders ? 23 : 3, width: 22, height: 22, borderRadius: '50%', background: 'white', boxShadow: '0 1px 4px rgba(0,0,0,0.2)', transition: 'left 0.2s' }} />
             </button>
+          </div>
+
+          {/* Facility transport */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: needsFacilityTransport ? '#fdf6ec' : '#f7f5f2', borderRadius: 12, padding: '14px 16px', border: `1px solid ${needsFacilityTransport ? '#e8c97a40' : 'transparent'}` }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <Truck size={15} color={needsFacilityTransport ? '#b45309' : C.mutedLight} />
+                <div>
+                  <p style={{ fontSize: 14, fontWeight: 600, color: C.text, fontFamily: sans, margin: 0 }}>Needs facility transport</p>
+                  <p style={{ fontSize: 11, color: C.muted, fontFamily: sans, marginTop: 2 }}>Flag for transport coordination</p>
+                </div>
+              </div>
+              <button onClick={() => setNeedsFT(v => !v)} style={{ width: 48, height: 28, borderRadius: 14, background: needsFacilityTransport ? '#b45309' : C.border, border: 'none', cursor: 'pointer', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}>
+                <div style={{ position: 'absolute', top: 3, left: needsFacilityTransport ? 23 : 3, width: 22, height: 22, borderRadius: '50%', background: 'white', boxShadow: '0 1px 4px rgba(0,0,0,0.2)', transition: 'left 0.2s' }} />
+              </button>
+            </div>
+            {needsFacilityTransport && (
+              <div style={{ paddingLeft: 4 }}>
+                <p style={{ ...labelStyle, marginBottom: 6 }}>Pickup time</p>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <select value={t24ToH(pickupTime)} onChange={e => setPickupTime(hmpTo24(e.target.value, t24ToM(pickupTime), t24ToP(pickupTime)))} style={{ flex: 1, background: '#f7f5f2', border: `1px solid ${C.border}`, borderRadius: 10, padding: '10px 6px', fontSize: 13, fontFamily: sans, color: C.text, outline: 'none' }}>
+                    {['1','2','3','4','5','6','7','8','9','10','11','12'].map(h => <option key={h} value={h}>{h}</option>)}
+                  </select>
+                  <select value={t24ToM(pickupTime)} onChange={e => setPickupTime(hmpTo24(t24ToH(pickupTime), e.target.value, t24ToP(pickupTime)))} style={{ flex: 1, background: '#f7f5f2', border: `1px solid ${C.border}`, borderRadius: 10, padding: '10px 6px', fontSize: 13, fontFamily: sans, color: C.text, outline: 'none' }}>
+                    {['00','05','10','15','20','25','30','35','40','45','50','55'].map(m => <option key={m} value={m}>{m}</option>)}
+                  </select>
+                  <select value={t24ToP(pickupTime)} onChange={e => setPickupTime(hmpTo24(t24ToH(pickupTime), t24ToM(pickupTime), e.target.value))} style={{ flex: '0 0 72px', background: '#f7f5f2', border: `1px solid ${C.border}`, borderRadius: 10, padding: '10px 4px', fontSize: 13, fontFamily: sans, color: C.text, outline: 'none' }}>
+                    <option value="AM">AM</option>
+                    <option value="PM">PM</option>
+                  </select>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Transport */}
@@ -508,24 +545,37 @@ export default function CalendarView({ appointments, recipients, onAddAppointmen
   const today = new Date();
   const [month, setMonth]       = useState(today.getMonth());
   const [year, setYear]         = useState(today.getFullYear());
-  const [selected, setSelected] = useState(null);
-  const [clickedDate, setClickedDate] = useState(null);
-  const [activeAppt, setActiveAppt] = useState(null);
-  const [showShare, setShowShare] = useState(false);
+  const [selected,            setSelected]   = useState(null);
+  const [clickedDate,         setClickedDate] = useState(null);
+  const [activeAppt,          setActiveAppt]  = useState(null);
+  const [showShare,           setShowShare]   = useState(false);
+  const [filteredRecipientIds, setFilter]     = useState(new Set()); // empty = show all
 
   const canEdit = orgRole !== 'viewer';
 
+  function toggleRecipientFilter(id) {
+    setFilter(prev => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+  }
+
+  const filteredAppts = filteredRecipientIds.size === 0
+    ? appointments
+    : appointments.filter(a => filteredRecipientIds.has(a.recipientId));
+
   const days  = getDaysInMonth(month, year);
   const first = getFirstDay(month, year);
-  const apptDates = new Set(appointments.map(a => a.date));
+  const apptDates = new Set(filteredAppts.map(a => a.date));
 
   const prev = () => { if (month === 0) { setMonth(11); setYear(y => y - 1); } else setMonth(m => m - 1); };
   const next = () => { if (month === 11) { setMonth(0); setYear(y => y + 1); } else setMonth(m => m + 1); };
 
   const nowMs = Date.now();
   const allVisible = selected
-    ? appointments.filter(a => a.date === selected)
-    : appointments.filter(a => {
+    ? filteredAppts.filter(a => a.date === selected)
+    : filteredAppts.filter(a => {
         const [y, m] = a.date.split('-').map(Number);
         return m - 1 === month && y === year;
       });
@@ -578,7 +628,8 @@ export default function CalendarView({ appointments, recipients, onAddAppointmen
               const hasA    = apptDates.has(ds);
               const isToday = ds === todayISO();
               const isSel   = selected === ds;
-              const aptsOnDay = appointments.filter(a => a.date === ds);
+              const aptsOnDay    = filteredAppts.filter(a => a.date === ds);
+              const hasTransport = aptsOnDay.some(a => a.needsFacilityTransport);
               const isPast = ds < todayISO();
               return (
                 <button key={day} onClick={() => {
@@ -588,11 +639,12 @@ export default function CalendarView({ appointments, recipients, onAddAppointmen
                   style={{ aspectRatio: '1', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', borderRadius: 10, border: isToday && !isSel ? `2px solid ${C.rose}` : '2px solid transparent', background: isSel ? C.roseDark : 'transparent', cursor: 'pointer', position: 'relative', gap: 2 }}>
                   <span style={{ fontSize: 13, fontWeight: (isToday || isSel) ? 800 : 400, color: isSel ? '#fff' : isToday ? C.roseDark : C.text }}>{day}</span>
                   {hasA && (
-                    <div style={{ display: 'flex', gap: 2 }}>
+                    <div style={{ display: 'flex', gap: 2, alignItems: 'center' }}>
                       {aptsOnDay.slice(0, 3).map(a => {
                         const r = recipients.find(rec => rec.id === a.recipientId);
                         return <div key={a.id} style={{ width: 5, height: 5, borderRadius: '50%', background: isSel ? 'rgba(255,255,255,0.7)' : rColor(r?.id) }} />;
                       })}
+                      {hasTransport && <Truck size={7} color={isSel ? 'rgba(255,255,255,0.8)' : '#b45309'} style={{ flexShrink: 0 }} />}
                     </div>
                   )}
                 </button>
@@ -600,14 +652,28 @@ export default function CalendarView({ appointments, recipients, onAddAppointmen
             })}
           </div>
 
-          <div style={{ display: 'flex', gap: 16, marginTop: 20, paddingTop: 16 }}>
-            {recipients.map(r => (
-              <div key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <div style={{ width: 8, height: 8, borderRadius: '50%', background: rColor(r.id) }} />
-                <span style={{ fontSize: 12, color: C.muted }}>{r.nickname}</span>
-              </div>
-            ))}
-          </div>
+          {/* Resident filter chips */}
+          {recipients.length > 0 && (
+            <div style={{ display: 'flex', gap: 6, marginTop: 20, paddingTop: 16, borderTop: `1px solid ${C.border}`, flexWrap: 'wrap', alignItems: 'center' }}>
+              {filteredRecipientIds.size > 0 && (
+                <button onClick={() => setFilter(new Set())}
+                  style={{ fontSize: 11, fontWeight: 700, color: C.muted, background: 'none', border: 'none', cursor: 'pointer', padding: '4px 2px', fontFamily: sans, whiteSpace: 'nowrap' }}>
+                  All
+                </button>
+              )}
+              {recipients.filter(r => !r.isSample).map(r => {
+                const active = filteredRecipientIds.has(r.id);
+                const col = rColor(r.id);
+                return (
+                  <button key={r.id} onClick={() => toggleRecipientFilter(r.id)}
+                    style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '5px 10px', borderRadius: 20, border: `1.5px solid ${active ? col : C.border}`, background: active ? col + '18' : 'transparent', cursor: 'pointer', fontFamily: sans }}>
+                    <div style={{ width: 7, height: 7, borderRadius: '50%', background: col, flexShrink: 0 }} />
+                    <span style={{ fontSize: 11, fontWeight: active ? 700 : 500, color: active ? col : C.muted }}>{r.nickname || r.name.split(' ')[0]}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* Appointment list */}
@@ -650,7 +716,14 @@ export default function CalendarView({ appointments, recipients, onAddAppointmen
                         <button key={a.id} onClick={() => setActiveAppt(a)} style={{ width: '100%', padding: '14px 20px', display: 'block', background: 'none', border: 'none', borderLeft: `3px solid ${col}`, cursor: 'pointer', textAlign: 'left' }}>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 }}>
                             <p style={{ fontSize: 14, fontWeight: 700, color: C.text, flex: 1 }}>{a.title}</p>
-                            {r && <span style={{ background: col+'18', color: col, borderRadius: 10, padding: '2px 8px', fontSize: 11, fontWeight: 700, flexShrink: 0, marginLeft: 8 }}>{r.nickname}</span>}
+                            <div style={{ display: 'flex', gap: 5, alignItems: 'center', flexShrink: 0, marginLeft: 8 }}>
+                              {a.needsFacilityTransport && (
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, background: '#fdf6ec', color: '#b45309', borderRadius: 8, padding: '2px 7px', fontSize: 11, fontWeight: 700, border: '1px solid #e8c97a60' }}>
+                                  <Truck size={9} /> {a.pickupTime ? from24h(a.pickupTime) : 'Transport'}
+                                </span>
+                              )}
+                              {r && <span style={{ background: col+'18', color: col, borderRadius: 10, padding: '2px 8px', fontSize: 11, fontWeight: 700 }}>{r.nickname}</span>}
+                            </div>
                           </div>
                           <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 3 }}>
                             <Clock size={11} color={C.mutedLight} />
@@ -680,7 +753,14 @@ export default function CalendarView({ appointments, recipients, onAddAppointmen
                         <button key={a.id} onClick={() => setActiveAppt(a)} style={{ width: '100%', padding: '14px 20px', display: 'block', background: 'none', border: 'none', borderLeft: `3px solid ${col}60`, cursor: 'pointer', textAlign: 'left', opacity: 0.6 }}>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 }}>
                             <p style={{ fontSize: 14, fontWeight: 700, color: C.text, flex: 1 }}>{a.title}</p>
-                            {r && <span style={{ background: col+'18', color: col, borderRadius: 10, padding: '2px 8px', fontSize: 11, fontWeight: 700, flexShrink: 0, marginLeft: 8 }}>{r.nickname}</span>}
+                            <div style={{ display: 'flex', gap: 5, alignItems: 'center', flexShrink: 0, marginLeft: 8 }}>
+                              {a.needsFacilityTransport && (
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, background: '#fdf6ec', color: '#b45309', borderRadius: 8, padding: '2px 7px', fontSize: 11, fontWeight: 700, border: '1px solid #e8c97a60' }}>
+                                  <Truck size={9} /> {a.pickupTime ? from24h(a.pickupTime) : 'Transport'}
+                                </span>
+                              )}
+                              {r && <span style={{ background: col+'18', color: col, borderRadius: 10, padding: '2px 8px', fontSize: 11, fontWeight: 700 }}>{r.nickname}</span>}
+                            </div>
                           </div>
                           <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 3 }}>
                             <Clock size={11} color={C.mutedLight} />
