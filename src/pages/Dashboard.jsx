@@ -15,6 +15,7 @@ import HandoffNotes   from './dashboard/HandoffNotes';
 import TeamActivity   from './dashboard/TeamActivity';
 import Overview       from './dashboard/Overview';
 import Reports        from './dashboard/Reports';
+import MyShift        from './dashboard/MyShift';
 import Resources      from './dashboard/Resources';
 import Chat        from './dashboard/Chat';
 import SettingsPage from './dashboard/Settings';
@@ -578,6 +579,8 @@ export default function Dashboard() {
         );
       case 'insurance':
         return <Insurance recipients={recipients} />;
+      case 'myshift':
+        return <MyShift recipients={recipients} onAddChange={addChange} />;
       case 'handoff':
         return <HandoffNotes handoffNotes={handoffNotes} recipients={recipients} appointments={appointments} onAdd={addHandoffNote} onDelete={deleteHandoffNote} onAcknowledge={acknowledgeHandoffNote} onAddChange={addChange} orgRole={orgRole} />;
       case 'resources':
