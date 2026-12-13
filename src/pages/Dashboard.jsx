@@ -14,6 +14,7 @@ import Insurance   from './dashboard/Insurance';
 import HandoffNotes   from './dashboard/HandoffNotes';
 import TeamActivity   from './dashboard/TeamActivity';
 import Overview       from './dashboard/Overview';
+import Reports        from './dashboard/Reports';
 import Resources      from './dashboard/Resources';
 import Chat        from './dashboard/Chat';
 import SettingsPage from './dashboard/Settings';
@@ -610,6 +611,15 @@ export default function Dashboard() {
             appointments={appointments}
             handoffNotes={handoffNotes}
             changes={changes}
+            orgMembers={orgMembers}
+          />
+        );
+      case 'reports':
+        return (
+          <Reports
+            changes={changes}
+            handoffNotes={handoffNotes}
+            recipients={recipients}
             orgMembers={orgMembers}
           />
         );
