@@ -2484,6 +2484,8 @@ export default function Care({
         <ImportRecipientsModal
           onClose={() => setShowImport(false)}
           onImport={r => onAddRecipient(r)}
+          onUpdate={(id, data) => onUpdateRecipient(id, data)}
+          existingRecipients={recipients.filter(r => !r.isSample)}
         />
       )}
 
