@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { getFunctions, httpsCallable } from 'firebase/functions';
-import { X, Pencil, Trash2, Check, MapPin, Clock, Tag, Share2, Copy, Mail, MessageSquare, Car, Send, ClipboardList } from 'lucide-react';
+import { X, Pencil, Trash2, Check, MapPin, Clock, Tag, Share2, Copy, Mail, MessageSquare, Car, Send, ClipboardList, CheckCircle2, XCircle, AlertCircle } from 'lucide-react';
 import { Dialog } from '@base-ui-components/react/dialog';
 import { C, serif, sans } from '../theme';
 import { useFieldErrors, FieldError, errBorder, requiredError, ERROR_RED } from '../validation';
@@ -54,6 +54,12 @@ const labelStyle = {
 
 const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
+const STATUS_OPTIONS = [
+  { id: 'confirmed', label: 'Confirmed', Icon: CheckCircle2, bg: '#ecfdf5', text: '#065f46', border: '#86efac60' },
+  { id: 'pending',   label: 'Pending',   Icon: Clock,        bg: '#fffbeb', text: '#92400e', border: '#fcd34d60' },
+  { id: 'cancelled', label: 'Cancelled', Icon: XCircle,      bg: '#fef2f2', text: '#991b1b', border: '#fca5a560' },
+];
+
 export default function AppointmentModal({ appt, recipients, onUpdate, onAdd, onDelete, onClose, changes = [], doctors = [] }) {
   const isNew = !appt?.id;
   const [mode, setMode]           = useState(isNew ? 'edit' : 'view'); // 'view' | 'edit' | 'prep'
@@ -78,6 +84,7 @@ export default function AppointmentModal({ appt, recipients, onUpdate, onAdd, on
   const [notes, setNotes]           = useState(appt?.notes || '');
   const [recipientId, setRecipientId] = useState(appt?.recipientId || 'myself');
   const [transport, setTransport]   = useState(appt?.transport || EMPTY_TRANSPORT);
+  const [status, setStatus]         = useState(appt?.status || null);
 
   const r   = recipients?.find(rec => rec.id === (isNew ? recipientId : appt.recipientId));
   const col = r ? (r.id === 1 ? C.rose : C.primary) : C.muted;
@@ -134,6 +141,7 @@ export default function AppointmentModal({ appt, recipients, onUpdate, onAdd, on
       notes:       notes.trim() || null,
       recipientId: recipientId === 'myself' ? null : recipientId,
       transport,
+      status:      status || null,
     };
     if (isNew) {
       onAdd(data);
@@ -141,6 +149,12 @@ export default function AppointmentModal({ appt, recipients, onUpdate, onAdd, on
       onUpdate(appt.id, data);
     }
     onClose();
+  }
+
+  function handleStatusChange(newStatus) {
+    const next = status === newStatus ? null : newStatus;
+    setStatus(next);
+    if (!isNew && appt?.id) onUpdate(appt.id, { status: next });
   }
 
   function handleRemoveTransport() {
@@ -187,6 +201,20 @@ export default function AppointmentModal({ appt, recipients, onUpdate, onAdd, on
                   <p style={{ fontSize: 22, fontWeight: 700, fontFamily: serif, color: C.text, marginBottom: 6 }}>{appt.title}</p>
                   {r && <span style={{ background: col+'18', color: col, borderRadius: 10, padding: '3px 10px', fontSize: 12, fontWeight: 700 }}>{r.nickname || r.name.split(' ')[0]}</span>}
                 </div>
+              </div>
+
+              {/* Status chips */}
+              <div style={{ display: 'flex', gap: 7 }}>
+                {STATUS_OPTIONS.map(s => {
+                  const active = status === s.id;
+                  return (
+                    <button key={s.id} onClick={() => handleStatusChange(s.id)}
+                      style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '6px 12px', borderRadius: 20, border: `1.5px solid ${active ? s.border : C.border}`, background: active ? s.bg : 'transparent', cursor: 'pointer', fontFamily: sans, fontSize: 12, fontWeight: active ? 700 : 500, color: active ? s.text : C.mutedLight, transition: 'all 0.15s' }}>
+                      <s.Icon size={11} />
+                      {s.label}
+                    </button>
+                  );
+                })}
               </div>
 
               {/* Details */}
@@ -332,6 +360,23 @@ export default function AppointmentModal({ appt, recipients, onUpdate, onAdd, on
               <div>
                 <p style={labelStyle}>Event Name</p>
                 <input value={title} onChange={e => setTitle(e.target.value)} style={inputStyle} />
+              </div>
+
+              {/* Status */}
+              <div>
+                <p style={labelStyle}>Status</p>
+                <div style={{ display: 'flex', gap: 7 }}>
+                  {STATUS_OPTIONS.map(s => {
+                    const active = status === s.id;
+                    return (
+                      <button key={s.id} onClick={() => setStatus(status === s.id ? null : s.id)}
+                        style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, padding: '9px 0', borderRadius: 12, border: `1.5px solid ${active ? s.border : C.border}`, background: active ? s.bg : '#f7f5f2', cursor: 'pointer', fontFamily: sans, fontSize: 12, fontWeight: active ? 700 : 500, color: active ? s.text : C.mutedLight }}>
+                        <s.Icon size={12} />
+                        {s.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               {/* Type */}

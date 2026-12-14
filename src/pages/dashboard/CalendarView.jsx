@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react';
-import { ChevronLeft, ChevronRight, Plus, Clock, MapPin, X, Check, Video, Share2, CalendarDays, Truck } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Clock, MapPin, X, Check, Video, Share2, CalendarDays, Truck, CheckCircle2, XCircle } from 'lucide-react';
 import EmptyState from '../../components/EmptyState';
 import { Dialog } from '@base-ui-components/react/dialog';
 import { C, serif, sans } from '../../theme';
@@ -50,6 +50,22 @@ function apptMs(a) {
   if (ampm === 'PM' && h !== 12) h += 12;
   if (ampm === 'AM' && h === 12) h = 0;
   return new Date(y, mo - 1, d, h, min).getTime();
+}
+
+const STATUS_STYLES = {
+  confirmed: { bg: '#ecfdf5', text: '#065f46', Icon: CheckCircle2 },
+  pending:   { bg: '#fffbeb', text: '#92400e', Icon: Clock },
+  cancelled: { bg: '#fef2f2', text: '#991b1b', Icon: XCircle },
+};
+function StatusBadge({ status }) {
+  if (!status) return null;
+  const s = STATUS_STYLES[status];
+  if (!s) return null;
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, background: s.bg, color: s.text, borderRadius: 8, padding: '2px 7px', fontSize: 10, fontWeight: 700, whiteSpace: 'nowrap' }}>
+      <s.Icon size={9} /> {status.charAt(0).toUpperCase() + status.slice(1)}
+    </span>
+  );
 }
 
 const FI = 'https://cdn-icons-png.flaticon.com/512';
@@ -717,8 +733,9 @@ export default function CalendarView({ appointments, recipients, onAddAppointmen
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 }}>
                             <p style={{ fontSize: 14, fontWeight: 700, color: C.text, flex: 1 }}>{a.title}</p>
                             <div style={{ display: 'flex', gap: 5, alignItems: 'center', flexShrink: 0, marginLeft: 8 }}>
+                              <StatusBadge status={a.status} />
                               {a.needsFacilityTransport && (
-                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, background: '#fdf6ec', color: '#b45309', borderRadius: 8, padding: '2px 7px', fontSize: 11, fontWeight: 700, border: '1px solid #e8c97a60' }}>
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, background: '#fdf6ec', color: '#b45309', borderRadius: 8, padding: '2px 7px', fontSize: 10, fontWeight: 700 }}>
                                   <Truck size={9} /> {a.pickupTime ? from24h(a.pickupTime) : 'Transport'}
                                 </span>
                               )}
@@ -754,8 +771,9 @@ export default function CalendarView({ appointments, recipients, onAddAppointmen
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 }}>
                             <p style={{ fontSize: 14, fontWeight: 700, color: C.text, flex: 1 }}>{a.title}</p>
                             <div style={{ display: 'flex', gap: 5, alignItems: 'center', flexShrink: 0, marginLeft: 8 }}>
+                              <StatusBadge status={a.status} />
                               {a.needsFacilityTransport && (
-                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, background: '#fdf6ec', color: '#b45309', borderRadius: 8, padding: '2px 7px', fontSize: 11, fontWeight: 700, border: '1px solid #e8c97a60' }}>
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, background: '#fdf6ec', color: '#b45309', borderRadius: 8, padding: '2px 7px', fontSize: 10, fontWeight: 700 }}>
                                   <Truck size={9} /> {a.pickupTime ? from24h(a.pickupTime) : 'Transport'}
                                 </span>
                               )}
