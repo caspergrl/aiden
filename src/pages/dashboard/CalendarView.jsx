@@ -68,14 +68,18 @@ function StatusBadge({ status }) {
   );
 }
 
-const FI = 'https://cdn-icons-png.flaticon.com/512';
 const EVENT_TYPES = [
-  { label: "Doctor's Appointment", icon: `${FI}/46/46196.png` },
-  { label: 'Physical Therapy',     icon: `${FI}/14241/14241578.png` },
-  { label: 'Occupational Therapy', icon: `${FI}/14241/14241578.png` },
-  { label: 'Meeting',              icon: `${FI}/2548/2548761.png` },
-  { label: 'Consultation',         icon: `${FI}/46/46196.png` },
-  { label: 'Other',                icon: null },
+  "Doctor's Appointment",
+  'Physical Therapy',
+  'Occupational Therapy',
+  'Family Visit',
+  'Activity / Recreation',
+  'Outing / Trip',
+  'Birthday / Celebration',
+  'Care Plan Review',
+  'Meeting',
+  'Consultation',
+  'Other',
 ];
 
 const inputStyle = {
@@ -117,7 +121,7 @@ function AddAppointmentModal({ recipients, onSave, onClose, initialDate }) {
   function handleSave() {
     if (!checkDate()) return;
     onSave({
-      title:                 title.trim() || type || 'Appointment',
+      title:                 title.trim() || type || 'Event',
       date,
       time:                  from24h(time24),
       location:              location.trim() || null,
@@ -142,7 +146,7 @@ function AddAppointmentModal({ recipients, onSave, onClose, initialDate }) {
 
         {/* Header */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '20px 24px', position: 'sticky', top: 0, background: '#fff', zIndex: 10 }}>
-          <h2 style={{ fontSize: 18, fontWeight: 700, fontFamily: serif, color: C.text, margin: 0 }}>New Appointment</h2>
+          <h2 style={{ fontSize: 18, fontWeight: 700, fontFamily: serif, color: C.text, margin: 0 }}>New Event</h2>
           <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4 }}>
             <X size={20} color={C.muted} />
           </button>
@@ -173,17 +177,13 @@ function AddAppointmentModal({ recipients, onSave, onClose, initialDate }) {
           {/* Type */}
           <div>
             <p style={labelStyle}>Type of Event</p>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
               {EVENT_TYPES.map(t => {
-                const active = type === t.label;
+                const active = type === t;
                 return (
-                  <button key={t.label} onClick={() => pickType(t.label)} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', borderRadius: 12, border: `2px solid ${active ? C.rose : C.border}`, background: active ? C.roseLight : 'white', cursor: 'pointer', textAlign: 'left' }}>
-                    {t.icon
-                      ? <img src={t.icon} alt="" style={{ width: 20, height: 20, opacity: active ? 0.9 : 0.5, flexShrink: 0 }} />
-                      : <div style={{ width: 20, height: 20, borderRadius: '50%', background: active ? C.rose : C.border, flexShrink: 0 }} />
-                    }
-                    <span style={{ fontSize: 14, fontWeight: active ? 700 : 400, color: active ? C.roseDark : C.text, fontFamily: sans }}>{t.label}</span>
-                    {active && <Check size={14} color={C.rose} style={{ marginLeft: 'auto' }} />}
+                  <button key={t} onClick={() => pickType(t)}
+                    style={{ padding: '7px 14px', borderRadius: 20, border: `1.5px solid ${active ? C.rose : C.border}`, background: active ? C.roseLight : 'white', color: active ? C.roseDark : C.muted, fontFamily: sans, fontSize: 13, fontWeight: active ? 700 : 500, cursor: 'pointer' }}>
+                    {t}
                   </button>
                 );
               })}
@@ -196,7 +196,7 @@ function AddAppointmentModal({ recipients, onSave, onClose, initialDate }) {
             <input
               value={title}
               onChange={e => { setTitle(e.target.value); setAutoTitle(false); }}
-              placeholder={type || 'e.g. Cardiology Follow-up'}
+              placeholder={type || 'e.g. Family Sunday brunch'}
               style={inputStyle}
             />
           </div>
@@ -236,7 +236,7 @@ function AddAppointmentModal({ recipients, onSave, onClose, initialDate }) {
               <PlacesInput
                 value={location}
                 onChange={setLocation}
-                placeholder="Clinic name or address"
+                placeholder="Location or address"
                 style={inputStyle}
               />
             ) : (
@@ -320,7 +320,7 @@ function AddAppointmentModal({ recipients, onSave, onClose, initialDate }) {
             Cancel
           </button>
           <button onClick={handleSave} style={{ flex: 2, background: `linear-gradient(135deg, ${C.rose}, ${C.roseDark})`, color: 'white', border: 'none', borderRadius: 12, padding: '13px 0', fontSize: 14, fontWeight: 700, fontFamily: sans, cursor: 'pointer' }}>
-            Save appointment
+            Save event
           </button>
         </div>
       </div>
@@ -382,7 +382,7 @@ function DateClickModal({ selectedDate, appointments, recipients, onAdd, onSelec
   function handleSave() {
     if (!checkDate()) return;
     onAdd({
-      title: title.trim() || type || 'Appointment',
+      title: title.trim() || type || 'Event',
       date: formDate, time: from24h(time24),
       location: location.trim() || null, type: type || null,
       notes: notes.trim() || null,
@@ -412,7 +412,7 @@ function DateClickModal({ selectedDate, appointments, recipients, onAdd, onSelec
                   </button>
                 )}
                 <h2 style={{ fontSize: 18, fontWeight: 700, fontFamily: serif, color: C.text, margin: 0 }}>
-                  {view === 'create' ? 'New Appointment' : dateLabel}
+                  {view === 'create' ? 'New Event' : dateLabel}
                 </h2>
               </div>
               <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4 }}>
@@ -471,14 +471,13 @@ function DateClickModal({ selectedDate, appointments, recipients, onAdd, onSelec
                   </div>
                   <div>
                     <p style={labelStyle}>Type of Event</p>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
                       {EVENT_TYPES.map(t => {
-                        const active = type === t.label;
+                        const active = type === t;
                         return (
-                          <button key={t.label} onClick={() => pickType(t.label)} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', borderRadius: 12, border: `2px solid ${active ? C.rose : C.border}`, background: active ? C.roseLight : 'white', cursor: 'pointer', textAlign: 'left' }}>
-                            {t.icon ? <img src={t.icon} alt="" style={{ width: 20, height: 20, opacity: active ? 0.9 : 0.5, flexShrink: 0 }} /> : <div style={{ width: 20, height: 20, borderRadius: '50%', background: active ? C.rose : C.border, flexShrink: 0 }} />}
-                            <span style={{ fontSize: 14, fontWeight: active ? 700 : 400, color: active ? C.roseDark : C.text, fontFamily: sans }}>{t.label}</span>
-                            {active && <Check size={14} color={C.rose} style={{ marginLeft: 'auto' }} />}
+                          <button key={t} onClick={() => pickType(t)}
+                            style={{ padding: '7px 14px', borderRadius: 20, border: `1.5px solid ${active ? C.rose : C.border}`, background: active ? C.roseLight : 'white', color: active ? C.roseDark : C.muted, fontFamily: sans, fontSize: 13, fontWeight: active ? 700 : 500, cursor: 'pointer' }}>
+                            {t}
                           </button>
                         );
                       })}
@@ -486,7 +485,7 @@ function DateClickModal({ selectedDate, appointments, recipients, onAdd, onSelec
                   </div>
                   <div>
                     <p style={labelStyle}>Event Name</p>
-                    <input value={title} onChange={e => { setTitle(e.target.value); setAutoTitle(false); }} placeholder={type || 'e.g. Cardiology Follow-up'} style={inputStyle} />
+                    <input value={title} onChange={e => { setTitle(e.target.value); setAutoTitle(false); }} placeholder={type || 'e.g. Family Sunday brunch'} style={inputStyle} />
                   </div>
                   <div>
                     <p style={labelStyle}>Date & Time</p>
@@ -514,7 +513,7 @@ function DateClickModal({ selectedDate, appointments, recipients, onAdd, onSelec
                       ))}
                     </div>
                     {locMode === 'inperson' ? (
-                      <PlacesInput value={location} onChange={setLocation} placeholder="Clinic name or address" style={inputStyle} />
+                      <PlacesInput value={location} onChange={setLocation} placeholder="Location or address" style={inputStyle} />
                     ) : (
                       <input value={location} onChange={e => setLocation(e.target.value)} placeholder="https://zoom.us/j/…" style={inputStyle} />
                     )}
@@ -544,7 +543,7 @@ function DateClickModal({ selectedDate, appointments, recipients, onAdd, onSelec
                     {hasEvents ? '← Back' : 'Cancel'}
                   </button>
                   <button onClick={handleSave} style={{ flex: 2, background: `linear-gradient(135deg, ${C.rose}, ${C.roseDark})`, color: 'white', border: 'none', borderRadius: 12, padding: '13px 0', fontSize: 14, fontWeight: 700, fontFamily: sans, cursor: 'pointer' }}>
-                    Save appointment
+                    Save event
                   </button>
                 </div>
               </>
@@ -612,7 +611,7 @@ export default function CalendarView({ appointments, recipients, onAddAppointmen
           </button>
           {canEdit && (
             <button onClick={() => setClickedDate(todayISO())} style={{ display: 'flex', alignItems: 'center', gap: 6, background: C.roseLight, border: `1px solid ${C.rose}30`, borderRadius: 12, padding: '9px 18px', fontSize: 13, fontWeight: 700, color: C.roseDark, cursor: 'pointer' }}>
-              <Plus size={14} /> Add appointment
+              <Plus size={14} /> Add event
             </button>
           )}
         </div>
@@ -704,14 +703,14 @@ export default function CalendarView({ appointments, recipients, onAddAppointmen
                 size="sm"
                 icon={CalendarDays}
                 title="Your calendar is clear"
-                body="Add appointments for the people you care for and Aiden will keep track of times, places and reminders."
-                actionLabel={canEdit ? 'Add an appointment' : null}
+                body="Add events for the people you care for — appointments, visits, activities and more."
+                actionLabel={canEdit ? 'Add an event' : null}
                 onAction={canEdit ? () => setClickedDate(selected && selected >= todayISO() ? selected : todayISO()) : null}
                 style={{ padding: '28px 16px 24px' }}
               />
             ) : upcoming.length === 0 && past.length === 0 ? (
               <div style={{ padding: 32, textAlign: 'center', color: C.mutedLight }}>
-                <p style={{ fontSize: 14 }}>No appointments {selected ? 'on this day' : 'this month'}</p>
+                <p style={{ fontSize: 14 }}>No events {selected ? 'on this day' : 'this month'}</p>
                 {(!selected || selected >= todayISO()) && (
                   <button onClick={() => setClickedDate(selected || todayISO())} style={{ marginTop: 12, background: C.roseLight, color: C.roseDark, border: 'none', borderRadius: 10, padding: '8px 18px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
                     + Add one

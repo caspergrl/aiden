@@ -8,14 +8,18 @@ import PlacesInput from './PlacesInput';
 import TransportSection, { MOBILITY_OPTIONS, EMPTY_TRANSPORT, detectMobility } from './TransportSection';
 import PrepSheet from './PrepSheet';
 
-const FI = 'https://cdn-icons-png.flaticon.com/512';
 const EVENT_TYPES = [
-  { label: "Doctor's Appointment", icon: `${FI}/46/46196.png` },
-  { label: 'Physical Therapy',     icon: `${FI}/14241/14241578.png` },
-  { label: 'Occupational Therapy', icon: `${FI}/14241/14241578.png` },
-  { label: 'Meeting',              icon: `${FI}/2548/2548761.png` },
-  { label: 'Consultation',         icon: `${FI}/46/46196.png` },
-  { label: 'Other',                icon: null },
+  "Doctor's Appointment",
+  'Physical Therapy',
+  'Occupational Therapy',
+  'Family Visit',
+  'Activity / Recreation',
+  'Outing / Trip',
+  'Birthday / Celebration',
+  'Care Plan Review',
+  'Meeting',
+  'Consultation',
+  'Other',
 ];
 
 function to24h(t) {
@@ -133,7 +137,7 @@ export default function AppointmentModal({ appt, recipients, onUpdate, onAdd, on
   function handleSave() {
     if (!checkDate()) return;
     const data = {
-      title:       title.trim() || appt?.title || 'Appointment',
+      title:       title.trim() || appt?.title || 'Event',
       date,
       time:        from24h(time24),
       type:        type || null,
@@ -177,7 +181,7 @@ export default function AppointmentModal({ appt, recipients, onUpdate, onAdd, on
         {/* Header */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '20px 24px', position: 'sticky', top: 0, background: '#fff', zIndex: 10 }}>
           <h2 style={{ fontSize: 18, fontWeight: 700, fontFamily: serif, color: C.text, margin: 0 }}>
-            {isNew ? 'New Appointment' : mode === 'edit' ? 'Edit Appointment' : 'Appointment'}
+            {isNew ? 'New Event' : mode === 'edit' ? 'Edit Event' : appt?.title || 'Event'}
           </h2>
           <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4 }}>
             <X size={20} color={C.muted} />
@@ -384,9 +388,8 @@ export default function AppointmentModal({ appt, recipients, onUpdate, onAdd, on
                 <p style={labelStyle}>Type</p>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                   {EVENT_TYPES.map(t => (
-                    <button key={t.label} onClick={() => setType(type === t.label ? '' : t.label)} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: 20, border: `1.5px solid ${type === t.label ? C.rose : C.border}`, background: type === t.label ? C.roseLight : 'white', color: type === t.label ? C.roseDark : C.muted, fontFamily: sans, fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
-                      {t.icon && <img src={t.icon} alt="" style={{ width: 14, height: 14, opacity: 0.7 }} />}
-                      {t.label}
+                    <button key={t} onClick={() => setType(type === t ? '' : t)} style={{ padding: '6px 12px', borderRadius: 20, border: `1.5px solid ${type === t ? C.rose : C.border}`, background: type === t ? C.roseLight : 'white', color: type === t ? C.roseDark : C.muted, fontFamily: sans, fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
+                      {t}
                     </button>
                   ))}
                 </div>
@@ -455,7 +458,7 @@ export default function AppointmentModal({ appt, recipients, onUpdate, onAdd, on
                 Cancel
               </button>
               <button onClick={handleSave} style={{ flex: 2, background: `linear-gradient(135deg, ${C.rose}, ${C.roseDark})`, color: '#fff', border: 'none', borderRadius: 12, padding: '13px 0', fontSize: 14, fontWeight: 700, fontFamily: sans, cursor: 'pointer' }}>
-                {isNew ? 'Add appointment' : 'Save changes'}
+                {isNew ? 'Add event' : 'Save changes'}
               </button>
             </div>
           </>
