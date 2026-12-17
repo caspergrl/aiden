@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, createContext, useContext } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AccessibilityProvider } from './contexts/AccessibilityContext';
 import { onAuthStateChanged, signOut, sendEmailVerification } from 'firebase/auth';
-import { doc, getDoc, updateDoc, collection, query, where, getDocs, writeBatch, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, getDocFromServer, updateDoc, collection, query, where, getDocs, writeBatch, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from './firebase';
 
 import Landing         from './pages/Landing';
@@ -55,19 +55,19 @@ function AuthProvider({ children }) {
     return onAuthStateChanged(auth, async (u) => {
       setUser(u);
       if (u) {
-        const snap = await getDoc(doc(db, 'users', u.uid));
+        const snap = await getDocFromServer(doc(db, 'users', u.uid));
         const userProfile = snap.exists() ? snap.data() : null;
         setProfile(userProfile);
 
         if (userProfile?.orgId) {
           // Verify membership is still active (handles removed members)
-          const memSnap = await getDoc(doc(db, 'organizations', userProfile.orgId, 'members', u.uid));
+          const memSnap = await getDocFromServer(doc(db, 'organizations', userProfile.orgId, 'members', u.uid));
           if (!memSnap.exists()) {
             // Removed from org — clean up user doc
             await updateDoc(doc(db, 'users', u.uid), { orgId: null, orgRole: null }).catch(() => {});
             setOrg(null); setOrgRole(null);
           } else {
-            const orgSnap = await getDoc(doc(db, 'organizations', userProfile.orgId));
+            const orgSnap = await getDocFromServer(doc(db, 'organizations', userProfile.orgId));
             setOrg(orgSnap.exists() ? { id: orgSnap.id, ...orgSnap.data() } : null);
             setOrgRole(memSnap.data().role || null);
           }

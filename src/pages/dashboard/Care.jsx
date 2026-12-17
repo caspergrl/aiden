@@ -8,6 +8,7 @@ import {
   Search, Pencil, AlertTriangle, CalendarDays, Shield, Users,
   Upload, Download, FileText, Image as ImageIcon, BookMarked,
   ExternalLink, Link2, AlertCircle, Car, ScrollText, Heart, Stethoscope, Activity, StickyNote, Sparkles,
+  LayoutList, LayoutGrid,
 } from 'lucide-react';
 import EmptyState from '../../components/EmptyState';
 import { CARE_TEAM_ROLES, isSharedWithAll, memberRecipientIds, memberAppliesTo, sharingFields, withoutRecipient, sharingLabel } from '../../careTeam';
@@ -2410,6 +2411,14 @@ export default function Care({
   const [myRecipientsOnly, setMyRecipientsOnly] = useState(
     () => orgRole !== null && !['owner', 'admin'].includes(orgRole)
   );
+  const [viewMode, setViewMode] = useState(
+    () => localStorage.getItem('careViewMode') || 'list'
+  );
+  function toggleViewMode(mode) {
+    setViewMode(mode);
+    localStorage.setItem('careViewMode', mode);
+  }
+  const [searchQuery, setSearchQuery] = useState('');
   const { org, user } = useAuth();
 
   const currentSelected = selected ? recipients.find(r => r.id === selected.id) ?? null : null;
@@ -2500,6 +2509,16 @@ export default function Care({
           )}
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          {/* List / Grid toggle */}
+          <div style={{ display: 'flex', background: C.bgWarm, borderRadius: 10, padding: 3, gap: 2 }}>
+            {[['list', LayoutList], ['grid', LayoutGrid]].map(([mode, Icon]) => (
+              <button key={mode} onClick={() => toggleViewMode(mode)}
+                title={mode === 'list' ? 'List view' : 'Grid view'}
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 32, height: 32, borderRadius: 7, border: 'none', cursor: 'pointer', background: viewMode === mode ? '#fff' : 'transparent', boxShadow: viewMode === mode ? '0 1px 4px rgba(0,0,0,0.1)' : 'none', color: viewMode === mode ? C.text : C.mutedLight, transition: 'all 0.15s' }}>
+                <Icon size={15} />
+              </button>
+            ))}
+          </div>
           {org && canAddRecipient && (
             <button onClick={() => setShowImport(true)} style={{ display: 'flex', alignItems: 'center', gap: 6, background: C.bgWarm, border: `1px solid ${C.border}`, borderRadius: 12, padding: '9px 18px', fontSize: 13, fontWeight: 700, color: C.muted, cursor: 'pointer' }}>
               <Upload size={14} /> Import
@@ -2569,55 +2588,170 @@ export default function Care({
         />
       ) : (
         <>
-          {recipients
-            .filter(r => !myRecipientsOnly || (r.assignedTo || []).includes(user?.uid))
-            .map(r => {
-            const col = rColor(r.id, recipients);
-            const assignedMembers = orgMembers.length > 0
-              ? (r.assignedTo || []).map(uid => orgMembers.find(m => m.uid === uid)).filter(Boolean)
-              : [];
-            return (
-              <button key={r.id} onClick={() => setSelected(r)}
-                style={{ width: '100%', background: '#fff', border: 'none', borderRadius: 20, padding: '20px 24px', textAlign: 'left', cursor: 'pointer', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 18, transition: 'box-shadow 0.2s' }}
-                onMouseEnter={e => e.currentTarget.style.boxShadow = '0 4px 20px rgba(80,60,40,0.1)'}
-                onMouseLeave={e => e.currentTarget.style.boxShadow = 'none'}>
-                <RecipientAvatar r={r} col={col} size={60} fontSize={20} />
-                <div style={{ flex: 1 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
-                    <span style={{ fontSize: 17, fontWeight: 800, color: C.text }}>{r.name}</span>
-                    <span style={{ fontSize: 11, color: C.muted, background: C.bgWarm, borderRadius: 10, padding: '2px 8px', fontWeight: 600 }}>{r.relationship}</span>
-                    {r.isSample && <span style={SAMPLE_BADGE_STYLE}>Sample</span>}
-                  </div>
-                  <p style={{ fontSize: 13, color: C.muted, marginBottom: 10 }}>
-                    {(calcAge(r.birthdate) ?? r.age) ? `Age ${calcAge(r.birthdate) ?? r.age}` : ''}{(calcAge(r.birthdate) ?? r.age) && r.conditions.length > 0 ? ' · ' : ''}{r.conditions.length > 0 ? `${r.conditions[0]}${r.conditions.length > 1 ? ` +${r.conditions.length - 1} more` : ''}` : ''}
-                  </p>
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                    {(r.insurancePlans || []).map(p => (
-                      <span key={p} style={{ background: INSURANCE_INFO[p].color + '18', color: INSURANCE_INFO[p].color, borderRadius: 12, padding: '3px 10px', fontSize: 11, fontWeight: 700 }}>{INSURANCE_INFO[p].shortName}</span>
-                    ))}
-                    {assignedMembers.length > 0 && (
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 4, marginLeft: 4 }}>
-                        <Users size={11} color={C.mutedLight} />
-                        {assignedMembers.slice(0, 3).map(m => {
-                          const initials = (m.name || m.email || '?').split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase();
-                          return <span key={m.uid} title={m.name || m.email} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 20, height: 20, borderRadius: '50%', background: col + '25', color: col, fontSize: 9, fontWeight: 800, border: `1px solid ${col}50` }}>{initials}</span>;
-                        })}
-                        {assignedMembers.length > 3 && <span style={{ fontSize: 11, color: C.mutedLight }}>+{assignedMembers.length - 3}</span>}
-                      </span>
-                    )}
-                  </div>
+          {recipients.length >= 2 && (
+            <div style={{ position: 'relative', marginBottom: 20, width: '65%' }}>
+              <Search size={15} color={C.mutedLight} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
+              <input
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
+                placeholder="Search by name, condition, relationship…"
+                style={{ width: '100%', boxSizing: 'border-box', background: '#fff', border: `1px solid ${C.border}`, borderRadius: 14, padding: '11px 14px 11px 38px', fontSize: 14, color: C.text, outline: 'none' }}
+              />
+              {searchQuery && (
+                <button onClick={() => setSearchQuery('')} style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', padding: 2, display: 'flex', alignItems: 'center', color: C.mutedLight }}>
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+          )}
+          {(() => {
+            const q = searchQuery.trim().toLowerCase();
+            const visible = recipients
+              .filter(r => !myRecipientsOnly || (r.assignedTo || []).includes(user?.uid))
+              .filter(r => !q
+                || r.name?.toLowerCase().includes(q)
+                || r.nickname?.toLowerCase().includes(q)
+                || r.relationship?.toLowerCase().includes(q)
+                || (r.conditions || []).some(c => c.toLowerCase().includes(q))
+                || r.city?.toLowerCase().includes(q)
+                || r.state?.toLowerCase().includes(q)
+              );
+            if (q && visible.length === 0) {
+              return (
+                <div style={{ textAlign: 'center', padding: '48px 0', color: C.muted }}>
+                  <Search size={28} color={C.border} style={{ marginBottom: 12 }} />
+                  <p style={{ fontSize: 15, fontWeight: 700, color: C.text, marginBottom: 6 }}>No results for "{searchQuery}"</p>
+                  <p style={{ fontSize: 13 }}>Try a name, condition, or relationship.</p>
                 </div>
-                <ChevronRight size={18} color={C.border} style={{ flexShrink: 0 }} />
-              </button>
-            );
-          })}
+              );
+            }
+            return null;
+          })()}
+          {viewMode === 'list' ? (
+            /* ── List view ── */
+            recipients
+              .filter(r => !myRecipientsOnly || (r.assignedTo || []).includes(user?.uid))
+              .filter(r => {
+                const q = searchQuery.trim().toLowerCase();
+                return !q
+                  || r.name?.toLowerCase().includes(q)
+                  || r.nickname?.toLowerCase().includes(q)
+                  || r.relationship?.toLowerCase().includes(q)
+                  || (r.conditions || []).some(c => c.toLowerCase().includes(q))
+                  || r.city?.toLowerCase().includes(q)
+                  || r.state?.toLowerCase().includes(q);
+              })
+              .map(r => {
+                const col = rColor(r.id, recipients);
+                const assignedMembers = orgMembers.length > 0
+                  ? (r.assignedTo || []).map(uid => orgMembers.find(m => m.uid === uid)).filter(Boolean)
+                  : [];
+                return (
+                  <button key={r.id} onClick={() => setSelected(r)}
+                    style={{ width: '100%', background: '#fff', border: 'none', borderRadius: 20, padding: '20px 24px', textAlign: 'left', cursor: 'pointer', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 18, transition: 'box-shadow 0.2s' }}
+                    onMouseEnter={e => e.currentTarget.style.boxShadow = '0 4px 20px rgba(80,60,40,0.1)'}
+                    onMouseLeave={e => e.currentTarget.style.boxShadow = 'none'}>
+                    <RecipientAvatar r={r} col={col} size={52} fontSize={17} />
+                    <div style={{ flex: 1 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
+                        <span style={{ fontSize: 17, fontWeight: 800, color: C.text }}>{r.name}</span>
+                        <span style={{ fontSize: 11, color: C.muted, background: C.bgWarm, borderRadius: 10, padding: '2px 8px', fontWeight: 600 }}>{r.relationship}</span>
+                        {r.isSample && <span style={SAMPLE_BADGE_STYLE}>Sample</span>}
+                      </div>
+                      <p style={{ fontSize: 13, color: C.muted, marginBottom: 10 }}>
+                        {(calcAge(r.birthdate) ?? r.age) ? `Age ${calcAge(r.birthdate) ?? r.age}` : ''}{(calcAge(r.birthdate) ?? r.age) && r.conditions.length > 0 ? ' · ' : ''}{r.conditions.length > 0 ? `${r.conditions[0]}${r.conditions.length > 1 ? ` +${r.conditions.length - 1} more` : ''}` : ''}
+                      </p>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                        {(r.insurancePlans || []).map(p => (
+                          <span key={p} style={{ background: INSURANCE_INFO[p].color + '18', color: INSURANCE_INFO[p].color, borderRadius: 12, padding: '3px 10px', fontSize: 11, fontWeight: 700 }}>{INSURANCE_INFO[p].shortName}</span>
+                        ))}
+                        {assignedMembers.length > 0 && (
+                          <span style={{ display: 'flex', alignItems: 'center', gap: 4, marginLeft: 4 }}>
+                            <Users size={11} color={C.mutedLight} />
+                            {assignedMembers.slice(0, 3).map(m => {
+                              const ini = (m.name || m.email || '?').split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase();
+                              return <span key={m.uid} title={m.name || m.email} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 20, height: 20, borderRadius: '50%', background: col + '25', color: col, fontSize: 9, fontWeight: 800, border: `1px solid ${col}50` }}>{ini}</span>;
+                            })}
+                            {assignedMembers.length > 3 && <span style={{ fontSize: 11, color: C.mutedLight }}>+{assignedMembers.length - 3}</span>}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <ChevronRight size={18} color={C.border} style={{ flexShrink: 0 }} />
+                  </button>
+                );
+              })
+          ) : (
+            /* ── Grid view — 3 per row ── */
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14 }}>
+              {recipients
+                .filter(r => !myRecipientsOnly || (r.assignedTo || []).includes(user?.uid))
+                .filter(r => {
+                  const q = searchQuery.trim().toLowerCase();
+                  return !q
+                    || r.name?.toLowerCase().includes(q)
+                    || r.nickname?.toLowerCase().includes(q)
+                    || r.relationship?.toLowerCase().includes(q)
+                    || (r.conditions || []).some(c => c.toLowerCase().includes(q))
+                    || r.city?.toLowerCase().includes(q)
+                    || r.state?.toLowerCase().includes(q);
+                })
+                .map(r => {
+                  const col = rColor(r.id, recipients);
+                  const assignedMembers = orgMembers.length > 0
+                    ? (r.assignedTo || []).map(uid => orgMembers.find(m => m.uid === uid)).filter(Boolean)
+                    : [];
+                  const age = calcAge(r.birthdate) ?? r.age;
+                  return (
+                    <button key={r.id} onClick={() => setSelected(r)}
+                      style={{ background: '#fff', border: 'none', borderRadius: 20, padding: '24px 20px 20px', textAlign: 'center', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0, transition: 'box-shadow 0.2s' }}
+                      onMouseEnter={e => e.currentTarget.style.boxShadow = '0 4px 20px rgba(80,60,40,0.1)'}
+                      onMouseLeave={e => e.currentTarget.style.boxShadow = 'none'}>
+                      <RecipientAvatar r={r} col={col} size={64} fontSize={22} />
+                      <div style={{ marginTop: 14, width: '100%' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, marginBottom: 4, flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: 15, fontWeight: 800, color: C.text }}>{r.name}</span>
+                          {r.isSample && <span style={SAMPLE_BADGE_STYLE}>Sample</span>}
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, marginBottom: 8 }}>
+                          <span style={{ fontSize: 11, color: C.muted, background: C.bgWarm, borderRadius: 10, padding: '2px 8px', fontWeight: 600 }}>{r.relationship}</span>
+                          {age != null && <span style={{ fontSize: 11, color: C.muted }}>Age {age}</span>}
+                        </div>
+                        {r.conditions.length > 0 && (
+                          <p style={{ fontSize: 12, color: C.muted, marginBottom: 10, lineHeight: 1.4 }}>
+                            {r.conditions[0]}{r.conditions.length > 1 ? ` +${r.conditions.length - 1}` : ''}
+                          </p>
+                        )}
+                        {(r.insurancePlans || []).length > 0 && (
+                          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', justifyContent: 'center', marginBottom: assignedMembers.length > 0 ? 8 : 0 }}>
+                            {(r.insurancePlans || []).slice(0, 3).map(p => (
+                              <span key={p} style={{ background: INSURANCE_INFO[p].color + '18', color: INSURANCE_INFO[p].color, borderRadius: 10, padding: '2px 8px', fontSize: 10, fontWeight: 700 }}>{INSURANCE_INFO[p].shortName}</span>
+                            ))}
+                          </div>
+                        )}
+                        {assignedMembers.length > 0 && (
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 3 }}>
+                            <Users size={10} color={C.mutedLight} />
+                            {assignedMembers.slice(0, 4).map(m => {
+                              const ini = (m.name || m.email || '?').split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase();
+                              return <span key={m.uid} title={m.name || m.email} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 18, height: 18, borderRadius: '50%', background: col + '25', color: col, fontSize: 8, fontWeight: 800, border: `1px solid ${col}50` }}>{ini}</span>;
+                            })}
+                            {assignedMembers.length > 4 && <span style={{ fontSize: 10, color: C.mutedLight }}>+{assignedMembers.length - 4}</span>}
+                          </div>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+            </div>
+          )}
 
           {canAddRecipient ? (
-            <button onClick={() => setShowModal(true)} style={{ width: '100%', border: `2px dashed ${C.border}`, borderRadius: 20, padding: 20, background: 'none', color: C.mutedLight, fontSize: 14, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+            <button onClick={() => setShowModal(true)} style={{ width: '100%', border: `2px dashed ${C.border}`, borderRadius: 20, padding: 20, background: 'none', color: C.mutedLight, fontSize: 14, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: viewMode === 'grid' ? 14 : 0 }}>
               <Plus size={16} /> Add a care recipient
             </button>
           ) : (
-            <Link to="/account" style={{ width: '100%', border: `2px dashed ${C.border}`, borderRadius: 20, padding: 20, background: '#fffbeb', color: '#9a7a20', fontSize: 14, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, textDecoration: 'none' }}>
+            <Link to="/account" style={{ width: '100%', border: `2px dashed ${C.border}`, borderRadius: 20, padding: 20, background: '#fffbeb', color: '#9a7a20', fontSize: 14, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, textDecoration: 'none', marginTop: viewMode === 'grid' ? 14 : 0 }}>
               Limit reached · <span style={{ fontWeight: 700, color: '#7a5a00' }}>Upgrade to Business</span> to add more
             </Link>
           )}

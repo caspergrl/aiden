@@ -620,7 +620,7 @@ export default function CalendarView({ appointments, recipients, onAddAppointmen
       <div className="cal-layout">
 
         {/* Calendar grid */}
-        <div style={{ background: '#fff', borderRadius: 20, padding: 24, flex: '0 0 auto' }}>
+        <div style={{ background: '#fff', borderRadius: 20, padding: 24, flex: '0 0 320px', width: 320 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
             <button onClick={prev} style={{ background: C.bgWarm, border: 'none', borderRadius: 10, padding: '8px 12px', cursor: 'pointer' }}>
               <ChevronLeft size={18} color={C.muted} />
