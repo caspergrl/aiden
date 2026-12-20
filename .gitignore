@@ -5,3 +5,8 @@ dist/
 .env*.local
 .env.development.local
 .DS_Store
+
+# Service-account / admin keys — never commit
+*adminsdk*.json
+*service-account*.json
+.firebase/

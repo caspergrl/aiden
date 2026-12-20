@@ -25,6 +25,26 @@ function normalizePhone(phone) {
   return '+' + digits;
 }
 
+// Per-user send throttle. State lives in _rateLimits/{uid} (Admin SDK only;
+// no client rule matches it, so clients can't read or reset it).
+async function checkRateLimit(uid, key, max, windowMs) {
+  const ref = admin.firestore().doc(`_rateLimits/${uid}`);
+  const now = Date.now();
+  const allowed = await admin.firestore().runTransaction(async tx => {
+    const snap = await tx.get(ref);
+    const recent = ((snap.exists && snap.get(key)) || []).filter(t => now - t < windowMs);
+    if (recent.length >= max) return false;
+    tx.set(ref, { [key]: [...recent, now] }, { merge: true });
+    return true;
+  });
+  if (!allowed) {
+    throw new functions.https.HttpsError('resource-exhausted', 'Too many emails sent recently. Please try again later.');
+  }
+}
+function cleanHeader(str, max = 120) {
+  return String(str || '').replace(/[\r\n]+/g, ' ').trim().slice(0, max);
+}
+
 // ── Signup notification ────────────────────────────────────────────────────────
 exports.onUserSignup = functions
   .runWith({ secrets: ['RESEND_API_KEY'] })
@@ -42,8 +62,8 @@ exports.onUserSignup = functions
           <h2 style="color: #904848; margin-bottom: 8px;">New signup 🎉</h2>
           <p style="color: #444; margin: 0 0 20px;">A new user just created an Aiden account.</p>
           <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
-            <tr><td style="padding: 8px 0; color: #888; width: 100px;">Email</td><td style="padding: 8px 0; color: #222; font-weight: 600;">${user.email || '—'}</td></tr>
-            <tr><td style="padding: 8px 0; color: #888;">Name</td><td style="padding: 8px 0; color: #222; font-weight: 600;">${user.displayName || '—'}</td></tr>
+            <tr><td style="padding: 8px 0; color: #888; width: 100px;">Email</td><td style="padding: 8px 0; color: #222; font-weight: 600;">${escapeHtml(user.email || '—')}</td></tr>
+            <tr><td style="padding: 8px 0; color: #888;">Name</td><td style="padding: 8px 0; color: #222; font-weight: 600;">${escapeHtml(user.displayName || '—')}</td></tr>
             <tr><td style="padding: 8px 0; color: #888;">UID</td><td style="padding: 8px 0; color: #666; font-family: monospace; font-size: 12px;">${user.uid}</td></tr>
             <tr><td style="padding: 8px 0; color: #888;">Signed up</td><td style="padding: 8px 0; color: #222;">${signupTime} ET</td></tr>
             <tr><td style="padding: 8px 0; color: #888;">Provider</td><td style="padding: 8px 0; color: #222;">${user.providerData?.[0]?.providerId || 'email/password'}</td></tr>
@@ -109,73 +129,49 @@ async function sendRemindersForUser(userRecord, in7, in1, resend, twilio, twilio
   recSnap.docs.forEach(d => { recipientMap[d.id] = d.data().name || d.data().nickname || 'your care recipient'; });
 
   for (const appt of appointments) {
+    if (appt.status === 'cancelled') continue;
     const daysOut = appt.date === in7 ? 7 : appt.date === in1 ? 1 : null;
     if (!daysOut) continue;
 
-    const label       = daysOut === 7 ? 'in 1 week' : 'tomorrow';
-    const recipName   = appt.recipientId ? (recipientMap[appt.recipientId] || 'your care recipient') : null;
-    const apptTitle   = appt.title || 'Appointment';
-    const apptDate    = fmtDate(appt.date);
-    const apptTime    = appt.time || '';
-    const apptLoc     = appt.location || '';
-    const apptDoctor  = appt.doctor || '';
+    const label = daysOut === 7 ? 'in 1 week' : 'tomorrow';
 
+    // Reminders are deliberately generic: no title, provider, location, date or
+    // resident name. Resend and Twilio have no BAA, so nothing that describes a
+    // person's care may leave in these messages. The details live in Aiden.
     if (wantsEmail) {
       const { error: reminderErr } = await resend.emails.send({
         from: 'Aiden <reminders@aidencare.co>',
         to: userRecord.email,
-        subject: `Reminder: ${apptTitle} is ${label}`,
-        html: buildReminderEmail({ apptTitle, apptDate, apptTime, apptLoc, apptDoctor, label }),
+        subject: `You have an appointment ${label}`,
+        html: buildReminderEmail({ label }),
       });
       if (reminderErr) console.error('Resend error (reminder):', reminderErr);
     }
 
     if (wantsSms && twilio) {
-      const smsBody = buildReminderSms({ apptTitle, apptDate, apptTime, apptLoc, label });
       await twilio.messages.create({
         from: twilioFrom,
         to: normalizePhone(prefs.notifPhone),
-        body: smsBody,
+        body: buildReminderSms({ label }),
       });
     }
   }
 }
 
-function buildReminderEmail({ apptTitle, apptDate, apptTime, apptLoc, apptDoctor, label }) {
-  // NOTE: recipName intentionally excluded — care recipient names are PHI.
-  // Resend does not have a BAA. Remove this comment once a BAA-eligible
-  // provider is configured.
-  const rows = [
-    ['Date', apptDate],
-    apptTime   ? ['Time', apptTime]   : null,
-    apptLoc    ? ['Location', apptLoc]   : null,
-    apptDoctor ? ['Provider', apptDoctor] : null,
-  ].filter(Boolean);
-
+function buildReminderEmail({ label }) {
   return `
     <div style="font-family: sans-serif; max-width: 480px; margin: 0 auto; padding: 32px 24px;">
       <p style="font-size: 12px; font-weight: 700; color: #c85c55; letter-spacing: 0.8px; text-transform: uppercase; margin-bottom: 8px;">Appointment reminder</p>
-      <h2 style="color: #2c2018; font-size: 22px; margin: 0 0 6px;">${apptTitle}</h2>
-      <p style="color: #6b5c52; font-size: 15px; margin: 0 0 24px;">This appointment is <strong>${label}</strong>.</p>
-      <table style="width: 100%; border-collapse: collapse; font-size: 14px; margin-bottom: 24px;">
-        ${rows.map(([k, v]) => `
-          <tr>
-            <td style="padding: 7px 0; color: #a09080; width: 90px; vertical-align: top;">${k}</td>
-            <td style="padding: 7px 0; color: #2c2018; font-weight: 600;">${v}</td>
-          </tr>`).join('')}
-      </table>
-      <p style="font-size: 12px; color: #a09080; margin: 0;">Sent by <a href="https://aidencare.co" style="color: #c85c55; text-decoration: none;">Aiden</a> · Manage reminders in Account settings</p>
+      <h2 style="color: #2c2018; font-size: 22px; margin: 0 0 6px;">You have an appointment ${label}</h2>
+      <p style="color: #6b5c52; font-size: 15px; margin: 0 0 24px;">Open Aiden to see the details.</p>
+      <a href="${APP_URL}/calendar" style="display:inline-block;background:#904848;color:#fff;text-decoration:none;padding:12px 24px;border-radius:10px;font-size:14px;font-weight:700;">Open Aiden</a>
+      <p style="font-size: 12px; color: #a09080; margin: 24px 0 0;">Sent by <a href="https://aidencare.co" style="color: #c85c55; text-decoration: none;">Aiden</a> · Manage reminders in Account settings</p>
     </div>
   `;
 }
 
-function buildReminderSms({ apptTitle, apptDate, apptTime, apptLoc, label }) {
-  // recipName excluded — care recipient names are PHI; Twilio BAA not confirmed.
-  const parts = [`Aiden reminder: ${apptTitle} is ${label} (${apptDate}`];
-  if (apptTime) parts[0] += ` at ${apptTime}`;
-  parts[0] += ')';
-  if (apptLoc) parts.push(`Location: ${apptLoc}`);
-  return parts.join('\n');
+function buildReminderSms({ label }) {
+  return `Aiden: you have an appointment ${label}. Open Aiden for details.`;
 }
 
 // ── Chat tools ────────────────────────────────────────────────────────────────
@@ -770,27 +766,27 @@ exports.sendEventEmail = functions
     if (!context.auth) {
       throw new functions.https.HttpsError('unauthenticated', 'Login required');
     }
-    const { to, notificationType = 'generic', appUrl } = data;
+    const { to, notificationType = 'generic' } = data;
     if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
       throw new functions.https.HttpsError('invalid-argument', 'A valid email address is required');
     }
 
-    // Relay prevention: to must be the caller's own email or a verified org member.
-    // This prevents any authenticated user from sending arbitrary emails through
-    // Aiden's domain to external targets.
+    // Relay prevention: `to` must be the caller's own email or a member of an org
+    // the caller actually belongs to. Membership is proven by the caller's own
+    // member document, never by the (user-writable) orgId on their profile alone.
     const callerEmail = (context.auth.token.email || '').toLowerCase();
     const toNorm      = to.toLowerCase();
     let   allowed     = toNorm === callerEmail;
 
     if (!allowed) {
-      // Check if `to` is a member of one of the caller's orgs
       const userDoc = await admin.firestore().doc(`users/${context.auth.uid}`).get();
       const orgId   = userDoc.data()?.orgId;
-      if (orgId) {
-        const membersSnap = await admin.firestore()
-          .collection(`organizations/${orgId}/members`)
-          .get();
-        allowed = membersSnap.docs.some(d => (d.data().email || '').toLowerCase() === toNorm);
+      if (typeof orgId === 'string' && orgId) {
+        const me = await admin.firestore().doc(`organizations/${orgId}/members/${context.auth.uid}`).get();
+        if (me.exists) {
+          const membersSnap = await admin.firestore().collection(`organizations/${orgId}/members`).get();
+          allowed = membersSnap.docs.some(d => (d.data().email || '').toLowerCase() === toNorm);
+        }
       }
     }
 
@@ -801,11 +797,14 @@ exports.sendEventEmail = functions
       );
     }
 
+    await checkRateLimit(context.auth.uid, 'eventEmail', 30, 60 * 60 * 1000);
+
     // Log every send for abuse detection (uid → to, never log content)
     console.info('sendEventEmail', { uid: context.auth.uid, to: toNorm, notificationType });
 
-    const APP_URL = process.env.APP_URL || 'https://app.aidencare.co';
-    const ctaUrl  = appUrl || APP_URL;
+    // The link is fixed server-side. A caller-supplied URL would let anyone send
+    // phishing links from Aiden's domain.
+    const ctaUrl = APP_URL;
 
     const TEMPLATES = {
       appointment_shared: {
@@ -845,7 +844,7 @@ exports.sendEventEmail = functions
           <p style="font-size:12px;font-weight:700;color:#c85c55;letter-spacing:0.8px;text-transform:uppercase;margin:0 0 8px;">Aiden</p>
           <h2 style="color:#2c2018;font-size:20px;margin:0 0 12px;">${tmpl.heading}</h2>
           <p style="color:#6b5c52;font-size:15px;margin:0 0 24px;">${tmpl.body}</p>
-          <a href="${ctaUrl}" style="display:inline-block;background:#904848;color:#fff;text-decoration:none;padding:12px 24px;border-radius:10px;font-size:14px;font-weight:700;">${tmpl.cta}</a>
+          <a href="${escapeHtml(ctaUrl)}" style="display:inline-block;background:#904848;color:#fff;text-decoration:none;padding:12px 24px;border-radius:10px;font-size:14px;font-weight:700;">${tmpl.cta}</a>
           <p style="margin:24px 0 0;font-size:12px;color:#a09080;">Sent via <a href="https://aidencare.co" style="color:#c85c55;text-decoration:none;">Aiden</a></p>
         </div>
       `,
@@ -998,32 +997,58 @@ exports.sendOrgInvite = functions
   .https.onCall(async (data, context) => {
     if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'Login required');
 
-    const { inviteId, email, role, orgName, inviterName } = data;
-    if (!inviteId || !email || !role || !orgName) {
-      throw new functions.https.HttpsError('invalid-argument', 'Missing required fields');
+    const { inviteId } = data || {};
+    if (typeof inviteId !== 'string' || !inviteId) {
+      throw new functions.https.HttpsError('invalid-argument', 'Missing invite');
     }
 
-    // Verify the invite exists and belongs to the calling user's org
+    // Everything in the email comes from the stored invite and org, never from
+    // the caller, so this can't be used to send arbitrary text to arbitrary people.
     const inviteRef  = admin.firestore().doc(`orgInvites/${inviteId}`);
     const inviteSnap = await inviteRef.get();
-    if (!inviteSnap.exists()) throw new functions.https.HttpsError('not-found', 'Invite not found');
-    if (inviteSnap.data().invitedBy !== context.auth.uid) {
+    if (!inviteSnap.exists) throw new functions.https.HttpsError('not-found', 'Invite not found');
+    const invite = inviteSnap.data();
+    if (invite.invitedBy !== context.auth.uid) {
       throw new functions.https.HttpsError('permission-denied', 'Not your invite');
     }
+    if (invite.status !== 'pending') {
+      throw new functions.https.HttpsError('failed-precondition', 'This invite is no longer pending');
+    }
 
-    const inviteUrl = `${APP_URL}/join?invite=${inviteId}`;
+    // The inviter must still be an owner/admin of the org
+    const memberSnap = await admin.firestore().doc(`organizations/${invite.orgId}/members/${context.auth.uid}`).get();
+    if (!memberSnap.exists || !['owner', 'admin'].includes(memberSnap.data().role)) {
+      throw new functions.https.HttpsError('permission-denied', 'You no longer manage this organization');
+    }
+    const orgSnap = await admin.firestore().doc(`organizations/${invite.orgId}`).get();
+    if (!orgSnap.exists) throw new functions.https.HttpsError('not-found', 'Organization not found');
+
+    // At most one email per invite per minute, and a cap per sender
+    if (invite.emailSentAt && Date.now() - invite.emailSentAt < VERIFY_COOLDOWN) {
+      throw new functions.https.HttpsError('resource-exhausted', 'Please wait a minute before resending');
+    }
+    await checkRateLimit(context.auth.uid, 'inviteEmail', 20, 60 * 60 * 1000);
+
+    const email       = String(invite.email || '').toLowerCase();
+    const orgName     = cleanHeader(orgSnap.data().name || invite.orgName || 'an organization');
+    const userDoc     = await admin.firestore().doc(`users/${context.auth.uid}`).get();
+    const inviterName = cleanHeader(userDoc.data()?.name || context.auth.token.name || invite.invitedByEmail || 'Someone', 80);
+    const role        = invite.role;
+    const inviteUrl   = `${APP_URL}/join?invite=${encodeURIComponent(inviteId)}`;
+
     const resend    = new Resend(process.env.RESEND_API_KEY);
     const { error } = await resend.emails.send({
       from:    'Aiden <noreply@aidencare.co>',
       to:      email,
-      subject: `${inviterName || 'Someone'} invited you to join ${orgName} on Aiden`,
+      subject: `${inviterName} invited you to join ${orgName} on Aiden`,
       html:    buildInviteEmail({ inviterName, orgName, role, inviteUrl, toEmail: email }),
-      text:    `${inviterName || 'Someone'} invited you to join ${orgName} on Aiden as ${role}.\n\nAccept your invitation: ${inviteUrl}\n\nThis invitation was sent to ${email}. You'll need to sign in with this address to accept it.`,
+      text:    `${inviterName} invited you to join ${orgName} on Aiden as ${role}.\n\nAccept your invitation: ${inviteUrl}\n\nThis invitation was sent to ${email}. You'll need to sign in with this address to accept it.`,
     });
     if (error) {
       console.error('Resend error (org invite):', error);
       throw new functions.https.HttpsError('internal', 'Could not send invite email');
     }
+    await inviteRef.update({ emailSentAt: Date.now() });
     return { sent: true };
   });
 

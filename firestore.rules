@@ -9,6 +9,9 @@ service cloud.firestore {
     function myEmail() {
       return request.auth.token.email.lower();
     }
+    function emailVerified() {
+      return request.auth.token.email_verified == true;
+    }
     // Aiden staff (role: 'admin' on their user doc, set via Console / Admin SDK)
     function isAdmin() {
       return signedIn()
@@ -21,6 +24,10 @@ service cloud.firestore {
     function isOrgAdminOf(orgId) {
       return signedIn() && exists(memberDoc(orgId))
         && get(memberDoc(orgId)).data.role in ['owner', 'admin'];
+    }
+    function isOrgOwnerOf(orgId) {
+      return signedIn() && exists(memberDoc(orgId))
+        && get(memberDoc(orgId)).data.role == 'owner';
     }
 
     // ── Users ──────────────────────────────────────────────────────────────────
@@ -63,18 +70,23 @@ service cloud.firestore {
       allow read:   if isMember();
       // The creator must name themselves as owner
       allow create: if signedIn() && request.resource.data.ownerId == request.auth.uid;
-      allow update: if isOrgAdminOf(orgId);
+      // Ownership can't be reassigned through a plain update
+      allow update: if isOrgAdminOf(orgId)
+        && request.resource.data.ownerId == resource.data.ownerId;
       allow delete: if isMember() && get(memberDoc(orgId)).data.role == 'owner';
 
       // Shared care data: recipients, appointments, doctors, careChanges,
-      // handoffNotes. All members can read; viewers cannot write.
+      // handoffNotes, shiftCompletions. All members can read; viewers cannot write.
+      // SECURITY: Firestore grants access if ANY matching rule allows it, and this
+      // wildcard also matches members/* and activity/*. Those collections have their
+      // own stricter rules below, so they must be excluded from the write rule here.
       match /{careCollection}/{docId} {
         function canWrite() {
           return signedIn() && exists(memberDoc(orgId))
             && get(memberDoc(orgId)).data.role in ['owner', 'admin', 'caregiver'];
         }
         allow read:  if isMember();
-        allow write: if canWrite();
+        allow write: if canWrite() && !(careCollection in ['members', 'activity']);
       }
 
       // Activity log: all members can read; any member can append their own events.
@@ -97,9 +109,12 @@ service cloud.firestore {
         }
         // Accepting an invite: must reference a pending invite for this org,
         // sent to this user's email, for the same role
+        // The email must be verified, otherwise anyone could sign up with an
+        // invitee's address and join their facility.
         function acceptsInvite() {
           let invite = get(/databases/$(database)/documents/orgInvites/$(request.resource.data.inviteId)).data;
           return isSelf()
+            && emailVerified()
             && invite.orgId == orgId
             && invite.email.lower() == myEmail()
             && invite.status == 'pending'
@@ -108,9 +123,15 @@ service cloud.firestore {
 
         allow read:   if isMember();
         allow create: if isOrgAdminOf(orgId) || isFoundingOwner() || acceptsInvite();
-        allow update: if isOrgAdminOf(orgId);
-        // Admins remove members; a member can remove themselves (leave org)
-        allow delete: if isOrgAdminOf(orgId) || isSelf();
+        // Only an owner can change an owner or hand out the owner role
+        allow update: if isOrgOwnerOf(orgId)
+          || (isOrgAdminOf(orgId)
+              && resource.data.role != 'owner'
+              && request.resource.data.role != 'owner');
+        // Admins remove non-owner members; a member can remove themselves (leave org)
+        allow delete: if isOrgOwnerOf(orgId)
+          || (isOrgAdminOf(orgId) && resource.data.role != 'owner')
+          || isSelf();
       }
     }
 
@@ -124,27 +145,48 @@ service cloud.firestore {
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.expiresAt is timestamp
         && request.resource.data.expiresAt <= request.time + duration.value(31, 'd');
-      allow update, delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+      // Owner can edit or revoke, but can't re-parent the link or extend it past 31 days
+      allow update: if signedIn() && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt <= request.time + duration.value(31, 'd');
+      allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
     }
 
     // ── Org invites ────────────────────────────────────────────────────────────
     match /orgInvites/{inviteId} {
-      // Only an org's owners/admins can invite people to it
-      allow create: if isOrgAdminOf(request.resource.data.orgId);
+      // Only an org's owners/admins can invite people, as a non-owner role, and
+      // only as a fresh pending invite from themselves.
+      allow create: if isOrgAdminOf(request.resource.data.orgId)
+        && request.resource.data.status == 'pending'
+        && request.resource.data.role in ['admin', 'caregiver', 'viewer']
+        && request.resource.data.invitedBy == request.auth.uid;
 
-      // Pending invites: readable unauthenticated so the /join page can show
-      // org name + role before the user logs in. Only 'pending' invites are
-      // exposed this way — accepted/cancelled ones stay private.
-      // Signed-in users: also allow reading their own invites and org admins
-      // reading invites they manage.
-      allow read: if resource.data.status == 'pending'
+      // A single pending invite can be fetched by ID without signing in (the
+      // /join page shows org name + role first). Invite IDs are unguessable.
+      // Listing is NOT allowed unauthenticated: that would expose every pending
+      // invite's email, org and role.
+      allow get: if resource.data.status == 'pending'
         || (signedIn() && (
           resource.data.email == myEmail() || isOrgAdminOf(resource.data.orgId)
         ));
+      allow list: if signedIn() && (
+        (emailVerified() && resource.data.email == myEmail())
+        || isOrgAdminOf(resource.data.orgId)
+      );
 
-      // The invited person accepts; org admins cancel
+      // The invitee may only flip their own pending invite to 'accepted';
+      // org admins may only cancel. No other field can change, so an invite
+      // can't be re-pointed at another org or role.
       allow update: if signedIn() && (
-        resource.data.email == myEmail() || isOrgAdminOf(resource.data.orgId)
+        (emailVerified()
+          && resource.data.email == myEmail()
+          && resource.data.status == 'pending'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'acceptedAt'])
+          && request.resource.data.status == 'accepted')
+        || (isOrgAdminOf(resource.data.orgId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+          && request.resource.data.status == 'cancelled')
       );
       allow delete: if signedIn() && isOrgAdminOf(resource.data.orgId);
     }
