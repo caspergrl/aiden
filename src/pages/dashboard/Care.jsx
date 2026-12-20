@@ -1781,6 +1781,13 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
             <p style={{ fontSize: 12, fontWeight: 500, color: col, marginBottom: 4 }}>{r.relationship}</p>
             <h2 style={{ fontFamily: serif, fontSize: 26, color: C.text, marginBottom: 4, display: 'flex', alignItems: 'center', gap: 10 }}>{r.name}{r.isSample && <span style={{ ...SAMPLE_BADGE_STYLE, fontFamily: 'inherit' }}>Sample data</span>}</h2>
             <p style={{ fontSize: 13, color: C.muted }}>{(calcAge(r.birthdate) ?? r.age) ? `Age ${calcAge(r.birthdate) ?? r.age}` : ''}{(calcAge(r.birthdate) ?? r.age) && (r.email || r.phone) ? ' · ' : ''}{r.email || r.phone || ''}</p>
+            {(r.room || r.emergencyContacts?.length > 0) && (
+              <p style={{ fontSize: 12, color: C.muted, marginTop: 4 }}>
+                {r.room && `Room ${r.room}`}
+                {r.room && r.emergencyContacts?.length > 0 && ' · '}
+                {r.emergencyContacts?.length > 0 && `Emergency contact: ${r.emergencyContacts.map(c => [c.name, c.relationship && `(${c.relationship})`, c.phone].filter(Boolean).join(' ')).join('; ')}`}
+              </p>
+            )}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
               {(r.insurancePlans || []).map(p => {
                 const info = INSURANCE_INFO[p];

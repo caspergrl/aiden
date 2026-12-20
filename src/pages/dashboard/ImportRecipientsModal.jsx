@@ -7,7 +7,7 @@ import { C, serif } from '../../theme';
 const FIELDS = [
   { key: 'name',          label: 'Full name',              required: true },
   { key: 'nickname',      label: 'Preferred name / nickname' },
-  { key: 'dob',           label: 'Date of birth' },
+  { key: 'dob',           label: 'Date of birth (used to tell same-name residents apart)' },
   { key: 'room',          label: 'Room / unit number' },
   { key: 'conditions',    label: 'Conditions (comma-separated)' },
   { key: 'allergies',     label: 'Allergies (comma-separated)' },
@@ -48,6 +48,33 @@ function normalizeName(name) {
   return (name || '').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
+// Returns { value: 'YYYY-MM-DD' } | { value: null } (blank) | { invalid: true }.
+// Slash dates are read as US month/day/year unless the first number can only be a day.
+// Two-digit years are rejected: for residents "38" could mean 1938 or 2038.
+function parseDob(raw) {
+  const s = (raw || '').trim();
+  if (!s) return { value: null };
+  let y, m, d, mt;
+  if ((mt = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) {
+    y = +mt[1]; m = +mt[2]; d = +mt[3];
+  } else if ((mt = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/))) {
+    const a = +mt[1], b = +mt[2]; y = +mt[3];
+    if (a > 12 && b <= 12) { d = a; m = b; } else { m = a; d = b; }
+  } else if (/\d{4}/.test(s) && !isNaN(Date.parse(s))) {
+    const t = new Date(s); y = t.getFullYear(); m = t.getMonth() + 1; d = t.getDate();
+  } else {
+    return { invalid: true };
+  }
+  const dt = new Date(y, m - 1, d);
+  const real = dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+  if (!real || y < 1900 || dt > new Date()) return { invalid: true };
+  return { value: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` };
+}
+
+const splitList = raw => raw.split(/,|;/).map(s => s.trim()).filter(Boolean);
+
+// Only fields that were mapped AND had a value are present on the result, so an
+// unmapped or blank column can never overwrite what is already on file.
 function parseRow(row, mapping) {
   const get = key => {
     const col = mapping[key];
@@ -57,23 +84,113 @@ function parseRow(row, mapping) {
   const name = get('name');
   if (!name) return null;
 
-  const condRaw = get('conditions');
-  const algRaw  = get('allergies');
+  const r = { name, warnings: [] };
+  if (get('nickname')) r.nickname = get('nickname');
+  if (get('room'))     r.room     = get('room');
+  if (get('notes'))    r.notes    = get('notes');
+  if (get('conditions')) r.conditions = splitList(get('conditions'));
+  if (get('allergies'))  r.allergies  = splitList(get('allergies'));
 
-  return {
-    name,
-    nickname:   get('nickname') || null,
-    dob:        get('dob')      || null,
-    room:       get('room')     || null,
-    conditions: condRaw ? condRaw.split(/,|;/).map(s => s.trim()).filter(Boolean) : [],
-    allergies:  algRaw  ? algRaw.split(/,|;/).map(s => s.trim()).filter(Boolean)  : [],
-    notes:      get('notes')    || null,
-    emergencyContacts: get('ecName') ? [{
+  const dob = parseDob(get('dob'));
+  if (dob.value) r.birthdate = dob.value;
+  if (dob.invalid) r.warnings.push(`Date of birth "${get('dob')}" not recognised — imported without it`);
+
+  if (get('ecName')) {
+    r.emergencyContacts = [{
       name:         get('ecName'),
       phone:        get('ecPhone')        || '',
       relationship: get('ecRelationship') || '',
-    }] : [],
+    }];
+  }
+  return r;
+}
+
+// Residents the app has never seen need every field the UI reads to exist.
+function toNewRecord(r) {
+  const { warnings: _w, ...fields } = r;
+  return {
+    relationship: 'Resident',
+    nickname: r.name.split(' ')[0],
+    photo: null, email: '', phone: '',
+    conditions: [], allergies: [], medications: [], insurancePlans: [],
+    importantNumbers: [],
+    ...fields,
   };
+}
+
+const sameText = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase();
+
+function unionList(existing = [], incoming = []) {
+  const out = [...existing];
+  incoming.forEach(v => { if (!out.some(e => sameText(e, v))) out.push(v); });
+  return out;
+}
+
+// What an update would change. Never removes anything and never overwrites an
+// existing date of birth; lists are merged, notes are appended.
+function buildUpdate(r, existing) {
+  const u = {};
+  if (r.nickname && !sameText(r.nickname, existing.nickname)) u.nickname = r.nickname;
+  if (r.birthdate && !existing.birthdate) u.birthdate = r.birthdate;
+  if (r.room && r.room !== existing.room) u.room = r.room;
+
+  if (r.conditions) {
+    const merged = unionList(existing.conditions, r.conditions);
+    if (merged.length !== (existing.conditions || []).length) u.conditions = merged;
+  }
+  if (r.allergies) {
+    const merged = unionList(existing.allergies, r.allergies);
+    if (merged.length !== (existing.allergies || []).length) u.allergies = merged;
+  }
+  if (r.notes && !(existing.notes || '').toLowerCase().includes(r.notes.toLowerCase())) {
+    u.notes = existing.notes ? `${existing.notes}\n\n${r.notes}` : r.notes;
+  }
+  if (r.emergencyContacts) {
+    const have = existing.emergencyContacts || [];
+    const fresh = r.emergencyContacts.filter(c => !have.some(h => sameText(h.name, c.name) && (h.phone || '') === (c.phone || '')));
+    if (fresh.length) u.emergencyContacts = [...have, ...fresh];
+  }
+  return u;
+}
+
+const UPDATE_LABELS = {
+  nickname: 'preferred name', birthdate: 'date of birth', room: 'room', conditions: 'conditions',
+  allergies: 'allergies', notes: 'notes', emergencyContacts: 'emergency contact',
+};
+
+// One shared plan used by the preview and the import, so they can never disagree.
+//   new      - nobody on file with this name (or only people with a different DOB)
+//   match    - same name AND same date of birth
+//   possible - same name, but a date of birth is missing on one side, so we can't be sure
+//   infile   - repeated earlier in this same file
+function buildPlan(rows, mapping, existingRecipients) {
+  const byName = new Map();
+  existingRecipients.forEach(e => {
+    const k = normalizeName(e.name);
+    byName.set(k, [...(byName.get(k) || []), e]);
+  });
+  const seen = new Set();
+  const items = [];
+  let noName = 0;
+  rows.forEach(row => {
+    const r = parseRow(row, mapping);
+    if (!r) { noName++; return; }
+    const key = `${normalizeName(r.name)}|${r.birthdate || ''}`;
+    let status = 'new', existing = null;
+    if (seen.has(key)) {
+      status = 'infile';
+    } else {
+      seen.add(key);
+      const cands = byName.get(normalizeName(r.name)) || [];
+      const exact = r.birthdate && cands.find(c => c.birthdate === r.birthdate);
+      const unsure = cands.find(c => !c.birthdate || !r.birthdate);
+      if (exact)       { status = 'match';    existing = exact; }
+      else if (unsure) { status = 'possible'; existing = unsure; }
+    }
+    const changes = existing ? buildUpdate(r, existing) : null;
+    items.push({ id: items.length, r, status, existing, changes });
+  });
+  return { items, noName };
 }
 
 // ── Shared styles ─────────────────────────────────────────────────────────────
@@ -216,18 +333,22 @@ function StepMap({ headers, initialMapping, onChange }) {
 }
 
 // ── Resident row card ─────────────────────────────────────────────────────────
-function ResidentRow({ r, isDuplicate, action, onToggleAction, existingMatch }) {
-  const avatarBg  = isDuplicate ? '#fef3c7' : C.roseLight;
-  const avatarCol = isDuplicate ? '#92400e' : C.roseDark;
-  const isSkipped = isDuplicate && action === 'skip';
+function ResidentRow({ item, action, onToggleAction }) {
+  const { r, status, existing, changes } = item;
+  const isDup = status === 'match' || status === 'possible';
+  const changeKeys = changes ? Object.keys(changes) : [];
+  const upToDate = isDup && changeKeys.length === 0;
+  const isSkipped = isDup && action !== 'update';
+  const avatarBg  = isDup ? '#fef3c7' : C.roseLight;
+  const avatarCol = isDup ? '#92400e' : C.roseDark;
 
   return (
     <div style={{
       display: 'flex', alignItems: 'center', gap: 12,
       padding: '10px 14px', borderRadius: 10,
-      background: isSkipped ? '#fafafa' : isDuplicate ? '#fffbeb' : C.bgWarm,
-      border: `1px solid ${isDuplicate ? '#fde68a' : 'transparent'}`,
-      opacity: isSkipped ? 0.55 : 1,
+      background: isSkipped ? '#fafafa' : isDup ? '#fffbeb' : C.bgWarm,
+      border: `1px solid ${isDup ? '#fde68a' : 'transparent'}`,
+      opacity: isSkipped ? 0.7 : 1,
     }}>
       <div style={{ width: 32, height: 32, borderRadius: '50%', background: avatarBg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
         <span style={{ fontSize: 11, fontWeight: 800, color: avatarCol }}>
@@ -237,20 +358,30 @@ function ResidentRow({ r, isDuplicate, action, onToggleAction, existingMatch }) 
       <div style={{ flex: 1, minWidth: 0 }}>
         <p style={{ fontSize: 13, fontWeight: 700, color: C.text }}>{r.name}</p>
         <p style={{ fontSize: 11, color: C.muted }}>
-          {[r.room && `Room ${r.room}`, r.dob, r.conditions?.slice(0,2).join(', ')].filter(Boolean).join(' · ')}
+          {[r.room && `Room ${r.room}`, r.birthdate, r.conditions?.slice(0,2).join(', ')].filter(Boolean).join(' · ')}
         </p>
-        {isDuplicate && existingMatch && (
-          <p style={{ fontSize: 11, color: '#92400e', marginTop: 1 }}>
-            Already in Aiden{existingMatch.room ? ` · Room ${existingMatch.room}` : ''}
+        {status === 'match' && (
+          <p style={{ fontSize: 11, color: '#92400e', marginTop: 1 }}>Already in Aiden · same name and date of birth</p>
+        )}
+        {status === 'possible' && (
+          <p style={{ fontSize: 11, color: '#b45309', marginTop: 1, fontWeight: 600 }}>
+            Same name is already in Aiden{existing?.birthdate ? ` (born ${existing.birthdate})` : ''} — {existing?.birthdate ? 'this file has no date of birth' : 'no date of birth on file'} to confirm it's the same person
           </p>
         )}
+        {isDup && !upToDate && (
+          <p style={{ fontSize: 11, color: C.muted, marginTop: 1 }}>Update would add: {changeKeys.map(k => UPDATE_LABELS[k] || k).join(', ')}</p>
+        )}
+        {upToDate && <p style={{ fontSize: 11, color: C.mutedLight, marginTop: 1 }}>Nothing new to add</p>}
+        {r.warnings.map((w, i) => (
+          <p key={i} style={{ fontSize: 11, color: '#b45309', marginTop: 1, display: 'flex', gap: 4, alignItems: 'center' }}><AlertCircle size={11} /> {w}</p>
+        ))}
       </div>
-      {r.emergencyContacts?.[0] && !isDuplicate && (
+      {r.emergencyContacts?.[0] && !isDup && (
         <span style={{ fontSize: 11, color: C.mutedLight, flexShrink: 0 }}>EC: {r.emergencyContacts[0].name}</span>
       )}
-      {isDuplicate && (
+      {isDup && !upToDate && (
         <button
-          onClick={() => onToggleAction(r.name)}
+          onClick={() => onToggleAction(item.id)}
           style={{
             flexShrink: 0, display: 'flex', alignItems: 'center', gap: 5,
             padding: '5px 10px', borderRadius: 8, border: 'none', cursor: 'pointer',
@@ -270,46 +401,62 @@ function ResidentRow({ r, isDuplicate, action, onToggleAction, existingMatch }) 
 }
 
 // ── Step 3: Preview & import ──────────────────────────────────────────────────
-function StepPreview({ rows, mapping, existingRecipients, importing, result, duplicateActions, onToggleDuplicateAction }) {
-  const parsed  = rows.map(r => parseRow(r, mapping)).filter(Boolean);
-  const noName  = rows.length - parsed.length;
-  const existing = new Map(existingRecipients.map(r => [normalizeName(r.name), r]));
-
-  const newRows  = parsed.filter(r => !existing.has(normalizeName(r.name)));
-  const dupRows  = parsed.filter(r =>  existing.has(normalizeName(r.name)));
-  const toUpdate = dupRows.filter(r => duplicateActions[normalizeName(r.name)] === 'update');
-  const toSkip   = dupRows.filter(r => duplicateActions[normalizeName(r.name)] !== 'update');
+function StepPreview({ plan, importing, result, duplicateActions, onToggleDuplicateAction, onSetAll }) {
+  const { items, noName } = plan;
+  const newItems  = items.filter(i => i.status === 'new');
+  const dupItems  = items.filter(i => i.status === 'match' || i.status === 'possible');
+  const inFile    = items.filter(i => i.status === 'infile');
+  const updatable = dupItems.filter(i => Object.keys(i.changes).length > 0);
+  const toUpdate  = updatable.filter(i => duplicateActions[i.id] === 'update');
+  const toSkip    = dupItems.length - toUpdate.length;
 
   if (result) {
     return (
       <div style={{ textAlign: 'center', padding: '32px 0' }}>
-        <div style={{ width: 56, height: 56, borderRadius: '50%', background: '#dcfce7', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
-          <Check size={26} color="#16a34a" />
+        <div style={{ width: 56, height: 56, borderRadius: '50%', background: result.failed.length ? '#fef3c7' : '#dcfce7', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
+          {result.failed.length ? <AlertCircle size={26} color="#b45309" /> : <Check size={26} color="#16a34a" />}
         </div>
-        <p style={{ fontSize: 20, fontWeight: 800, color: C.text, fontFamily: serif }}>Import complete</p>
+        <p style={{ fontSize: 20, fontWeight: 800, color: C.text, fontFamily: serif }}>
+          {result.failed.length ? 'Import finished with problems' : 'Import complete'}
+        </p>
         <p style={{ fontSize: 14, color: C.muted, marginTop: 8, lineHeight: 1.6 }}>
           {result.added > 0 && <>{result.added} new resident{result.added !== 1 ? 's' : ''} added.<br /></>}
           {result.updated > 0 && <>{result.updated} existing resident{result.updated !== 1 ? 's' : ''} updated.<br /></>}
-          {result.skipped > 0 && <span style={{ color: C.mutedLight }}>{result.skipped} duplicate{result.skipped !== 1 ? 's' : ''} skipped.</span>}
+          {result.skipped > 0 && <span style={{ color: C.mutedLight }}>{result.skipped} skipped.<br /></span>}
         </p>
+        {result.failed.length > 0 && (
+          <div style={{ marginTop: 14, textAlign: 'left', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 12, padding: '12px 16px' }}>
+            <p style={{ fontSize: 13, fontWeight: 700, color: '#b91c1c', marginBottom: 6 }}>
+              {result.failed.length} could not be saved — nothing was changed for:
+            </p>
+            <p style={{ fontSize: 12, color: '#7f1d1d', lineHeight: 1.6 }}>{result.failed.join(', ')}</p>
+            <p style={{ fontSize: 12, color: '#7f1d1d', marginTop: 6 }}>Check that you have permission to add residents, then import the file again — residents already added will be recognised and skipped.</p>
+          </div>
+        )}
       </div>
     );
   }
 
-  const totalAction = newRows.length + toUpdate.length;
+  const totalAction = newItems.length + toUpdate.length;
 
   return (
     <div>
       {/* Stat tiles */}
       <div style={{ display: 'flex', gap: 10, marginBottom: 20, flexWrap: 'wrap' }}>
         <div style={{ flex: 1, minWidth: 100, background: C.bgWarm, borderRadius: 12, padding: '12px 16px', textAlign: 'center' }}>
-          <p style={{ fontSize: 22, fontWeight: 800, color: C.text }}>{newRows.length}</p>
+          <p style={{ fontSize: 22, fontWeight: 800, color: C.text }}>{newItems.length}</p>
           <p style={{ fontSize: 11, color: C.muted, fontWeight: 600 }}>new residents</p>
         </div>
-        {dupRows.length > 0 && (
+        {dupItems.length > 0 && (
           <div style={{ flex: 1, minWidth: 100, background: '#fffbeb', borderRadius: 12, padding: '12px 16px', textAlign: 'center' }}>
-            <p style={{ fontSize: 22, fontWeight: 800, color: '#92400e' }}>{dupRows.length}</p>
+            <p style={{ fontSize: 22, fontWeight: 800, color: '#92400e' }}>{dupItems.length}</p>
             <p style={{ fontSize: 11, color: '#a16207', fontWeight: 600 }}>already in Aiden</p>
+          </div>
+        )}
+        {inFile.length > 0 && (
+          <div style={{ flex: 1, minWidth: 100, background: '#fffbeb', borderRadius: 12, padding: '12px 16px', textAlign: 'center' }}>
+            <p style={{ fontSize: 22, fontWeight: 800, color: '#92400e' }}>{inFile.length}</p>
+            <p style={{ fontSize: 11, color: '#a16207', fontWeight: 600 }}>repeated in file</p>
           </div>
         )}
         {noName > 0 && (
@@ -320,60 +467,63 @@ function StepPreview({ rows, mapping, existingRecipients, importing, result, dup
         )}
       </div>
 
-      {parsed.length === 0 ? (
+      {items.length === 0 ? (
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', color: '#b91c1c', fontSize: 13 }}>
           <AlertCircle size={14} /> No valid rows found. Make sure "Full name" is mapped to a column with data.
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
 
+          {inFile.length > 0 && (
+            <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10, padding: '10px 14px', fontSize: 12, color: '#92400e', lineHeight: 1.5 }}>
+              {inFile.length} row{inFile.length !== 1 ? 's' : ''} repeat{inFile.length === 1 ? 's' : ''} a name and date of birth that appears earlier in this file ({inFile.slice(0, 3).map(i => i.r.name).join(', ')}{inFile.length > 3 ? '…' : ''}) and will be skipped. If these are different people, add a date of birth column and import again.
+            </div>
+          )}
+
           {/* New residents */}
-          {newRows.length > 0 && (
+          {newItems.length > 0 && (
             <div>
               <p style={{ fontSize: 11, fontWeight: 700, color: C.muted, letterSpacing: 0.6, textTransform: 'uppercase', marginBottom: 8 }}>
-                New — will be added ({newRows.length})
+                New — will be added ({newItems.length})
               </p>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 260, overflowY: 'auto' }}>
-                {newRows.slice(0, 50).map((r, i) => (
-                  <ResidentRow key={i} r={r} isDuplicate={false} />
-                ))}
-                {newRows.length > 50 && (
-                  <p style={{ fontSize: 12, color: C.muted, textAlign: 'center', paddingTop: 4 }}>… and {newRows.length - 50} more</p>
+                {newItems.slice(0, 50).map(i => <ResidentRow key={i.id} item={i} />)}
+                {newItems.length > 50 && (
+                  <p style={{ fontSize: 12, color: C.muted, textAlign: 'center', paddingTop: 4 }}>… and {newItems.length - 50} more</p>
                 )}
               </div>
             </div>
           )}
 
-          {/* Duplicates */}
-          {dupRows.length > 0 && (
+          {/* Already in Aiden */}
+          {dupItems.length > 0 && (
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <p style={{ fontSize: 11, fontWeight: 700, color: '#92400e', letterSpacing: 0.6, textTransform: 'uppercase' }}>
-                  Already in Aiden ({dupRows.length})
+                  Already in Aiden ({dupItems.length})
                 </p>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <button
-                    onClick={() => dupRows.forEach(r => { if (duplicateActions[normalizeName(r.name)] !== 'update') onToggleDuplicateAction(r.name); })}
-                    style={{ fontSize: 11, fontWeight: 700, color: '#15803d', background: '#dcfce7', border: 'none', borderRadius: 7, padding: '4px 10px', cursor: 'pointer' }}>
-                    Update all
-                  </button>
-                  <button
-                    onClick={() => dupRows.forEach(r => { if (duplicateActions[normalizeName(r.name)] === 'update') onToggleDuplicateAction(r.name); })}
-                    style={{ fontSize: 11, fontWeight: 700, color: C.muted, background: '#f3f4f6', border: 'none', borderRadius: 7, padding: '4px 10px', cursor: 'pointer' }}>
-                    Skip all
-                  </button>
-                </div>
+                {updatable.length > 0 && (
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button onClick={() => onSetAll(updatable.filter(i => i.status === 'match').map(i => i.id), 'update')}
+                      style={{ fontSize: 11, fontWeight: 700, color: '#15803d', background: '#dcfce7', border: 'none', borderRadius: 7, padding: '4px 10px', cursor: 'pointer' }}>
+                      Update confirmed matches
+                    </button>
+                    <button onClick={() => onSetAll(updatable.map(i => i.id), 'skip')}
+                      style={{ fontSize: 11, fontWeight: 700, color: C.muted, background: '#f3f4f6', border: 'none', borderRadius: 7, padding: '4px 10px', cursor: 'pointer' }}>
+                      Skip all
+                    </button>
+                  </div>
+                )}
               </div>
               <p style={{ fontSize: 12, color: '#a16207', marginBottom: 10 }}>
-                These names already exist. By default they're skipped — toggle individual rows to update them instead.
+                Updating only adds what's missing — it never removes or overwrites anything already on file. Everything here is skipped unless you choose Update.
               </p>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 260, overflowY: 'auto' }}>
-                {dupRows.map((r, i) => (
+                {dupItems.map(i => (
                   <ResidentRow
-                    key={i} r={r} isDuplicate
-                    action={duplicateActions[normalizeName(r.name)] || 'skip'}
+                    key={i.id} item={i}
+                    action={duplicateActions[i.id] || 'skip'}
                     onToggleAction={onToggleDuplicateAction}
-                    existingMatch={existing.get(normalizeName(r.name))}
                   />
                 ))}
               </div>
@@ -392,9 +542,9 @@ function StepPreview({ rows, mapping, existingRecipients, importing, result, dup
       {/* Summary of what will happen */}
       {!importing && totalAction > 0 && (
         <div style={{ marginTop: 16, background: C.bgWarm, borderRadius: 10, padding: '10px 14px', fontSize: 12, color: C.muted }}>
-          Will add <strong style={{ color: C.text }}>{newRows.length}</strong> new
+          Will add <strong style={{ color: C.text }}>{newItems.length}</strong> new
           {toUpdate.length > 0 && <> and update <strong style={{ color: C.text }}>{toUpdate.length}</strong> existing</>}
-          {toSkip.length > 0 && <>, skip <strong>{toSkip.length}</strong> duplicate{toSkip.length !== 1 ? 's' : ''}</>}.
+          {toSkip > 0 && <>, skip <strong>{toSkip}</strong> already in Aiden</>}.
         </div>
       )}
     </div>
@@ -411,72 +561,71 @@ export default function ImportRecipientsModal({ onClose, onImport, onUpdate, exi
   const [mapping, setMapping] = useState({});
   const [importing, setImporting] = useState(false);
   const [result, setResult]   = useState(null);
-  // { normalizedName: 'skip' | 'update' }
+  // { planItemId: 'update' }  — anything not listed is skipped
   const [duplicateActions, setDuplicateActions] = useState({});
 
   function onParsed({ rows, headers }) {
     setRows(rows);
     setHeaders(headers);
-    const detected = autoDetect(headers);
-    setMapping(detected);
-    // Pre-populate duplicate actions: default all to 'skip'
-    const parsed = rows.map(r => {
-      const get = key => { const col = detected[key]; return col ? (r[col] || '').trim() : ''; };
-      return get('name');
-    }).filter(Boolean);
-    const existingNames = new Set(existingRecipients.map(r => normalizeName(r.name)));
-    const initActions = {};
-    parsed.forEach(name => {
-      if (existingNames.has(normalizeName(name))) initActions[normalizeName(name)] = 'skip';
-    });
-    setDuplicateActions(initActions);
+    setMapping(autoDetect(headers));
+    setDuplicateActions({});
     setStep(1);
   }
 
-  function toggleDuplicateAction(name) {
-    const key = normalizeName(name);
-    setDuplicateActions(prev => ({ ...prev, [key]: prev[key] === 'update' ? 'skip' : 'update' }));
+  function changeMapping(m) {
+    setMapping(m);
+    setDuplicateActions({}); // plan item ids change with the mapping
   }
 
-  const parsed = rows.map(r => parseRow(r, mapping)).filter(Boolean);
-  const existingMap = new Map(existingRecipients.map(r => [normalizeName(r.name), r]));
-  const newRows  = parsed.filter(r => !existingMap.has(normalizeName(r.name)));
-  const dupRows  = parsed.filter(r =>  existingMap.has(normalizeName(r.name)));
-  const toUpdate = dupRows.filter(r => duplicateActions[normalizeName(r.name)] === 'update');
-  const totalAction = newRows.length + toUpdate.length;
+  const plan = buildPlan(rows, mapping, existingRecipients);
+  const newItems  = plan.items.filter(i => i.status === 'new');
+  const dupItems  = plan.items.filter(i => i.status === 'match' || i.status === 'possible');
+  const toUpdate  = dupItems.filter(i => duplicateActions[i.id] === 'update' && Object.keys(i.changes).length > 0);
+  const totalAction = newItems.length + toUpdate.length;
+
+  function toggleDuplicateAction(id) {
+    setDuplicateActions(prev => ({ ...prev, [id]: prev[id] === 'update' ? 'skip' : 'update' }));
+  }
+  function setAll(ids, action) {
+    setDuplicateActions(prev => {
+      const next = { ...prev };
+      ids.forEach(id => { next[id] = action; });
+      return next;
+    });
+  }
 
   const canNext = () => {
     if (step === 1) return !!mapping.name;
-    if (step === 2) return parsed.length > 0 && totalAction > 0 && !importing && !result;
+    if (step === 2) return plan.items.length > 0 && totalAction > 0 && !importing && !result;
     return false;
   };
 
+  // A write only counts as done if the app confirms it; anything else is reported.
+  async function attempt(fn) {
+    try { return (await fn()) !== false; } catch { return false; }
+  }
+
   async function doImport() {
     setImporting(true);
-    let added = 0, updated = 0, skipped = 0;
+    let added = 0, updated = 0;
+    const failed = [];
 
-    for (const r of newRows) {
-      try { await onImport(r); added++; } catch {}
+    for (const item of newItems) {
+      (await attempt(() => onImport(toNewRecord(item.r)))) ? added++ : failed.push(item.r.name);
+    }
+    for (const item of toUpdate) {
+      if (!onUpdate) { failed.push(item.r.name); continue; }
+      (await attempt(() => onUpdate(item.existing.id, item.changes))) ? updated++ : failed.push(item.r.name);
     }
 
-    for (const r of toUpdate) {
-      const existing = existingMap.get(normalizeName(r.name));
-      if (existing && onUpdate) {
-        try { await onUpdate(existing.id, r); updated++; } catch {}
-      } else if (existing) {
-        skipped++;
-      }
-    }
-
-    skipped += dupRows.length - toUpdate.length;
-
-    setResult({ added, updated, skipped });
+    const skipped = plan.items.length - newItems.length - toUpdate.length;
+    setResult({ added, updated, skipped, failed });
     setImporting(false);
   }
 
   const previewLabel = result
     ? 'Done!'
-    : `Preview — ${newRows.length} new${toUpdate.length > 0 ? `, ${toUpdate.length} update` : ''}`;
+    : `Preview — ${newItems.length} new${toUpdate.length > 0 ? `, ${toUpdate.length} update` : ''}`;
 
   return (
     <div style={overlay} onClick={e => { if (e.target === e.currentTarget && !importing) onClose(); }}>
@@ -513,14 +662,14 @@ export default function ImportRecipientsModal({ onClose, onImport, onUpdate, exi
         {/* Body */}
         <div style={body}>
           {step === 0 && <StepUpload onParsed={onParsed} />}
-          {step === 1 && <StepMap headers={headers} initialMapping={mapping} onChange={m => { setMapping(m); }} />}
+          {step === 1 && <StepMap headers={headers} initialMapping={mapping} onChange={changeMapping} />}
           {step === 2 && (
             <StepPreview
-              rows={rows} mapping={mapping}
-              existingRecipients={existingRecipients}
+              plan={plan}
               importing={importing} result={result}
               duplicateActions={duplicateActions}
               onToggleDuplicateAction={toggleDuplicateAction}
+              onSetAll={setAll}
             />
           )}
         </div>
@@ -542,8 +691,8 @@ export default function ImportRecipientsModal({ onClose, onImport, onUpdate, exi
                 <button onClick={doImport} style={{ ...btn(true), opacity: (canNext() && !importing) ? 1 : 0.4, cursor: (canNext() && !importing) ? 'pointer' : 'default' }} disabled={!canNext() || importing}>
                   <Users size={14} />
                   {toUpdate.length > 0
-                    ? `Import ${newRows.length} + update ${toUpdate.length}`
-                    : `Import ${newRows.length} resident${newRows.length !== 1 ? 's' : ''}`
+                    ? `Import ${newItems.length} + update ${toUpdate.length}`
+                    : `Import ${newItems.length} resident${newItems.length !== 1 ? 's' : ''}`
                   }
                 </button>
               )}

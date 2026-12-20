@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   collection, doc, getDocs, getDoc, addDoc, updateDoc,
-  deleteDoc, setDoc, writeBatch, serverTimestamp,
+  deleteDoc, setDoc, writeBatch, serverTimestamp, deleteField,
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import DashboardLayout from './dashboard/DashboardLayout';
@@ -196,38 +196,69 @@ export default function Dashboard() {
   }
 
   // ── Recipients ────────────────────────────────────────────────────────────────
+  // A sample resident is only auto-removed while it is untouched: once anyone
+  // has attached an appointment, care change or handoff note to it, it stays.
+  function sampleInUse(id) {
+    return appointments.some(a => a.recipientId === id)
+      || changes.some(c => c.recipientId === id)
+      || handoffNotes.some(n => n.recipientId === id);
+  }
+
+  // Resolves true only when Firestore confirmed the write, so bulk callers
+  // (CSV import) can report failures honestly.
   async function addRecipient(data) {
     if (!org && recipients.length >= PERSONAL_RECIPIENT_LIMIT) {
       setSaveError(`Individual accounts can have up to ${PERSONAL_RECIPIENT_LIMIT} care recipients. Upgrade to a Business account in Account Settings to add more.`);
-      return;
+      return false;
     }
-    // Optimistic update first so UI is instant
-    const tempId = `temp_${Date.now()}`;
-    const samples = recipients.filter(r => r.isSample);
-    setRecipients(prev => [...prev.filter(r => !r.isSample), { ...data, id: tempId }]);
-    removeSamples('recipients', samples);
+    // Optimistic update first so UI is instant. Samples stay visible until the
+    // real record is actually saved, so a failed save never deletes them.
+    const tempId = `temp_${crypto.randomUUID()}`;
+    setRecipients(prev => [...prev, { ...data, id: tempId }]);
     try {
       const { id: _localId, ...firestoreData } = data;
       const ref = await addDoc(sharedCol('recipients'), firestoreData);
-      setRecipients(prev => prev.map(r => r.id === tempId ? { ...r, id: ref.id } : r));
+      const removable = recipients.filter(r => r.isSample && !sampleInUse(r.id));
+      setRecipients(prev => prev
+        .map(r => r.id === tempId ? { ...r, id: ref.id } : r)
+        .filter(r => !removable.some(s => s.id === r.id)));
+      removeSamples('recipients', removable);
       logActivity('added', 'recipient', data.name);
+      return true;
     } catch (e) {
       fsError('addRecipient', e);
       setRecipients(prev => prev.filter(r => r.id !== tempId));
+      return false;
     }
   }
   async function updateRecipient(id, data) {
     const prev = recipients.find(r => r.id === id);
-    setRecipients(ps => ps.map(r => r.id === id ? { ...r, ...data } : r));
+    const { id: _localId, ...fields } = data;
+    // Editing a sample makes it a real record, so it must stop being a sample
+    // (otherwise adding the next resident would delete it).
+    const payload = prev?.isSample ? { ...fields, isSample: deleteField() } : fields;
+    setRecipients(ps => ps.map(r => {
+      if (r.id !== id) return r;
+      const next = { ...r, ...fields };
+      if (r.isSample) delete next.isSample;
+      return next;
+    }));
     try {
-      await updateDoc(sharedDoc('recipients', id), data);
-      if (data.assignedTo) {
-        const names = (data.assignedTo || []).map(uid => orgMembers.find(m => m.uid === uid)?.name || uid).join(', ');
+      await updateDoc(sharedDoc('recipients', id), payload);
+      const assignedChanged = fields.assignedTo
+        && JSON.stringify(fields.assignedTo) !== JSON.stringify(prev?.assignedTo || []);
+      if (assignedChanged) {
+        const names = (fields.assignedTo || []).map(uid => orgMembers.find(m => m.uid === uid)?.name || uid).join(', ');
         logActivity('assigned', 'recipient', prev?.name || '', null, names ? `Assigned to: ${names}` : 'Cleared assignments');
       } else {
-        logActivity('updated', 'recipient', prev?.name || data.name || '');
+        logActivity('updated', 'recipient', prev?.name || fields.name || '');
       }
-    } catch (e) { fsError('updateRecipient', e); }
+      return true;
+    } catch (e) {
+      fsError('updateRecipient', e);
+      if (prev) setRecipients(ps => ps.map(r => r.id === id ? prev : r));
+      return false;
+    }
   }
   async function deleteRecipient(id) {
     const r = recipients.find(r => r.id === id);
