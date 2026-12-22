@@ -301,13 +301,14 @@ exports.askAiden = functions
     const { messages = [], conversationId = 'askaiden', skipSave = false, toolConfirmation = null, scopedRecipientId = null } = data;
 
     // Load user context from Firestore
-    const [userDoc, recSnap, apptSnap, docSnap, chgSnap, logSnap] = await Promise.all([
+    const [userDoc, recSnap, apptSnap, docSnap, chgSnap, logSnap, medSnap] = await Promise.all([
       admin.firestore().doc(`users/${uid}`).get(),
       admin.firestore().collection(`users/${uid}/recipients`).get(),
       admin.firestore().collection(`users/${uid}/appointments`).get(),
       admin.firestore().collection(`users/${uid}/doctors`).get(),
       admin.firestore().collection(`users/${uid}/careChanges`).limit(50).get(),
       admin.firestore().collection(`users/${uid}/logistics`).get(),
+      admin.firestore().collection(`users/${uid}/medications`).get(),
     ]);
 
     const userProfile  = userDoc.data() || {};
@@ -316,6 +317,7 @@ exports.askAiden = functions
     const doctors      = docSnap.docs.map(d => ({ id: d.id, ...d.data() }));
     const careChanges  = chgSnap.docs.map(d => ({ id: d.id, ...d.data() }));
     const logistics    = logSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+    const medications  = medSnap.docs.map(d => ({ id: d.id, ...d.data() }));
 
     // Load uploaded document metadata from Storage (non-blocking)
     let uploadedDocs = [];
@@ -386,7 +388,16 @@ exports.askAiden = functions
           if (r.location) lines.push(`Location: ${r.location}`);
           if (r.conditions?.length)  lines.push(`Conditions: ${r.conditions.join(', ')}`);
           if (r.allergies?.length)   lines.push(`Allergies: ${r.allergies.join(', ')}`);
-          if (r.medications?.length) lines.push(`Medications: ${r.medications.join(', ')}`);
+          // Medications live in their own collection; fall back to the old per-recipient
+          // array (strings or objects) for data that hasn't been migrated yet.
+          const medText = m => {
+            const o = typeof m === 'string' ? { name: m } : m;
+            const bits = [o.name, o.dosage, o.frequency].filter(Boolean).join(' ');
+            return o.active === false ? `${bits} (stopped)` : bits;
+          };
+          const myMeds = medications.filter(m => m.recipientId === r.id);
+          const medList = myMeds.length ? myMeds : (Array.isArray(r.medications) ? r.medications : []);
+          if (medList.length) lines.push(`Medications: ${medList.map(medText).filter(Boolean).join('; ')}`);
 
           if (r.insurancePlans?.length) {
             const plans = r.insurancePlans.map(p => PLAN_NAMES[p] || p).join('; ');

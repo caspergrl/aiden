@@ -29,6 +29,7 @@ import {
   getDownloadURL, uploadBytes, deleteObject,
 } from 'firebase/storage';
 import { SAMPLE_BADGE_STYLE } from '../../sampleData';
+import { MED_FREQUENCIES, normMedName, daysUntil, to24h, from24h, toLegacyShape } from '../../medications';
 import { storage } from '../../firebase';
 import ModalFooter from '../../components/ModalFooter';
 import { useFieldErrors, FieldError, errBorder, requiredError, phoneError, emailError, urlError, firstError } from '../../validation';
@@ -453,142 +454,105 @@ function MedNameInput({ value, onChange, customMeds, onAddCustomMed }) {
   );
 }
 
-// ─── Medication builder ─────────────────────────────────────────────────────────
-function MedicationBuilder({ value, onChange }) {
+// ─── Medication editor ──────────────────────────────────────────────────────────
+// Same fields as the mobile app: name, dosage, frequency, times, prescriber,
+// refill date, notes and whether it is currently being taken.
+function useCustomMeds() {
   const { user } = useAuth();
   const [customMeds, setCustomMeds] = useState([]);
-  const [adding, setAdding] = useState(false);
-  const [editingIdx, setEditingIdx] = useState(null); // null = new entry, number = editing existing
-  const [draft, setDraft] = useState({ name: '', dosage: '', frequency: '', instructions: '' });
-
-  // Load saved custom medication names for this user
   useEffect(() => {
     if (!user) return;
     getDoc(doc(db, 'users', user.uid)).then(snap => {
       if (snap.exists()) setCustomMeds(snap.data().customMedications || []);
-    });
+    }).catch(() => {});
   }, [user]);
-
-  async function handleAddCustomMed(name) {
+  async function addCustomMed(name) {
     if (!user || customMeds.includes(name)) return;
     const updated = [...customMeds, name];
     setCustomMeds(updated);
     try { await updateDoc(doc(db, 'users', user.uid), { customMedications: updated }); }
     catch (e) { console.error('Failed to save custom medication:', e); }
   }
+  return { customMeds, addCustomMed };
+}
 
-  function setD(f, v) { setDraft(p => ({ ...p, [f]: v })); }
+function MedicationModal({ initial, onSave, onDelete, onClose }) {
+  const { customMeds, addCustomMed } = useCustomMeds();
+  const [form, setForm] = useState({
+    name: '', dosage: '', frequency: 'Once daily', times: ['8:00 AM'],
+    prescribingDoctor: '', refillDate: '', notes: '', active: true,
+    ...(initial || {}),
+  });
+  const [saving, setSaving] = useState(false);
+  const [confirmDel, setConfirmDel] = useState(false);
+  const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  const times = form.times || [];
+  const { errors, check } = useFieldErrors(sub => ({ name: requiredError(form.name, 'Medication name', sub) }));
+  const freqOptions = MED_FREQUENCIES.includes(form.frequency) || !form.frequency ? MED_FREQUENCIES : [form.frequency, ...MED_FREQUENCIES];
 
-  const [medTried, setMedTried] = useState(false);
-  const medNameErr = requiredError(draft.name, 'Medication name', medTried);
-
-  function openAdd() {
-    setMedTried(false);
-    setDraft({ name: '', dosage: '', frequency: '', instructions: '' });
-    setEditingIdx(null);
-    setAdding(true);
-  }
-
-  function openEdit(i) {
-    const m = value[i];
-    setDraft({
-      name:         typeof m === 'string' ? m  : m.name,
-      dosage:       typeof m === 'string' ? '' : m.dosage,
-      frequency:    typeof m === 'string' ? '' : m.frequency,
-      instructions: typeof m === 'string' ? '' : m.instructions,
+  async function save() {
+    if (!check()) return;
+    setSaving(true);
+    const { id: _id, legacy: _l, recipientId: _r, ...fields } = form;
+    await onSave({
+      ...fields,
+      name: form.name.trim(), dosage: form.dosage.trim(), prescribingDoctor: form.prescribingDoctor.trim(), notes: form.notes.trim(),
+      times: times.filter(Boolean),
     });
-    setEditingIdx(i);
-    setMedTried(false);
-    setAdding(true);
+    setSaving(false);
   }
-
-  function saveMed() {
-    setMedTried(true);
-    if (!draft.name.trim()) return;
-    setMedTried(false);
-    const entry = { name: draft.name.trim(), dosage: draft.dosage.trim(), frequency: draft.frequency.trim(), instructions: draft.instructions.trim() };
-    if (editingIdx !== null) {
-      const updated = [...value];
-      updated[editingIdx] = entry;
-      onChange(updated);
-    } else {
-      onChange([...value, entry]);
-    }
-    setDraft({ name: '', dosage: '', frequency: '', instructions: '' });
-    setEditingIdx(null);
-    setAdding(false);
-  }
-
-  function cancelForm() {
-    setAdding(false);
-    setEditingIdx(null);
-    setDraft({ name: '', dosage: '', frequency: '', instructions: '' });
-  }
-
-  function remove(i) { onChange(value.filter((_, idx) => idx !== i)); }
-  const smInp = { ...inp, fontSize: 13, padding: '8px 12px' };
 
   return (
-    <div>
-      {value.length > 0 && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 10 }}>
-          {value.map((m, i) => {
-            const name         = typeof m === 'string' ? m  : m.name;
-            const dosage       = typeof m === 'string' ? '' : m.dosage;
-            const frequency    = typeof m === 'string' ? '' : m.frequency;
-            const instructions = typeof m === 'string' ? '' : m.instructions;
-            const isBeingEdited = adding && editingIdx === i;
-            return (
-              <div key={i} style={{ background: isBeingEdited ? C.primaryLight : C.bgWarm, border: `1px solid ${isBeingEdited ? C.primary + '40' : 'transparent'}`, borderRadius: 10, padding: '10px 14px', display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-                <div style={{ flex: 1 }}>
-                  <p style={{ fontSize: 14, fontWeight: 700, color: C.text, marginBottom: 2 }}>{name}</p>
-                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                    {dosage       && <span style={{ fontSize: 12, color: C.muted }}>{dosage}</span>}
-                    {frequency    && <span style={{ fontSize: 12, color: C.muted }}>{frequency}</span>}
-                    {instructions && <span style={{ fontSize: 12, color: C.muted, fontStyle: 'italic' }}>{instructions}</span>}
-                  </div>
-                </div>
-                <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
-                  <button onClick={() => openEdit(i)} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4, color: C.mutedLight }}
-                    onMouseEnter={e => e.currentTarget.style.color = C.primary}
-                    onMouseLeave={e => e.currentTarget.style.color = C.mutedLight}>
-                    <Pencil size={13} />
-                  </button>
-                  <button onClick={() => remove(i)} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4, color: C.mutedLight }}
-                    onMouseEnter={e => e.currentTarget.style.color = C.coral}
-                    onMouseLeave={e => e.currentTarget.style.color = C.mutedLight}>
-                    <X size={14} />
-                  </button>
-                </div>
-              </div>
-            );
-          })}
+    <ModalWrap onClose={onClose} maxWidth={500} dismissable={false}>
+      <ModalHeader title={initial ? 'Edit medication' : 'Add medication'} onClose={onClose} dismissable={false} />
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div>{lbl('Medication name *')}
+          <MedNameInput value={form.name} onChange={v => set('name', v)} customMeds={customMeds} onAddCustomMed={addCustomMed} />
+          <FieldError msg={errors.name} />
         </div>
-      )}
-      {adding ? (
-        <div style={{ background: C.bgWarm, borderRadius: 12, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div>{lbl('Medication name *')}
-            <MedNameInput value={draft.name} onChange={v => setD('name', v)} customMeds={customMeds} onAddCustomMed={handleAddCustomMed} />
-            <FieldError msg={medNameErr} />
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div>{lbl('Dosage')}<input value={form.dosage} onChange={e => set('dosage', e.target.value)} placeholder="e.g. 500mg" style={inp} /></div>
+          <div>{lbl('Frequency')}
+            <select value={form.frequency || ''} onChange={e => set('frequency', e.target.value)} style={{ ...inp, cursor: 'pointer' }}>
+              {!form.frequency && <option value="">Not specified</option>}
+              {freqOptions.map(f => <option key={f} value={f}>{f}</option>)}
+            </select>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-            <div>{lbl('Dosage')}<input value={draft.dosage} onChange={e => setD('dosage', e.target.value)} placeholder="e.g. 500mg" style={smInp} /></div>
-            <div>{lbl('Frequency')}<input value={draft.frequency} onChange={e => setD('frequency', e.target.value)} placeholder="e.g. Twice daily" style={smInp} /></div>
-          </div>
-          <div>{lbl('Instructions')}<input value={draft.instructions} onChange={e => setD('instructions', e.target.value)} placeholder="e.g. Take with food, Avoid grapefruit" style={smInp} /></div>
-          <div style={{ display: 'flex', gap: 8, marginTop: 2 }}>
-            <button onClick={saveMed} style={{ flex: 1, background: C.roseDark, color: '#fff', border: 'none', borderRadius: 8, padding: '9px 0', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
-              {editingIdx !== null ? 'Save changes' : 'Add medication'}
+        </div>
+        <div>{lbl('Time(s) of day')}
+          {times.length === 0 && <p style={{ fontSize: 12, color: C.mutedLight, marginBottom: 6 }}>No time set</p>}
+          {times.map((t, i) => (
+            <div key={i} style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center' }}>
+              <input type="time" value={to24h(t)} onChange={e => set('times', times.map((x, j) => j === i ? from24h(e.target.value) : x))} style={{ ...inp, flex: 1 }} />
+              <button type="button" onClick={() => set('times', times.filter((_, j) => j !== i))} aria-label="Remove time" style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4, color: C.coral }}><X size={14} /></button>
+            </div>
+          ))}
+          {times.length < 4 && (
+            <button type="button" onClick={() => set('times', [...times, '8:00 AM'])}
+              style={{ display: 'flex', alignItems: 'center', gap: 4, background: 'none', border: `1px dashed ${C.border}`, borderRadius: 10, padding: '6px 12px', color: C.mutedLight, fontSize: 12, cursor: 'pointer' }}>
+              <Plus size={12} /> Add a time
             </button>
-            <button onClick={cancelForm} style={{ flex: 1, background: C.bgWarm, color: C.muted, border: 'none', borderRadius: 8, padding: '9px 0', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>Cancel</button>
-          </div>
+          )}
         </div>
-      ) : (
-        <button onClick={openAdd} style={{ width: '100%', border: `1px solid ${C.rose}30`, borderRadius: 12, padding: '10px 18px', background: C.roseLight, color: C.roseDark, fontSize: 13, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-          <Plus size={14} /> Add medication
-        </button>
-      )}
-    </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div>{lbl('Prescribing doctor')}<input value={form.prescribingDoctor} onChange={e => set('prescribingDoctor', e.target.value)} placeholder="e.g. Dr. Kim" style={inp} /></div>
+          <div>{lbl('Refill date')}<input type="date" value={form.refillDate} onChange={e => set('refillDate', e.target.value)} style={inp} /></div>
+        </div>
+        <div>{lbl('Notes')}<textarea value={form.notes} onChange={e => set('notes', e.target.value)} rows={2} placeholder="e.g. Take with food" style={{ ...inp, resize: 'vertical', lineHeight: 1.6 }} /></div>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: C.text, cursor: 'pointer' }}>
+          <input type="checkbox" checked={form.active !== false} onChange={e => set('active', e.target.checked)} style={{ accentColor: C.roseDark }} />
+          Currently taking this medication
+        </label>
+        {initial && onDelete && (
+          <div style={{ paddingBottom: 6 }}>
+            {!confirmDel
+              ? <button type="button" onClick={() => setConfirmDel(true)} style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'none', border: 'none', fontSize: 13, fontWeight: 600, color: C.coral, cursor: 'pointer', padding: 0 }}><Trash2 size={14} /> Remove this medication</button>
+              : <button type="button" onClick={onDelete} style={{ background: C.coral, color: '#fff', border: 'none', borderRadius: 8, padding: '8px 14px', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Yes, remove it permanently</button>}
+          </div>
+        )}
+      </div>
+      <ModalActions onConfirm={save} confirmLabel={saving ? 'Saving…' : initial ? 'Save changes' : 'Add medication'} confirmDisabled={saving} onClose={onClose} />
+    </ModalWrap>
   );
 }
 
@@ -619,7 +583,6 @@ function RecipientForm({ values, onChange, errors = {} }) {
       </div>
       <div>{lbl('Conditions')}<ConditionsPicker selected={values.conditions} onChange={v => onChange('conditions', v)} /></div>
       <div>{lbl('Allergies')}<AllergiesPicker selected={values.allergies || []} onChange={v => onChange('allergies', v)} /></div>
-      <div>{lbl('Medications')}<MedicationBuilder value={values.medications || []} onChange={v => onChange('medications', v)} /></div>
       <div>{lbl('Notes')}<textarea value={values.notes} onChange={e => onChange('notes', e.target.value)} placeholder="Anything important to remember…" rows={3} style={{ ...inp, resize: 'vertical', lineHeight: 1.6 }} /></div>
     </div>
   );
@@ -627,7 +590,7 @@ function RecipientForm({ values, onChange, errors = {} }) {
 
 // ─── Add Recipient Modal ────────────────────────────────────────────────────────
 export function AddRecipientModal({ onClose, onAdd }) {
-  const [form, setForm] = useState({ name: '', nickname: '', birthdate: '', relationship: '', email: '', phone: '', city: '', state: '', conditions: [], allergies: [], medications: [], notes: '' });
+  const [form, setForm] = useState({ name: '', nickname: '', birthdate: '', relationship: '', email: '', phone: '', city: '', state: '', conditions: [], allergies: [], notes: '' });
   function set(f, v) { setForm(p => ({ ...p, [f]: v })); }
   const { errors, check } = useFieldErrors(sub => ({
     name:  requiredError(form.name, 'Full name', sub),
@@ -636,7 +599,7 @@ export function AddRecipientModal({ onClose, onAdd }) {
   }));
   function handleAdd() {
     if (!check()) return;
-    onAdd({ id: Date.now(), name: form.name.trim(), nickname: form.nickname.trim() || form.name.split(' ')[0], birthdate: form.birthdate, relationship: form.relationship.trim() || 'Family', email: form.email.trim(), phone: form.phone.trim(), city: form.city.trim(), state: form.state, location: formatCityState(form.city, form.state), photo: null, conditions: form.conditions, allergies: form.allergies, medications: form.medications, insurancePlans: [], notes: form.notes.trim(), importantNumbers: [] });
+    onAdd({ id: Date.now(), name: form.name.trim(), nickname: form.nickname.trim() || form.name.split(' ')[0], birthdate: form.birthdate, relationship: form.relationship.trim() || 'Family', email: form.email.trim(), phone: form.phone.trim(), city: form.city.trim(), state: form.state, location: formatCityState(form.city, form.state), photo: null, conditions: form.conditions, allergies: form.allergies, insurancePlans: [], notes: form.notes.trim(), importantNumbers: [] });
     onClose();
   }
   return (
@@ -661,10 +624,6 @@ function EditRecipientModal({ recipient, onClose, onSave, onDelete }) {
       : parseCityState(recipient.location)),
     conditions: [...recipient.conditions],
     allergies: [...(recipient.allergies || [])],
-    // Migrate legacy string medications to objects for backward compatibility
-    medications: (recipient.medications || []).map(m =>
-      typeof m === 'string' ? { name: m, dosage: '', frequency: '', instructions: '' } : m
-    ),
     notes: recipient.notes,
     photo: recipient.photo || null,
   });
@@ -706,7 +665,7 @@ function EditRecipientModal({ recipient, onClose, onSave, onDelete }) {
 
   function handleSave() {
     if (!check()) return;
-    onSave({ ...recipient, name: form.name.trim(), nickname: form.nickname.trim() || form.name.split(' ')[0], birthdate: form.birthdate, relationship: form.relationship.trim() || 'Family', email: form.email.trim(), phone: form.phone.trim(), city: form.city.trim(), state: form.state, location: formatCityState(form.city, form.state), conditions: form.conditions, allergies: form.allergies, medications: form.medications, notes: form.notes.trim(), photo: form.photo });
+    onSave({ ...recipient, name: form.name.trim(), nickname: form.nickname.trim() || form.name.split(' ')[0], birthdate: form.birthdate, relationship: form.relationship.trim() || 'Family', email: form.email.trim(), phone: form.phone.trim(), city: form.city.trim(), state: form.state, location: formatCityState(form.city, form.state), conditions: form.conditions, allergies: form.allergies, notes: form.notes.trim(), photo: form.photo });
     onClose();
   }
   return (
@@ -797,7 +756,7 @@ function DeleteConfirmModal({ recipient, onClose, onDelete }) {
 
 // ─── Add Care Team Member Modal ─────────────────────────────────────────────────
 // ─── Import Medications Modal ───────────────────────────────────────────────────
-function MedicationsDiffModal({ diff, r, onClose, onEdit }) {
+function MedicationsDiffModal({ diff, meds, onClose, onApply }) {
   const [accepted,         setAccepted]         = useState(() => new Set(diff.new.map((_, i) => i)));
   const [acceptedChanges,  setAcceptedChanges]  = useState(() => new Set(diff.changed.map((_, i) => i)));
   const [acceptedRemovals, setAcceptedRemovals] = useState(() => new Set());
@@ -824,23 +783,33 @@ function MedicationsDiffModal({ diff, r, onClose, onEdit }) {
   const totalChanges = accepted.size + acceptedChanges.size + acceptedRemovals.size;
   const noDiff = !diff.new.length && !diff.changed.length && !diff.removed.length;
 
+  // Match on the full normalised name so "Insulin glargine" can never be applied to
+  // "Insulin lispro"; anything we can't match exactly is added as a new medication.
+  const findMed = name => meds.find(m => normMedName(m.name) === normMedName(name));
+  const fieldsOf = m => {
+    const f = {};
+    if (m.name?.trim())         f.name = m.name.trim();
+    if (m.dosage?.trim())       f.dosage = m.dosage.trim();
+    if (m.frequency?.trim())    f.frequency = m.frequency.trim();
+    if (m.instructions?.trim()) f.notes = m.instructions.trim();
+    return f;
+  };
+
   function handleApply() {
-    let meds = [...(r.medications || [])];
-    diff.new.forEach((m, i) => { if (accepted.has(i)) meds.push(m); });
+    const ops = { add: [], update: [], deactivate: [] };
+    diff.new.forEach((m, i) => { if (accepted.has(i) && !findMed(m.name)) ops.add.push({ ...fieldsOf(m), active: true }); });
     diff.changed.forEach((item, i) => {
-      if (acceptedChanges.has(i)) {
-        const idx = meds.findIndex(m =>
-          (m.name || '').toLowerCase().includes(item.old.name.toLowerCase().split(' ')[0]) ||
-          item.old.name.toLowerCase().includes((m.name || '').toLowerCase().split(' ')[0])
-        );
-        if (idx !== -1) meds[idx] = { ...meds[idx], ...item.new };
-        else meds.push(item.new);
-      }
+      if (!acceptedChanges.has(i)) return;
+      const ex = findMed(item.old.name) || findMed(item.new.name);
+      if (ex) ops.update.push({ id: ex.id, changes: fieldsOf(item.new) });
+      else ops.add.push({ ...fieldsOf(item.new), active: true });
     });
-    const removeNames = new Set(diff.removed.filter((_, i) => acceptedRemovals.has(i)).map(m => m.name.toLowerCase()));
-    if (removeNames.size > 0) meds = meds.filter(m => !removeNames.has((m.name || '').toLowerCase()));
-    onEdit({ ...r, medications: meds });
-    onClose();
+    diff.removed.forEach((m, i) => {
+      if (!acceptedRemovals.has(i)) return;
+      const ex = findMed(m.name);
+      if (ex) ops.deactivate.push(ex.id);
+    });
+    onApply(ops);
   }
 
   const secLabel = (txt, color, count) => (
@@ -918,7 +887,7 @@ function MedicationsDiffModal({ diff, r, onClose, onEdit }) {
 
           {diff.removed.length > 0 && (<>
             {secLabel('No longer in list', C.mutedLight, diff.removed.length)}
-            <p style={{ fontSize: 11, color: C.mutedLight, marginBottom: 8 }}>Check to remove from Aiden</p>
+            <p style={{ fontSize: 11, color: C.mutedLight, marginBottom: 8 }}>Check to mark as no longer taking (kept in the list as stopped)</p>
             {diff.removed.map((m, i) => (
               <div key={i} style={{ borderLeft: `3px solid ${C.border}`, paddingLeft: 10, marginBottom: 6, background: acceptedRemovals.has(i) ? '#fdf0f0' : '#fff', borderRadius: '0 8px 8px 0', padding: '8px 10px 8px 12px' }}>
                 <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
@@ -1582,7 +1551,7 @@ function InsuranceCardModal({ recipient, onClose }) {
 }
 
 // ─── Recipient detail view ──────────────────────────────────────────────────────
-function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, onUpdateDoctor, onDeleteDoctor, appointments, onAddAppointment, onDeleteAppointment, onUpdateAppointment, recipients, changes = [], onAddChange, onDeleteChange, resources = [], onAddResource, onUpdateResource, onDeleteResource, claims = [], onAddClaim, onUpdateClaim, onDeleteClaim, priorAuths = [], onAddPriorAuth, onUpdatePriorAuth, onDeletePriorAuth, refills = [], onAddRefill, onUpdateRefill, onDeleteRefill, orgMembers = [], orgRole = null }) {
+function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, onUpdateDoctor, onDeleteDoctor, appointments, onAddAppointment, onDeleteAppointment, onUpdateAppointment, recipients, changes = [], onAddChange, onDeleteChange, resources = [], onAddResource, onUpdateResource, onDeleteResource, claims = [], onAddClaim, onUpdateClaim, onDeleteClaim, priorAuths = [], onAddPriorAuth, onUpdatePriorAuth, onDeletePriorAuth, refills = [], onAddRefill, onUpdateRefill, onDeleteRefill, orgMembers = [], orgRole = null, medications = [], onAddMedication, onUpdateMedication, onDeleteMedication }) {
   const { user } = useAuth();
   const [tab, setTab]               = useState('overview');
   const [insuranceTab, setInsuranceTab] = useState('refills');
@@ -1600,6 +1569,10 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
   const [showAssign, setShowAssign] = useState(false);
 
   const canEdit = orgRole !== 'viewer';
+  const [medModal, setMedModal] = useState(null); // null | 'new' | medication
+  const myMeds      = medications.filter(m => m.recipientId === r.id);
+  const activeMeds  = myMeds.filter(m => m.active !== false);
+  const stoppedMeds = myMeds.filter(m => m.active === false);
 
   // Docs state
   const [rdocs, setRdocs]               = useState([]);
@@ -1691,7 +1664,7 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
         reader.readAsDataURL(file);
       });
       const fn = httpsCallable(getFunctions(), 'parseMedicationsPDF');
-      const result = await fn({ pdfBase64: base64, existingMedications: r.medications || [] });
+      const result = await fn({ pdfBase64: base64, existingMedications: activeMeds.map(toLegacyShape) });
       const diff = result.data?.diff;
       if (!diff || (!diff.new?.length && !diff.changed?.length && !diff.removed?.length && !diff.unchanged?.length)) {
         setPdfError('No medications found in this PDF.');
@@ -1710,7 +1683,7 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
       await setDoc(doc(db, 'shareLinks', token), {
         recipientName: r.name,
         recipientNickname: r.nickname || r.name.split(' ')[0],
-        medications: r.medications || [],
+        medications: activeMeds.map(toLegacyShape),
         createdAt: new Date().toISOString(),
         ownerUid: user.uid,
         expiresAt: Timestamp.fromMillis(Date.now() + SHARE_LINK_DAYS * 24 * 60 * 60 * 1000),
@@ -1738,9 +1711,27 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
       {importDiff && (
         <MedicationsDiffModal
           diff={importDiff}
-          r={r}
+          meds={activeMeds}
           onClose={() => setImportDiff(null)}
-          onEdit={updated => { onEdit(updated); setImportDiff(null); }}
+          onApply={async ({ add, update, deactivate }) => {
+            setImportDiff(null);
+            for (const f of add)        await onAddMedication?.({ ...f, recipientId: r.id });
+            for (const u of update)     await onUpdateMedication?.(u.id, u.changes);
+            for (const id of deactivate) await onUpdateMedication?.(id, { active: false });
+          }}
+        />
+      )}
+      {medModal && (
+        <MedicationModal
+          initial={medModal === 'new' ? null : medModal}
+          onClose={() => setMedModal(null)}
+          onSave={async form => {
+            const ok = medModal === 'new'
+              ? await onAddMedication?.({ ...form, recipientId: r.id })
+              : await onUpdateMedication?.(medModal.id, form);
+            if (ok !== false) setMedModal(null);
+          }}
+          onDelete={medModal === 'new' ? null : async () => { await onDeleteMedication?.(medModal.id); setMedModal(null); }}
         />
       )}
       {showEdit && <EditRecipientModal recipient={r} onClose={() => setShowEdit(false)} onSave={u => { onEdit(u); setShowEdit(false); }} onDelete={id => { onDelete(id); onBack(); }} />}
@@ -1876,6 +1867,12 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
                 {pdfError && <span style={{ fontSize: 11, color: C.coral }}>{pdfError}</span>}
                 {shareMsg && <span style={{ fontSize: 11, color: C.primary }}>{shareMsg}</span>}
                 {canEdit && (
+                  <button onClick={() => setMedModal('new')}
+                    style={{ display: 'flex', alignItems: 'center', gap: 4, background: C.roseLight, border: 'none', borderRadius: 8, padding: '4px 10px', fontSize: 11, fontWeight: 700, color: C.roseDark, cursor: 'pointer' }}>
+                    <Plus size={11} />Add
+                  </button>
+                )}
+                {canEdit && (
                   <button onClick={() => { setPdfError(''); pdfInputRef.current?.click(); }} disabled={pdfImporting}
                     style={{ display: 'flex', alignItems: 'center', gap: 4, background: C.bgWarm, border: 'none', borderRadius: 8, padding: '4px 10px', fontSize: 11, fontWeight: 600, color: C.muted, cursor: pdfImporting ? 'default' : 'pointer' }}>
                     <Upload size={11} />{pdfImporting ? 'Parsing…' : 'Import medications list'}
@@ -1887,24 +1884,36 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
                 </button>
               </div>
             </div>
-            {(r.medications || []).length === 0
+            {myMeds.length === 0
               ? <p style={{ fontSize: 13, color: C.mutedLight }}>None recorded</p>
-              : (r.medications || []).map((m, i) => {
-                const name = typeof m === 'string' ? m : m.name;
-                const dosage = typeof m === 'string' ? '' : m.dosage;
-                const frequency = typeof m === 'string' ? '' : m.frequency;
-                const instructions = typeof m === 'string' ? '' : m.instructions;
+              : [...activeMeds, ...stoppedMeds].map(m => {
+                const stopped = m.active === false;
+                const days = daysUntil(m.refillDate);
                 return (
-                  <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: '10px 0' }}>
+                  <div key={m.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: '10px 0', opacity: stopped ? 0.55 : 1 }}>
                     <div style={{ width: 7, height: 7, borderRadius: '50%', background: C.peach, flexShrink: 0, marginTop: 6 }} />
-                    <div style={{ flex: 1 }}>
-                      <span style={{ fontSize: 14, fontWeight: 700, color: C.text }}>{name}</span>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <span style={{ fontSize: 14, fontWeight: 700, color: C.text }}>{m.name}</span>
+                      {stopped && <span style={{ fontSize: 10, fontWeight: 800, letterSpacing: 0.6, textTransform: 'uppercase', color: C.muted, background: C.bgWarm, borderRadius: 8, padding: '2px 7px', marginLeft: 8 }}>Stopped</span>}
                       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 3 }}>
-                        {dosage && <span style={{ fontSize: 12, color: C.muted }}>{dosage}</span>}
-                        {frequency && <span style={{ fontSize: 12, color: C.muted }}>{frequency}</span>}
-                        {instructions && <span style={{ fontSize: 12, color: C.muted, fontStyle: 'italic' }}>{instructions}</span>}
+                        {m.dosage && <span style={{ fontSize: 12, color: C.muted }}>{m.dosage}</span>}
+                        {m.frequency && <span style={{ fontSize: 12, color: C.muted }}>{m.frequency}</span>}
+                        {m.times?.length > 0 && <span style={{ fontSize: 12, color: C.muted }}>{m.times.join(', ')}</span>}
+                        {m.prescribingDoctor && <span style={{ fontSize: 12, color: C.muted }}>{m.prescribingDoctor}</span>}
+                        {m.notes && <span style={{ fontSize: 12, color: C.muted, fontStyle: 'italic' }}>{m.notes}</span>}
                       </div>
+                      {!stopped && days !== null && days <= 14 && (
+                        <p style={{ fontSize: 11, fontWeight: 700, marginTop: 4, color: days <= 7 ? C.coral : C.muted }}>
+                          Refill {days === 0 ? 'today' : days < 0 ? 'overdue' : `in ${days} day${days !== 1 ? 's' : ''}`}
+                        </p>
+                      )}
                     </div>
+                    {canEdit && !m.legacy && (
+                      <button onClick={() => setMedModal(m)} aria-label={`Edit ${m.name}`}
+                        style={{ background: 'none', border: `1px solid ${C.border}`, borderRadius: 8, padding: '4px 8px', cursor: 'pointer', flexShrink: 0 }}>
+                        <Pencil size={12} color={C.muted} />
+                      </button>
+                    )}
                   </div>
                 );
               })}
@@ -2404,6 +2413,7 @@ export default function Care({
   orgMembers = [],
   orgRole = null,
   onViewRecipient = null,
+  medications = [], onAddMedication, onUpdateMedication, onDeleteMedication,
 }) {
   const [selected, setSelected] = useState(
     () => initialRecipientId ? (recipients.find(r => r.id === initialRecipientId) ?? null) : null
@@ -2488,6 +2498,10 @@ export default function Care({
           onDeleteRefill={onDeleteRefill}
           orgMembers={orgMembers}
           orgRole={orgRole}
+          medications={medications}
+          onAddMedication={onAddMedication}
+          onUpdateMedication={onUpdateMedication}
+          onDeleteMedication={onDeleteMedication}
         />
       </div>
     );

@@ -112,7 +112,7 @@ function toNewRecord(r) {
     relationship: 'Resident',
     nickname: r.name.split(' ')[0],
     photo: null, email: '', phone: '',
-    conditions: [], allergies: [], medications: [], insurancePlans: [],
+    conditions: [], allergies: [], insurancePlans: [],
     importantNumbers: [],
     ...fields,
   };

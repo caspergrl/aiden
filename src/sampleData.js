@@ -18,7 +18,6 @@ export const SAMPLE_RECIPIENT = {
   photo: null,
   conditions: ['Hypertension'],
   allergies: [],
-  medications: ['Lisinopril (Zestril)'],
   insurancePlans: ['medicare'],
   mobility: [],
   notes: 'This is sample data to show how a care recipient looks. Add your first real care recipient and this sample will be removed.',

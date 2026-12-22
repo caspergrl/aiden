@@ -1,8 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   collection, doc, getDocs, getDoc, addDoc, updateDoc,
-  deleteDoc, setDoc, writeBatch, serverTimestamp, deleteField,
+  deleteDoc, setDoc, writeBatch, serverTimestamp, deleteField, runTransaction,
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import DashboardLayout from './dashboard/DashboardLayout';
@@ -22,6 +22,7 @@ import SettingsPage from './dashboard/Settings';
 import { useAuth } from '../App';
 
 import { SAMPLE_RECIPIENT, SAMPLE_TODO } from '../sampleData';
+import { legacyMedsOf, toLegacyShape } from '../medications';
 
 // Module-level lock — prevents duplicate seeding from React StrictMode's
 // double-invocation of effects in development.
@@ -90,6 +91,7 @@ export default function Dashboard() {
   const [legalDocs,    setLegalDocs]    = useState([]);
   const [refills,      setRefills]      = useState([]);
   const [handoffNotes, setHandoffNotes] = useState([]);
+  const [medications,  setMedications]  = useState([]); // one doc per medication (same model as the mobile app)
   const [orgMembers,   setOrgMembers]   = useState([]);
 
   // ── Load from Firestore on login or org change ───────────────────────────────
@@ -126,6 +128,27 @@ export default function Dashboard() {
     await batch.commit();
   }
 
+  // Atomically moves one recipient's legacy medications array into the collection.
+  // Reads first so a stale device can never overwrite a medication someone has
+  // since edited; the array is removed in the same commit so nothing is lost or doubled.
+  async function migrateLegacyMeds(rid) {
+    const recRef = sharedDoc('recipients', rid);
+    return runTransaction(db, async tx => {
+      const snap = await tx.get(recRef);
+      if (!snap.exists()) return false;
+      const legacy = legacyMedsOf({ id: rid, ...snap.data() });
+      if (!Array.isArray(snap.data().medications) || !snap.data().medications.length) return false;
+      const existing = await Promise.all(legacy.map(m => tx.get(sharedDoc('medications', m.id))));
+      legacy.forEach((m, i) => {
+        if (existing[i].exists()) return;
+        const { id, ...fields } = m;
+        tx.set(sharedDoc('medications', id), { ...fields, createdAt: new Date().toISOString() });
+      });
+      tx.update(recRef, { medications: deleteField() });
+      return true;
+    });
+  }
+
   async function loadData(uid) {
     setDataLoading(true);
     try {
@@ -145,7 +168,7 @@ export default function Dashboard() {
         }
       }
 
-      const [recSnap, apptSnap, logSnap, docSnap, resSnap, chgSnap, claimSnap, paSnap, legalSnap, refillSnap, handoffSnap] = await Promise.all([
+      const [recSnap, apptSnap, logSnap, docSnap, resSnap, chgSnap, claimSnap, paSnap, legalSnap, refillSnap, handoffSnap, medSnap] = await Promise.all([
         getDocs(sharedCol('recipients')),
         getDocs(sharedCol('appointments')),
         getDocs(collection(db, 'users', uid, 'logistics')),
@@ -157,8 +180,29 @@ export default function Dashboard() {
         getDocs(collection(db, 'users', uid, 'legalDocs')),
         getDocs(collection(db, 'users', uid, 'refills')),
         getDocs(sharedCol('handoffNotes')),
+        getDocs(sharedCol('medications')),
       ]);
-      setRecipients(recSnap.docs.map(d => ({ ...d.data(), id: d.id })));
+      let recipientList = recSnap.docs.map(d => ({ ...d.data(), id: d.id }));
+      let medList       = medSnap.docs.map(d => ({ ...d.data(), id: d.id }));
+
+      // Older web data kept medications as an array on the recipient. Move them to
+      // the collection (people who can write do it; viewers see them via the
+      // adapter below until someone else migrates).
+      if (!org || orgRole !== 'viewer') {
+        const legacyIds = recipientList.filter(r => legacyMedsOf(r).length).map(r => r.id);
+        let migratedAny = false;
+        for (const rid of legacyIds) {
+          try { migratedAny = (await migrateLegacyMeds(rid)) || migratedAny; }
+          catch (e) { console.error('Medication migration failed for a recipient (will retry next load):', e); }
+        }
+        if (migratedAny) {
+          const [recAgain, medAgain] = await Promise.all([getDocs(sharedCol('recipients')), getDocs(sharedCol('medications'))]);
+          recipientList = recAgain.docs.map(d => ({ ...d.data(), id: d.id }));
+          medList       = medAgain.docs.map(d => ({ ...d.data(), id: d.id }));
+        }
+      }
+      setMedications(medList);
+      setRecipients(recipientList);
       setAppointments(apptSnap.docs.map(d => ({ ...d.data(), id: d.id })));
       setLogistics(logSnap.docs.map(d => ({ ...d.data(), id: d.id })));
       setDoctors(docSnap.docs.map(d => ({ ...d.data(), id: d.id })));
@@ -201,7 +245,8 @@ export default function Dashboard() {
   function sampleInUse(id) {
     return appointments.some(a => a.recipientId === id)
       || changes.some(c => c.recipientId === id)
-      || handoffNotes.some(n => n.recipientId === id);
+      || handoffNotes.some(n => n.recipientId === id)
+      || medications.some(m => m.recipientId === id);
   }
 
   // Resolves true only when Firestore confirmed the write, so bulk callers
@@ -216,7 +261,7 @@ export default function Dashboard() {
     const tempId = `temp_${crypto.randomUUID()}`;
     setRecipients(prev => [...prev, { ...data, id: tempId }]);
     try {
-      const { id: _localId, ...firestoreData } = data;
+      const { id: _localId, medications: _meds, ...firestoreData } = data;
       const ref = await addDoc(sharedCol('recipients'), firestoreData);
       const removable = recipients.filter(r => r.isSample && !sampleInUse(r.id));
       setRecipients(prev => prev
@@ -233,7 +278,9 @@ export default function Dashboard() {
   }
   async function updateRecipient(id, data) {
     const prev = recipients.find(r => r.id === id);
-    const { id: _localId, ...fields } = data;
+    // `medications` on a recipient is a derived view of the medications collection;
+    // it is never written back to the recipient document.
+    const { id: _localId, medications: _meds, ...fields } = data;
     // Editing a sample makes it a real record, so it must stop being a sample
     // (otherwise adding the next resident would delete it).
     const payload = prev?.isSample ? { ...fields, isSample: deleteField() } : fields;
@@ -265,9 +312,78 @@ export default function Dashboard() {
     setRecipients(prev => prev.filter(r => r.id !== id));
     try {
       await deleteDoc(sharedDoc('recipients', id));
+      // Their medications go with them rather than lingering as orphaned health data
+      medications.filter(m => m.recipientId === id).forEach(m =>
+        deleteDoc(sharedDoc('medications', m.id)).catch(e => console.error('Failed to remove medication:', e)));
+      setMedications(prev => prev.filter(m => m.recipientId !== id));
       logActivity('deleted', 'recipient', r?.name || '');
     } catch (e) { fsError('deleteRecipient', e); }
   }
+
+  // ── Medications ───────────────────────────────────────────────────────────────
+  const canWriteCare = !org || orgRole !== 'viewer';
+
+  async function addMedication(data) {
+    if (!canWriteCare) return false;
+    const tempId = `temp_${crypto.randomUUID()}`;
+    const { id: _i, legacy: _l, ...fields } = data;
+    const entry = { active: true, times: [], ...fields, createdAt: new Date().toISOString() };
+    setMedications(prev => [...prev, { ...entry, id: tempId }]);
+    try {
+      const ref = await addDoc(sharedCol('medications'), entry);
+      setMedications(prev => prev.map(m => m.id === tempId ? { ...m, id: ref.id } : m));
+      logActivity('added', 'medication', entry.name);
+      return true;
+    } catch (e) {
+      fsError('addMedication', e);
+      setMedications(prev => prev.filter(m => m.id !== tempId));
+      return false;
+    }
+  }
+  async function updateMedication(id, changes) {
+    if (!canWriteCare) return false;
+    const prev = medications.find(m => m.id === id);
+    const { id: _i, legacy: _l, ...fields } = changes;
+    setMedications(ms => ms.map(m => m.id === id ? { ...m, ...fields } : m));
+    try {
+      await updateDoc(sharedDoc('medications', id), fields);
+      logActivity('updated', 'medication', fields.name || prev?.name || '');
+      return true;
+    } catch (e) {
+      fsError('updateMedication', e);
+      if (prev) setMedications(ms => ms.map(m => m.id === id ? prev : m));
+      return false;
+    }
+  }
+  async function deleteMedication(id) {
+    if (!canWriteCare) return false;
+    const prev = medications.find(m => m.id === id);
+    setMedications(ms => ms.filter(m => m.id !== id));
+    try {
+      await deleteDoc(sharedDoc('medications', id));
+      logActivity('deleted', 'medication', prev?.name || '');
+      return true;
+    } catch (e) {
+      fsError('deleteMedication', e);
+      if (prev) setMedications(ms => [...ms, prev]);
+      return false;
+    }
+  }
+
+  // Collection docs, plus any still-unmigrated legacy entries (e.g. a viewer opening
+  // an org nobody with write access has opened yet). Legacy ones are read-only.
+  const allMedications = useMemo(() => {
+    const have = new Set(medications.map(m => m.id));
+    const legacy = recipients.flatMap(legacyMedsOf).filter(m => !have.has(m.id)).map(m => ({ ...m, legacy: true }));
+    return [...medications, ...legacy];
+  }, [medications, recipients]);
+
+  // Everything outside the Care page still reads `recipient.medications`; give it
+  // the active medications from the collection in the shape it expects.
+  const recipientsView = useMemo(() => recipients.map(r => ({
+    ...r,
+    medications: allMedications.filter(m => m.recipientId === r.id && m.active !== false).map(toLegacyShape),
+  })), [recipients, allMedications]);
 
   // ── Doctors ───────────────────────────────────────────────────────────────────
   async function addDoctor(data) {
@@ -554,11 +670,11 @@ export default function Dashboard() {
   function renderContent() {
     switch (active) {
       case 'home':
-        return <Home recipients={recipients} appointments={appointments} logistics={logistics} onNavigate={(section, recipientId) => navigate('/' + section + (recipientId ? `?r=${recipientId}` : ''))} onAddRecipient={addRecipient} onAddAppointment={addAppointment} onUpdateAppointment={updateAppointment} onDeleteAppointment={deleteAppointment} onUpdateRecipient={updateRecipient} onAddChange={addChange} onAddDoctor={addDoctor} doctors={doctors} changes={changes} orgMembers={orgMembers} orgRole={orgRole} />;
+        return <Home recipients={recipientsView} appointments={appointments} logistics={logistics} onNavigate={(section, recipientId) => navigate('/' + section + (recipientId ? `?r=${recipientId}` : ''))} onAddRecipient={addRecipient} onAddAppointment={addAppointment} onUpdateAppointment={updateAppointment} onDeleteAppointment={deleteAppointment} onUpdateRecipient={updateRecipient} onAddChange={addChange} onAddDoctor={addDoctor} doctors={doctors} changes={changes} orgMembers={orgMembers} orgRole={orgRole} />;
       case 'care':
         return (
           <Care
-            recipients={recipients}
+            recipients={recipientsView}
             initialRecipientId={initialRecipientId}
             canAddRecipient={canAddRecipient}
             orgMembers={orgMembers}
@@ -594,10 +710,14 @@ export default function Dashboard() {
             onUpdateRefill={updateRefill}
             onDeleteRefill={deleteRefill}
             onViewRecipient={logRead}
+            medications={allMedications}
+            onAddMedication={addMedication}
+            onUpdateMedication={updateMedication}
+            onDeleteMedication={deleteMedication}
           />
         );
       case 'calendar':
-        return <CalendarView appointments={appointments} recipients={recipients} onAddAppointment={addAppointment} onUpdateAppointment={updateAppointment} onDeleteAppointment={deleteAppointment} changes={changes} doctors={doctors} orgRole={orgRole} />;
+        return <CalendarView appointments={appointments} recipients={recipientsView} onAddAppointment={addAppointment} onUpdateAppointment={updateAppointment} onDeleteAppointment={deleteAppointment} changes={changes} doctors={doctors} orgRole={orgRole} />;
       case 'todo':
         return (
           <MyList
@@ -605,17 +725,17 @@ export default function Dashboard() {
             setLogistics={setLogistics}
             onUpdateLogistic={updateLogistic}
             onAddLogistic={addLogistic}
-            recipients={recipients}
+            recipients={recipientsView}
           />
         );
       case 'insurance':
-        return <Insurance recipients={recipients} />;
+        return <Insurance recipients={recipientsView} />;
       case 'myshift':
-        return <MyShift recipients={recipients} onAddChange={addChange} />;
+        return <MyShift recipients={recipientsView} onAddChange={addChange} />;
       case 'handoff':
-        return <HandoffNotes handoffNotes={handoffNotes} recipients={recipients} appointments={appointments} onAdd={addHandoffNote} onDelete={deleteHandoffNote} onAcknowledge={acknowledgeHandoffNote} onAddChange={addChange} orgRole={orgRole} />;
+        return <HandoffNotes handoffNotes={handoffNotes} recipients={recipientsView} appointments={appointments} onAdd={addHandoffNote} onDelete={deleteHandoffNote} onAcknowledge={acknowledgeHandoffNote} onAddChange={addChange} orgRole={orgRole} />;
       case 'resources':
-        return <Resources resources={resources} onAdd={addResource} onUpdate={updateResource} onDelete={deleteResource} recipients={recipients} legalDocs={legalDocs} onAddLegalDoc={addLegalDoc} onUpdateLegalDoc={updateLegalDoc} onDeleteLegalDoc={deleteLegalDoc} />;
+        return <Resources resources={resources} onAdd={addResource} onUpdate={updateResource} onDelete={deleteResource} recipients={recipientsView} legalDocs={legalDocs} onAddLegalDoc={addLegalDoc} onUpdateLegalDoc={updateLegalDoc} onDeleteLegalDoc={deleteLegalDoc} />;
       case 'chat': {
         const convId = searchParams.get('c') || null;
         return (
@@ -641,7 +761,7 @@ export default function Dashboard() {
       case 'overview':
         return (
           <Overview
-            recipients={recipients}
+            recipients={recipientsView}
             appointments={appointments}
             handoffNotes={handoffNotes}
             changes={changes}
@@ -653,7 +773,7 @@ export default function Dashboard() {
           <Reports
             changes={changes}
             handoffNotes={handoffNotes}
-            recipients={recipients}
+            recipients={recipientsView}
             orgMembers={orgMembers}
           />
         );
