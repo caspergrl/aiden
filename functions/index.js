@@ -41,6 +41,14 @@ async function checkRateLimit(uid, key, max, windowMs) {
     throw new functions.https.HttpsError('resource-exhausted', 'Too many emails sent recently. Please try again later.');
   }
 }
+// Every account needs a verified email. Only sendVerificationEmail and
+// deleteAccount skip this, so an unverified person can verify or leave.
+function requireVerifiedUser(context) {
+  if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'Login required');
+  if (context.auth.token.email_verified !== true) {
+    throw new functions.https.HttpsError('permission-denied', 'Please verify your email first.');
+  }
+}
 function cleanHeader(str, max = 120) {
   return String(str || '').replace(/[\r\n]+/g, ' ').trim().slice(0, max);
 }
@@ -293,9 +301,7 @@ function buildToolSummary(toolName, args, recipients) {
 exports.askAiden = functions
   .runWith({ secrets: ['ANTHROPIC_API_KEY'] })
   .https.onCall(async (data, context) => {
-    if (!context.auth) {
-      throw new functions.https.HttpsError('unauthenticated', 'Must be signed in.');
-    }
+    requireVerifiedUser(context);
 
     const uid = context.auth.uid;
     const { messages = [], conversationId = 'askaiden', skipSave = false, toolConfirmation = null, scopedRecipientId = null } = data;
@@ -682,7 +688,7 @@ For aging adults, this means being familiar with:
 exports.parseMedicationsPDF = functions
   .runWith({ secrets: ['ANTHROPIC_API_KEY'], timeoutSeconds: 120, memory: '512MB' })
   .https.onCall(async (data, context) => {
-    if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'Login required');
+    requireVerifiedUser(context);
     const { pdfBase64, existingMedications = [] } = data;
     if (!pdfBase64) throw new functions.https.HttpsError('invalid-argument', 'pdfBase64 required');
 
@@ -725,7 +731,7 @@ exports.parseMedicationsPDF = functions
 exports.parseMedicationsImage = functions
   .runWith({ secrets: ['ANTHROPIC_API_KEY'], timeoutSeconds: 120, memory: '512MB' })
   .https.onCall(async (data, context) => {
-    if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'Login required');
+    requireVerifiedUser(context);
     const { imageBase64, mediaType = 'image/jpeg', existingMedications = [] } = data;
     if (!imageBase64) throw new functions.https.HttpsError('invalid-argument', 'imageBase64 required');
 
@@ -774,9 +780,7 @@ exports.parseMedicationsImage = functions
 exports.sendEventEmail = functions
   .runWith({ secrets: ['RESEND_API_KEY'] })
   .https.onCall(async (data, context) => {
-    if (!context.auth) {
-      throw new functions.https.HttpsError('unauthenticated', 'Login required');
-    }
+    requireVerifiedUser(context);
     const { to, notificationType = 'generic' } = data;
     if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
       throw new functions.https.HttpsError('invalid-argument', 'A valid email address is required');
@@ -1006,7 +1010,7 @@ function buildInviteEmail({ inviterName, orgName, role, inviteUrl, toEmail }) {
 exports.sendOrgInvite = functions
   .runWith({ secrets: ['RESEND_API_KEY'] })
   .https.onCall(async (data, context) => {
-    if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'Login required');
+    requireVerifiedUser(context);
 
     const { inviteId } = data || {};
     if (typeof inviteId !== 'string' || !inviteId) {
@@ -1073,7 +1077,7 @@ const DEMO_COLLECTIONS = ['recipients', 'doctors', 'appointments', 'logistics', 
 exports.cleanupDemoData = functions
   .runWith({ timeoutSeconds: 300, memory: '512MB' })
   .https.onCall(async (data, context) => {
-    if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'Login required');
+    requireVerifiedUser(context);
     const caller = await admin.firestore().doc(`users/${context.auth.uid}`).get();
     if (!caller.exists || caller.get('role') !== 'admin') {
       throw new functions.https.HttpsError('permission-denied', 'Admins only');
@@ -1134,7 +1138,7 @@ exports.cleanupDemoData = functions
 exports.careGuidance = functions
   .runWith({ secrets: ['ANTHROPIC_API_KEY'], timeoutSeconds: 120 })
   .https.onCall(async (data, context) => {
-    if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'Login required');
+    requireVerifiedUser(context);
     const profile = String(data?.profile || '').slice(0, 6000);
     const settingContext = String(data?.settingContext || '').slice(0, 1500);
     if (!profile.trim()) throw new functions.https.HttpsError('invalid-argument', 'Missing profile');
@@ -1231,7 +1235,7 @@ exports.deleteAccount = functions
 exports.buildDigest = functions
   .runWith({ secrets: ['ANTHROPIC_API_KEY'], timeoutSeconds: 60 })
   .https.onCall(async (data, context) => {
-    if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'Login required');
+    requireVerifiedUser(context);
 
     const {
       recipientName = '',
@@ -1310,7 +1314,7 @@ INSTRUCTIONS:
 exports.buildAppeal = functions
   .runWith({ secrets: ['ANTHROPIC_API_KEY'], timeoutSeconds: 60 })
   .https.onCall(async (data, context) => {
-    if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'Login required');
+    requireVerifiedUser(context);
 
     const {
       recipientName = '',

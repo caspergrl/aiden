@@ -20,7 +20,7 @@ import Terms         from './pages/Terms';
 import PublicMeds    from './pages/PublicMeds';
 import VerifyEmail   from './pages/VerifyEmail';
 import JoinOrg       from './pages/JoinOrg';
-import { sendBrandedVerification } from './sendVerification';
+import { sendBrandedVerification, ensureVerifiedToken } from './sendVerification';
 
 // ─── Auth context ──────────────────────────────────────────────────────────────
 export const AuthCtx = createContext(null);
@@ -53,11 +53,15 @@ function AuthProvider({ children }) {
 
   useEffect(() => {
     return onAuthStateChanged(auth, async (u) => {
+      await ensureVerifiedToken(u);
       setUser(u);
       if (u) {
         const snap = await getDocFromServer(doc(db, 'users', u.uid));
         const userProfile = snap.exists() ? snap.data() : null;
         setProfile(userProfile);
+
+        // Unverified accounts only see the verify screen; the page reloads after
+        if (!u.emailVerified) { setOrg(null); setOrgRole(null); return; }
 
         if (userProfile?.orgId) {
           // Verify membership is still active (handles removed members)
@@ -218,7 +222,15 @@ function AdminRoute({ children }) {
   const { user, profile, loading } = useAuth();
   if (loading) return <Spinner />;
   if (!user) return <Navigate to="/login" replace />;
+  if (!user.emailVerified) return <VerifyEmailWall user={user} />;
   if (profile?.role !== 'admin') return <Navigate to="/account" replace />;
+  return children;
+}
+
+// Invites can be viewed signed out, but accepting one needs a verified email
+function InviteRoute({ children }) {
+  const { user } = useAuth();
+  if (user && !user.emailVerified) return <VerifyEmailWall user={user} />;
   return children;
 }
 
@@ -262,7 +274,7 @@ export default function App() {
             <Route path="/terms"     element={<Terms />} />
             <Route path="/meds/:token"   element={<PublicMeds />} />
             <Route path="/verify-email"  element={<VerifyEmail />} />
-            <Route path="/join"          element={<JoinOrg />} />
+            <Route path="/join"          element={<InviteRoute><JoinOrg /></InviteRoute>} />
             <Route path="*"              element={<Navigate to="/" replace />} />
           </Routes>
         </BrowserRouter>

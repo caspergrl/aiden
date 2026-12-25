@@ -20,3 +20,18 @@ export async function sendBrandedVerification(user) {
     await sendEmailVerification(user, { url: 'https://aidencare.co', handleCodeInApp: false });
   }
 }
+
+/**
+ * The security rules read "verified" from the sign-in token, which can be up to
+ * an hour old. If the account is verified but the token doesn't say so yet, get
+ * a new one; otherwise the first reads after verifying are refused.
+ */
+export async function ensureVerifiedToken(user) {
+  if (!user?.emailVerified) return;
+  try {
+    const { claims } = await user.getIdTokenResult();
+    if (!claims.email_verified) await user.getIdToken(true);
+  } catch (e) {
+    console.warn('Could not refresh the sign-in token:', e?.code, e?.message);
+  }
+}

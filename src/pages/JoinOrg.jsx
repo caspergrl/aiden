@@ -158,7 +158,7 @@ export default function JoinOrg() {
                     >
                       Sign in to accept
                     </Link>
-                    <Link to="/login?signup=1" style={{ display: 'block', background: C.bgWarm, color: C.muted, borderRadius: 12, padding: '12px 24px', fontSize: 14, fontWeight: 600, textDecoration: 'none', border: `1px solid ${C.border}` }}>
+                    <Link to="/login?mode=signup" style={{ display: 'block', background: C.bgWarm, color: C.muted, borderRadius: 12, padding: '12px 24px', fontSize: 14, fontWeight: 600, textDecoration: 'none', border: `1px solid ${C.border}` }}>
                       Create an account
                     </Link>
                   </>
