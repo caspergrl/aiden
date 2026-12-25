@@ -86,18 +86,25 @@ export default function Login() {
         await signInWithEmailAndPassword(auth, email.trim(), password);
       } else {
         const { user: u } = await createUserWithEmailAndPassword(auth, email.trim(), password);
-        // Send the verification email first so a profile-save problem can't stop
-        // it. If sending fails, the account still exists — the verify screen
-        // shows the reason and lets them resend.
+        // Save the profile BEFORE sending the email. The email function writes to
+        // the same document, and the security rules only let role/status be set
+        // when the document is created, so the other order is rejected.
+        // A failure in either step must not stop the other.
+        try {
+          await setDoc(doc(db, 'users', u.uid), {
+            uid: u.uid, email: u.email, name: name.trim() || '',
+            role: 'user', status: 'active', createdAt: serverTimestamp(),
+          });
+        } catch (perr) {
+          console.error('Saving the new profile failed:', perr?.code, perr?.message);
+        }
+        // If sending fails, the account still exists and the verify screen lets
+        // them resend.
         try {
           await sendBrandedVerification(u);
         } catch (verr) {
           console.error('Verification email failed:', verr?.code, verr?.message);
         }
-        await setDoc(doc(db, 'users', u.uid), {
-          uid: u.uid, email: u.email, name: name.trim() || '',
-          role: 'user', status: 'active', createdAt: serverTimestamp(),
-        });
       }
       navigate('/home');
     } catch (e) {

@@ -145,15 +145,21 @@ function VerifyEmailWall({ user }) {
   }
 
   async function checkVerified() {
-    setChecking(true);
+    setChecking(true); setSendError(''); setSent(false);
     try {
       await user.reload();
-      // Force a token refresh — this triggers onAuthStateChanged with the updated
-      // user object (new reference), which causes ProtectedRoute to re-evaluate
-      // emailVerified. Without this, reload() mutates the user in place but React
-      // never sees a new reference so the wall doesn't dismiss.
-      await user.getIdToken(true);
-    } catch { /* ignore — onAuthStateChanged handles the rest */ }
+      if (user.emailVerified) {
+        await user.getIdToken(true); // security rules read the verified flag from the token
+        // Neither call above fires onAuthStateChanged, so reload the page: that
+        // clears this screen and re-runs the pending-invite check as verified.
+        window.location.reload();
+        return;
+      }
+      setSendError("Your email isn't verified yet. Open the link we sent you, then try again.");
+    } catch (e) {
+      console.error('Verification check failed:', e?.code, e?.message);
+      setSendError("We couldn't check your email status. Check your internet connection and try again.");
+    }
     setChecking(false);
   }
 

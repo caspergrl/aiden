@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useSearchParams, Link, useNavigate } from 'react-router-dom';
+import { useSearchParams, Link } from 'react-router-dom';
 import { applyActionCode } from 'firebase/auth';
 import { auth } from '../firebase';
 import { serif, sans } from '../theme';
@@ -35,7 +35,6 @@ const LOGO = (
 
 export default function VerifyEmail() {
   const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
   const [status, setStatus] = useState('verifying'); // 'verifying' | 'success' | 'error'
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -92,7 +91,8 @@ export default function VerifyEmail() {
               Your email address has been confirmed. You're all set.
             </p>
             <button
-              onClick={() => navigate('/login')}
+              // Full page load: someone already signed in here needs their verified status refreshed
+              onClick={() => window.location.assign('/login')}
               style={{
                 width: '100%',
                 background: '#904848',
