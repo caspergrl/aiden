@@ -87,7 +87,7 @@ export default function Account() {
   async function handleResetDemoData() {
     if (!user) return;
     setDemoResetting(true);
-    const SUBCOLS = ['recipients', 'appointments', 'doctors', 'logistics', 'resources', 'careChanges', 'medications', 'medicationSchedules'];
+    const SUBCOLS = ['recipients', 'appointments', 'doctors', 'logistics', 'resources', 'careChanges', 'medications', 'medicationSchedules', 'doseLogs'];
     try {
       const batch = writeBatch(db);
       for (const col of SUBCOLS) {
