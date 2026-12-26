@@ -43,10 +43,20 @@ async function checkRateLimit(uid, key, max, windowMs) {
 }
 // Every account needs a verified email. Only sendVerificationEmail and
 // deleteAccount skip this, so an unverified person can verify or leave.
-function requireVerifiedUser(context) {
+async function requireVerifiedUser(context) {
   if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'Login required');
   if (context.auth.token.email_verified !== true) {
     throw new functions.https.HttpsError('permission-denied', 'Please verify your email first.');
+  }
+  await requireActiveAccount(context.auth.uid);
+}
+// Refuses accounts an Aiden admin has disabled. Checked against the profile, not
+// just the sign-in account: a sign-in token keeps working for up to an hour
+// after the account is disabled.
+async function requireActiveAccount(uid) {
+  const snap = await admin.firestore().doc(`users/${uid}`).get();
+  if (snap.exists && snap.get('status') === 'disabled') {
+    throw new functions.https.HttpsError('permission-denied', 'account-disabled');
   }
 }
 function cleanHeader(str, max = 120) {
@@ -94,7 +104,7 @@ async function completeProfile(uid, { name = '' } = {}) {
 
 // Caller must be a verified Aiden admin (role read from their own profile)
 async function requireAdmin(context) {
-  requireVerifiedUser(context);
+  await requireVerifiedUser(context);
   const caller = await admin.firestore().doc(`users/${context.auth.uid}`).get();
   if (!caller.exists || caller.get('role') !== 'admin') {
     throw new functions.https.HttpsError('permission-denied', 'Admins only');
@@ -235,6 +245,7 @@ exports.scheduledReminders = functions
 async function sendRemindersForUser(userRecord, in7, in1, resend, twilio, twilioFrom) {
   const userDoc = await admin.firestore().doc(`users/${userRecord.uid}`).get();
   const prefs = userDoc.data() || {};
+  if (userRecord.disabled || prefs.status === 'disabled') return;
 
   const wantsEmail = prefs.notifEmail !== false; // default true
   const wantsSms   = prefs.notifSms === true && prefs.notifPhone;
@@ -416,7 +427,7 @@ function buildToolSummary(toolName, args, recipients) {
 exports.askAiden = functions
   .runWith({ secrets: ['ANTHROPIC_API_KEY'] })
   .https.onCall(async (data, context) => {
-    requireVerifiedUser(context);
+    await requireVerifiedUser(context);
 
     const uid = context.auth.uid;
     const { messages = [], conversationId = 'askaiden', skipSave = false, toolConfirmation = null, scopedRecipientId = null } = data;
@@ -803,7 +814,7 @@ For aging adults, this means being familiar with:
 exports.parseMedicationsPDF = functions
   .runWith({ secrets: ['ANTHROPIC_API_KEY'], timeoutSeconds: 120, memory: '512MB' })
   .https.onCall(async (data, context) => {
-    requireVerifiedUser(context);
+    await requireVerifiedUser(context);
     const { pdfBase64, existingMedications = [] } = data;
     if (!pdfBase64) throw new functions.https.HttpsError('invalid-argument', 'pdfBase64 required');
 
@@ -846,7 +857,7 @@ exports.parseMedicationsPDF = functions
 exports.parseMedicationsImage = functions
   .runWith({ secrets: ['ANTHROPIC_API_KEY'], timeoutSeconds: 120, memory: '512MB' })
   .https.onCall(async (data, context) => {
-    requireVerifiedUser(context);
+    await requireVerifiedUser(context);
     const { imageBase64, mediaType = 'image/jpeg', existingMedications = [] } = data;
     if (!imageBase64) throw new functions.https.HttpsError('invalid-argument', 'imageBase64 required');
 
@@ -895,7 +906,7 @@ exports.parseMedicationsImage = functions
 exports.sendEventEmail = functions
   .runWith({ secrets: ['RESEND_API_KEY'] })
   .https.onCall(async (data, context) => {
-    requireVerifiedUser(context);
+    await requireVerifiedUser(context);
     const { to, notificationType = 'generic' } = data;
     if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
       throw new functions.https.HttpsError('invalid-argument', 'A valid email address is required');
@@ -1045,6 +1056,7 @@ exports.sendVerificationEmail = functions
       throw new functions.https.HttpsError('unauthenticated', 'Login required');
     }
     const uid  = context.auth.uid;
+    await requireActiveAccount(uid);
     const user = await admin.auth().getUser(uid);
     if (!user.email) throw new functions.https.HttpsError('failed-precondition', 'This account has no email address');
     if (user.emailVerified) return { alreadyVerified: true };
@@ -1142,7 +1154,7 @@ function buildInviteEmail({ inviterName, orgName, role, inviteUrl, toEmail }) {
 exports.sendOrgInvite = functions
   .runWith({ secrets: ['RESEND_API_KEY'] })
   .https.onCall(async (data, context) => {
-    requireVerifiedUser(context);
+    await requireVerifiedUser(context);
 
     const { inviteId } = data || {};
     if (typeof inviteId !== 'string' || !inviteId) {
@@ -1209,7 +1221,7 @@ const DEMO_COLLECTIONS = ['recipients', 'doctors', 'appointments', 'logistics', 
 exports.cleanupDemoData = functions
   .runWith({ timeoutSeconds: 300, memory: '512MB' })
   .https.onCall(async (data, context) => {
-    requireVerifiedUser(context);
+    await requireVerifiedUser(context);
     const caller = await admin.firestore().doc(`users/${context.auth.uid}`).get();
     if (!caller.exists || caller.get('role') !== 'admin') {
       throw new functions.https.HttpsError('permission-denied', 'Admins only');
@@ -1270,7 +1282,7 @@ exports.cleanupDemoData = functions
 exports.careGuidance = functions
   .runWith({ secrets: ['ANTHROPIC_API_KEY'], timeoutSeconds: 120 })
   .https.onCall(async (data, context) => {
-    requireVerifiedUser(context);
+    await requireVerifiedUser(context);
     const profile = String(data?.profile || '').slice(0, 6000);
     const settingContext = String(data?.settingContext || '').slice(0, 1500);
     if (!profile.trim()) throw new functions.https.HttpsError('invalid-argument', 'Missing profile');
@@ -1324,6 +1336,7 @@ exports.deleteAccount = functions
     if (Date.now() / 1000 - authTime > RECENT_LOGIN_SECONDS) {
       throw new functions.https.HttpsError('failed-precondition', 'recent-login-required');
     }
+    await requireActiveAccount(uid);
     await deleteUserEverything(uid);
     console.log(`deleteAccount: removed ${uid}`);
     return { deleted: true };
@@ -1372,7 +1385,7 @@ exports.adminCreateUser = functions.https.onCall(async (data, context) => {
 
   let created;
   try {
-    created = await admin.auth().createUser({ email, password, emailVerified: false, ...(name ? { displayName: name } : {}) });
+    created = await admin.auth().createUser({ email, password, emailVerified: false, disabled: status === 'disabled', ...(name ? { displayName: name } : {}) });
   } catch (e) {
     if (e.code === 'auth/email-already-exists') throw new functions.https.HttpsError('already-exists', 'email-already-in-use');
     if (e.code === 'auth/invalid-email')        throw new functions.https.HttpsError('invalid-argument', 'invalid-email');
@@ -1396,11 +1409,48 @@ exports.adminCreateUser = functions.https.onCall(async (data, context) => {
   return { uid: created.uid };
 });
 
+// ── Admin: edit an account ────────────────────────────────────────────────────
+// Changing the status has to reach two places: the profile, which the security
+// rules and these functions check on every request, and the sign-in account.
+// Disabling writes the profile first, so access stops at once, then blocks
+// sign-in and ends existing sessions. Enabling does it the other way round.
+// Safe to run again if it fails halfway.
+exports.adminUpdateUser = functions.https.onCall(async (data, context) => {
+  await requireAdmin(context);
+  const { uid, role, status } = data || {};
+  if (typeof uid !== 'string' || !uid || uid.includes('/') || uid.length > 128) {
+    throw new functions.https.HttpsError('invalid-argument', 'Missing account id');
+  }
+  if (!['user', 'admin'].includes(role))        throw new functions.https.HttpsError('invalid-argument', 'Invalid role');
+  if (!['active', 'disabled'].includes(status)) throw new functions.https.HttpsError('invalid-argument', 'Invalid status');
+  if (uid === context.auth.uid && status === 'disabled') {
+    throw new functions.https.HttpsError('failed-precondition', 'cannot-disable-self');
+  }
+  const name  = String(data.name || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 100);
+  const notes = String(data.notes || '').trim().slice(0, 2000);
+  const ref   = admin.firestore().doc(`users/${uid}`);
+  if (!(await ref.get()).exists) throw new functions.https.HttpsError('not-found', 'This account no longer exists');
+
+  const setSignIn = async disabled => {
+    try {
+      await admin.auth().updateUser(uid, { disabled });
+      if (disabled) await admin.auth().revokeRefreshTokens(uid);
+    } catch (e) {
+      if (e.code !== 'auth/user-not-found') throw e; // a profile with no sign-in account
+    }
+  };
+  if (status === 'active') await setSignIn(false);
+  await ref.update({ name, role, status, notes });
+  if (status === 'disabled') await setSignIn(true);
+  console.log(`adminUpdateUser: ${context.auth.uid} updated ${uid} (role ${role}, status ${status})`);
+  return { updated: true };
+});
+
 // ── Build family care digest ──────────────────────────────────────────────────
 exports.buildDigest = functions
   .runWith({ secrets: ['ANTHROPIC_API_KEY'], timeoutSeconds: 60 })
   .https.onCall(async (data, context) => {
-    requireVerifiedUser(context);
+    await requireVerifiedUser(context);
 
     const {
       recipientName = '',
@@ -1479,7 +1529,7 @@ INSTRUCTIONS:
 exports.buildAppeal = functions
   .runWith({ secrets: ['ANTHROPIC_API_KEY'], timeoutSeconds: 60 })
   .https.onCall(async (data, context) => {
-    requireVerifiedUser(context);
+    await requireVerifiedUser(context);
 
     const {
       recipientName = '',

@@ -15,7 +15,17 @@ service cloud.firestore {
     // Every account needs a verified email before it can use any care data. An
     // unverified one can only create, read or delete its own profile document.
     function verified() {
-      return signedIn() && emailVerified();
+      return signedIn() && emailVerified() && active();
+    }
+    // An account an Aiden admin has disabled can do nothing except read its own
+    // profile (so the app can say why). A brand-new account has no profile yet
+    // and counts as active.
+    function active() {
+      return !isDisabled(request.auth.uid);
+    }
+    function isDisabled(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid))
+        && get(/databases/$(database)/documents/users/$(uid)).data.get('status', 'active') == 'disabled';
     }
     // Aiden staff (role: 'admin' on their user doc, set via Console / Admin SDK)
     function isAdmin() {
@@ -52,17 +62,18 @@ service cloud.firestore {
         && request.resource.data.get('status', 'active') == 'active';
 
       // Owners can update everything except role and status; admins anything
-      allow update: if (isOwner() && emailVerified()
+      allow update: if (isOwner() && verified()
           && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'status']))
         || isAdmin();
 
-      // Account deletion (owner) and admin removal
-      allow delete: if isOwner() || isAdmin();
+      // Account deletion (owner) and admin removal. A disabled owner can't, or
+      // they could delete the profile and create a fresh, active one.
+      allow delete: if (isOwner() && active()) || isAdmin();
 
       // Subcollections (appointments, recipients, medications, etc.) are
       // fully owned by the authenticated user
       match /{subcollection}/{docId} {
-        allow read, write: if isOwner() && emailVerified();
+        allow read, write: if isOwner() && verified();
       }
     }
 
@@ -108,7 +119,7 @@ service cloud.firestore {
         }
         // Creating an org: the owner adds themselves in the same batch
         function isFoundingOwner() {
-          return isSelf()
+          return isSelf() && verified()
             && request.resource.data.role == 'owner'
             && getAfter(/databases/$(database)/documents/organizations/$(orgId)).data.ownerId == request.auth.uid;
         }
@@ -119,7 +130,7 @@ service cloud.firestore {
         function acceptsInvite() {
           let invite = get(/databases/$(database)/documents/orgInvites/$(request.resource.data.inviteId)).data;
           return isSelf()
-            && emailVerified()
+            && verified()
             && invite.orgId == orgId
             && invite.email.lower() == myEmail()
             && invite.status == 'pending'
@@ -136,16 +147,18 @@ service cloud.firestore {
         // Admins remove non-owner members; a member can remove themselves (leave org)
         allow delete: if isOrgOwnerOf(orgId)
           || (isOrgAdminOf(orgId) && resource.data.role != 'owner')
-          || isSelf();
+          || (isSelf() && active());
       }
     }
 
     // ── Public share links (medications list) ──────────────────────────────────
     // Anyone with the link can open it until it expires (30 days). Links
-    // without an expiry (created before expiry existed) can't be opened.
+    // without an expiry (created before expiry existed) can't be opened, nor
+    // can links from a disabled account.
     match /shareLinks/{token} {
       allow get: if resource.data.expiresAt is timestamp
-        && request.time < resource.data.expiresAt;
+        && request.time < resource.data.expiresAt
+        && !isDisabled(resource.data.ownerUid);
       allow create: if verified()
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.expiresAt is timestamp
@@ -155,7 +168,7 @@ service cloud.firestore {
         && request.resource.data.ownerUid == resource.data.ownerUid
         && request.resource.data.expiresAt is timestamp
         && request.resource.data.expiresAt <= request.time + duration.value(31, 'd');
-      allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+      allow delete: if signedIn() && active() && resource.data.ownerUid == request.auth.uid;
     }
 
     // ── Org invites ────────────────────────────────────────────────────────────
@@ -176,7 +189,7 @@ service cloud.firestore {
           resource.data.email == myEmail() || isOrgAdminOf(resource.data.orgId)
         ));
       allow list: if signedIn() && (
-        (emailVerified() && resource.data.email == myEmail())
+        (verified() && resource.data.email == myEmail())
         || isOrgAdminOf(resource.data.orgId)
       );
 
@@ -184,7 +197,7 @@ service cloud.firestore {
       // org admins may only cancel. No other field can change, so an invite
       // can't be re-pointed at another org or role.
       allow update: if signedIn() && (
-        (emailVerified()
+        (verified()
           && resource.data.email == myEmail()
           && resource.data.status == 'pending'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'acceptedAt'])

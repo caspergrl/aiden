@@ -7,7 +7,7 @@ import {
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { Eye, EyeOff } from 'lucide-react';
 import { auth, db } from '../firebase';
-import { useAuth } from '../App';
+import { useAuth, DISABLED_NOTE } from '../App';
 import { serif, sans } from '../theme';
 import { sendBrandedVerification } from '../sendVerification';
 import { completeProfileOnServer } from '../profileRepair';
@@ -23,6 +23,7 @@ const ERR_FIELD = {
   'auth/invalid-credential':   'password',
 };
 
+const DISABLED_MSG = 'This account has been disabled. If you think this is a mistake, please contact us.';
 const ERR = {
   'auth/user-not-found':      'No account found with that email.',
   'auth/wrong-password':      'Incorrect password.',
@@ -30,6 +31,7 @@ const ERR = {
   'auth/weak-password':       'Password must be at least 6 characters.',
   'auth/invalid-email':       'Please enter a valid email address.',
   'auth/invalid-credential':  'Incorrect email or password.',
+  'auth/user-disabled':       DISABLED_MSG,
 };
 
 const inputStyle = {
@@ -53,7 +55,11 @@ export default function Login() {
   const [name, setName]           = useState('');
   const [showPw, setShowPw]       = useState(false);
   const [loading, setLoading]     = useState(false);
-  const [error, setError]         = useState('');
+  // Set when the app signed someone out because their account was disabled
+  const [error, setError]         = useState(() => {
+    try { return sessionStorage.getItem(DISABLED_NOTE) ? DISABLED_MSG : ''; } catch { return ''; }
+  });
+  useEffect(() => { try { sessionStorage.removeItem(DISABLED_NOTE); } catch { /* storage blocked */ } }, []);
   const [resetSent, setResetSent] = useState(false);
 
   useEffect(() => { if (user) navigate('/home', { replace: true }); }, [user]);

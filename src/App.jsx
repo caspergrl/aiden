@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, createContext, useContext } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AccessibilityProvider } from './contexts/AccessibilityContext';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
-import { doc, getDoc, getDocFromServer, updateDoc, collection, query, where, getDocs, writeBatch, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, getDocFromServer, onSnapshot, updateDoc, collection, query, where, getDocs, writeBatch, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from './firebase';
 
 import Landing         from './pages/Landing';
@@ -26,6 +26,8 @@ import { profileIncomplete, completeProfileOnServer } from './profileRepair';
 // ─── Auth context ──────────────────────────────────────────────────────────────
 export const AuthCtx = createContext(null);
 export function useAuth() { return useContext(AuthCtx); }
+
+export const DISABLED_NOTE = 'aiden_account_disabled';
 
 const IDLE_TIMEOUT_MS = 30 * 60 * 1000; // 30-minute inactivity logout
 
@@ -125,6 +127,18 @@ function AuthProvider({ children }) {
       }
     });
   }, []);
+
+  // Sign out as soon as an Aiden admin disables this account, even mid-session.
+  // The security rules already refuse everything else by then; the sign-in page
+  // reads the note left here to say why.
+  useEffect(() => {
+    if (!user) return;
+    return onSnapshot(doc(db, 'users', user.uid), snap => {
+      if (snap.data()?.status !== 'disabled') return;
+      try { sessionStorage.setItem(DISABLED_NOTE, '1'); } catch { /* storage blocked */ }
+      signOut(auth);
+    }, e => console.warn('Account status check stopped:', e?.code));
+  }, [user]);
 
   return (
     <AuthCtx.Provider value={{ user, profile, setProfile, org, setOrg, orgRole, setOrgRole, loading: user === undefined }}>
@@ -246,8 +260,8 @@ function ProtectedRoute({ children }) {
   const { user, profile, loading } = useAuth();
   if (loading) return <Spinner />;
   if (!user) return <Navigate to="/login" replace />;
-  // Block access if an admin has disabled this account
-  if (profile?.status === 'disabled') return <Navigate to="/login" replace />;
+  // Disabled by an admin: AuthProvider is signing them out
+  if (profile?.status === 'disabled') return <Spinner />;
   // Require email verification (Google sign-in users are always verified)
   if (!user.emailVerified) return <VerifyEmailWall user={user} />;
   return children;
@@ -258,6 +272,7 @@ function AdminRoute({ children }) {
   if (loading) return <Spinner />;
   if (!user) return <Navigate to="/login" replace />;
   if (!user.emailVerified) return <VerifyEmailWall user={user} />;
+  if (profile?.status === 'disabled') return <Spinner />;
   if (profile?.role !== 'admin') return <Navigate to="/account" replace />;
   return children;
 }

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { collection, getDocs, doc, updateDoc } from 'firebase/firestore';
+import { collection, getDocs } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import {
   Users, Search, Plus, Edit2, Trash2, X, Check, Shield,
@@ -83,7 +83,10 @@ function UserModal({ user: u, onClose, onSave }) {
         });
         onSave({ uid: data.uid, email: email.trim().toLowerCase(), name: name.trim(), role, status, notes: notes.trim(), createdAt: new Date() });
       } else {
-        await updateDoc(doc(db, 'users', u.uid), { name: name.trim(), role, status, notes: notes.trim() });
+        // On the server, because Disabled also has to block the sign-in account
+        await httpsCallable(getFunctions(), 'adminUpdateUser')({
+          uid: u.uid, name: name.trim(), role, status, notes: notes.trim(),
+        });
         onSave({ ...u, name: name.trim(), role, status, notes: notes.trim() });
       }
       onClose();
@@ -96,6 +99,7 @@ function UserModal({ user: u, onClose, onSave }) {
       };
       const hit = fieldMsgs[e?.message];
       if (hit) setServerErr({ field: hit[0], msg: hit[1] });
+      else if (e?.message === 'cannot-disable-self') setError("You can't disable your own account.");
       else setError(e?.code === 'functions/permission-denied' ? 'Only Aiden admins can do this.' : (e?.message || 'Something went wrong.'));
     }
     setSaving(false);
@@ -561,7 +565,7 @@ export default function Admin() {
         <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', background: C.primaryLight, border: `1px solid ${C.primary}30`, borderRadius: 12, padding: '14px 16px', marginTop: 20 }}>
           <Shield size={15} color={C.primaryDark} style={{ flexShrink: 0, marginTop: 1 }} />
           <p style={{ fontSize: 13, color: C.primaryDark, lineHeight: 1.65 }}>
-            <strong>Note:</strong> Deleting a user here removes their whole account, including their care data, files and sign-in account. Setting their status to Disabled keeps everything but blocks the app. People you add here still need to verify their email before they can use Aiden.
+            <strong>Note:</strong> Deleting a user here removes their whole account, including their care data, files and sign-in account. Setting their status to Disabled keeps their data but signs them out, blocks all access and stops their medication share links until you set them back to Active. People you add here still need to verify their email before they can use Aiden.
           </p>
         </div>
       </div>
