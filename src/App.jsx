@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, createContext, useContext } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AccessibilityProvider } from './contexts/AccessibilityContext';
-import { onAuthStateChanged, signOut, sendEmailVerification } from 'firebase/auth';
+import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { doc, getDoc, getDocFromServer, updateDoc, collection, query, where, getDocs, writeBatch, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from './firebase';
 
@@ -122,9 +122,11 @@ function AuthProvider({ children }) {
 }
 
 // ─── Email verification wall ───────────────────────────────────────────────────
+const VERIFY_CHECK_MS = 4000;
+
 function VerifyEmailWall({ user }) {
   const [sent, setSent]       = useState(false);
-  const [checking, setChecking] = useState(false);
+  const [offline, setOffline]   = useState(false);
   const [cooldown, setCooldown] = useState(false);
   const [sendError, setSendError] = useState('');
 
@@ -148,24 +150,44 @@ function VerifyEmailWall({ user }) {
     }
   }
 
-  async function checkVerified() {
-    setChecking(true); setSendError(''); setSent(false);
-    try {
-      await user.reload();
-      if (user.emailVerified) {
-        await user.getIdToken(true); // security rules read the verified flag from the token
-        // Neither call above fires onAuthStateChanged, so reload the page: that
-        // clears this screen and re-runs the pending-invite check as verified.
-        window.location.reload();
-        return;
+  // Move on by itself once the link has been opened, in this browser or on
+  // another device: check when they come back to this tab, and every few seconds
+  // while it's on screen.
+  useEffect(() => {
+    let checking = false, stopped = false;
+    async function check() {
+      if (checking || stopped || document.visibilityState !== 'visible') return;
+      checking = true;
+      try {
+        await user.reload();
+        if (user.emailVerified) {
+          await user.getIdToken(true); // security rules read the verified flag from the token
+          if (stopped) return;
+          stopped = true;
+          // Neither call above fires onAuthStateChanged, so reload the page: that
+          // clears this screen and re-runs the pending-invite check as verified.
+          window.location.reload();
+          return;
+        }
+        if (!stopped) setOffline(false);
+      } catch (e) {
+        console.error('Verification check failed:', e?.code, e?.message);
+        if (!stopped) setOffline(true);
+      } finally {
+        checking = false;
       }
-      setSendError("Your email isn't verified yet. Open the link we sent you, then try again.");
-    } catch (e) {
-      console.error('Verification check failed:', e?.code, e?.message);
-      setSendError("We couldn't check your email status. Check your internet connection and try again.");
     }
-    setChecking(false);
-  }
+    check();
+    const timer = setInterval(check, VERIFY_CHECK_MS);
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('focus', check);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('focus', check);
+    };
+  }, [user]);
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'linear-gradient(160deg, #fdf6f5 0%, #ffffff 60%)', padding: 24 }}>
@@ -175,11 +197,16 @@ function VerifyEmailWall({ user }) {
         </div>
         <h2 style={{ fontFamily: '"Lora", Georgia, serif', fontSize: 22, color: '#26201a', marginBottom: 10 }}>Verify your email</h2>
         <p style={{ fontSize: 14, color: '#8a7a6a', lineHeight: 1.65, marginBottom: 28 }}>
-          We sent a verification link to <strong>{user.email}</strong>. Click the link in that email to continue. If you don't see it within a few minutes, check your spam or junk folder.
+          We sent a verification link to <strong>{user.email}</strong>. Click the link in that email and Aiden will open by itself. If you don't see it within a few minutes, check your spam or junk folder.
         </p>
         {sent && (
           <p style={{ fontSize: 13, color: '#5a8a6a', background: '#f0f7f4', borderRadius: 10, padding: '10px 14px', marginBottom: 16 }}>
             Verification email sent — check your inbox, and your spam or junk folder.
+          </p>
+        )}
+        {offline && (
+          <p role="status" style={{ fontSize: 13, color: '#8a6126', background: '#fdf8ec', borderRadius: 10, padding: '10px 14px', marginBottom: 16 }}>
+            We're having trouble checking your email status. Check your internet connection. We'll keep trying.
           </p>
         )}
         {sendError && (
@@ -188,10 +215,6 @@ function VerifyEmailWall({ user }) {
           </p>
         )}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <button onClick={checkVerified} disabled={checking}
-            style={{ background: '#b05050', color: '#fff', border: 'none', borderRadius: 12, padding: '13px 0', fontSize: 15, fontWeight: 700, cursor: checking ? 'default' : 'pointer', opacity: checking ? 0.7 : 1 }}>
-            {checking ? 'Checking…' : "I've verified — continue"}
-          </button>
           <button onClick={resend} disabled={cooldown}
             style={{ background: 'none', border: '1px solid #ede5d8', borderRadius: 12, padding: '12px 0', fontSize: 14, fontWeight: 600, color: cooldown ? '#b4aca2' : '#26201a', cursor: cooldown ? 'default' : 'pointer' }}>
             {cooldown ? 'Email sent (wait 60s to resend)' : 'Resend verification email'}

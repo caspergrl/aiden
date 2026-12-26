@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
-import { applyActionCode } from 'firebase/auth';
+import { applyActionCode, checkActionCode } from 'firebase/auth';
 import { auth } from '../firebase';
 import { serif, sans } from '../theme';
 
@@ -33,12 +33,35 @@ const LOGO = (
   </svg>
 );
 
+// If the account that was just verified is signed in here, open Aiden directly.
+// Resolves false when they need to sign in (e.g. the link was opened on a phone).
+async function openAidenIfSignedIn(verifiedEmail) {
+  try {
+    await auth.authStateReady();
+    const user = auth.currentUser;
+    if (!user) return false;
+    // Someone else may be signed in on this browser: don't open their account
+    if (verifiedEmail && user.email?.toLowerCase() !== verifiedEmail.toLowerCase()) return false;
+    await user.reload();
+    if (!user.emailVerified) return false;
+    await user.getIdToken(true); // security rules read the verified flag from the token
+    window.location.replace('/home'); // full load, so the app starts as verified
+    return true;
+  } catch (e) {
+    console.error('Could not open Aiden after verifying:', e?.code, e?.message);
+    return false;
+  }
+}
+
 export default function VerifyEmail() {
   const [searchParams] = useSearchParams();
   const [status, setStatus] = useState('verifying'); // 'verifying' | 'success' | 'error'
   const [errorMsg, setErrorMsg] = useState('');
 
+  const started = useRef(false); // the code only works once
   useEffect(() => {
+    if (started.current) return;
+    started.current = true;
     const oobCode = searchParams.get('oobCode');
     const mode = searchParams.get('mode');
 
@@ -48,16 +71,21 @@ export default function VerifyEmail() {
       return;
     }
 
-    applyActionCode(auth, oobCode)
-      .then(() => setStatus('success'))
-      .catch(err => {
-        if (err.code === 'auth/invalid-action-code' || err.code === 'auth/expired-action-code') {
-          setErrorMsg('This verification link has expired or already been used. Sign in and request a new one.');
-        } else {
-          setErrorMsg('Something went wrong. Please try again or contact support.');
-        }
+    (async () => {
+      try {
+        const info = await checkActionCode(auth, oobCode);
+        await applyActionCode(auth, oobCode);
+        if (!(await openAidenIfSignedIn(info.data.email))) setStatus('success');
+      } catch (err) {
+        const used = err.code === 'auth/invalid-action-code' || err.code === 'auth/expired-action-code';
+        // Opened the link a second time while signed in: nothing left to do
+        if (used && await openAidenIfSignedIn()) return;
+        setErrorMsg(used
+          ? 'This verification link has expired or already been used. Sign in and request a new one.'
+          : 'Something went wrong. Please try again or contact support.');
         setStatus('error');
-      });
+      }
+    })();
   }, []);
 
   return (
@@ -88,7 +116,7 @@ export default function VerifyEmail() {
           <>
             <p style={{ fontFamily: serif, fontSize: 28, color: '#26201a', marginBottom: 8, letterSpacing: -0.5 }}>Email verified</p>
             <p style={{ fontSize: 13, color: '#8a8076', lineHeight: 1.65, fontFamily: sans, marginBottom: 32 }}>
-              Your email address has been confirmed. You're all set.
+              Your email address has been confirmed. If Aiden is open where you signed up, it will continue by itself. Or sign in here.
             </p>
             <button
               // Full page load: someone already signed in here needs their verified status refreshed
