@@ -2,18 +2,20 @@ import { useState, useRef, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import ImportRecipientsModal from './ImportRecipientsModal';
 import { Dialog } from '@base-ui-components/react/dialog';
+import { Popover } from '@base-ui-components/react/popover';
 import { Tabs } from '@base-ui-components/react/tabs';
 import {
   ChevronLeft, ChevronRight, Plus, Trash2, Check, Phone, X,
   Search, Pencil, AlertTriangle, CalendarDays, Shield, Users,
   Upload, Download, FileText, Image as ImageIcon, BookMarked,
   ExternalLink, Link2, AlertCircle, Car, ScrollText, Heart, Stethoscope, Activity, StickyNote, Sparkles,
-  LayoutList, LayoutGrid,
+  LayoutList, LayoutGrid, Info,
 } from 'lucide-react';
 import EmptyState from '../../components/EmptyState';
 import { CARE_TEAM_ROLES, isSharedWithAll, memberRecipientIds, memberAppliesTo, sharingFields, withoutRecipient, sharingLabel } from '../../careTeam';
-import { C, serif, radius, card } from '../../theme';
-import { INSURANCE_INFO, CAREGIVING_RECS, COMMON_MEDICATIONS, US_STATES, parseCityState, formatCityState } from '../../data';
+import { C, serif, radius, card, cardOutline } from '../../theme';
+import { INSURANCE_INFO, CAREGIVING_RECS, COMMON_MEDICATIONS } from '../../data';
+import { US_STATES, addressParts, addressRecord } from '../../address';
 import TransportSection, { MOBILITY_OPTIONS, EMPTY_TRANSPORT, detectMobility } from '../../components/TransportSection';
 import FamilyDigest from './FamilyDigest';
 import Claims from './Claims';
@@ -32,7 +34,7 @@ import { SAMPLE_BADGE_STYLE } from '../../sampleData';
 import { MED_FREQUENCIES, normMedName, daysUntil, to24h, from24h, toLegacyShape } from '../../medications';
 import { storage } from '../../firebase';
 import ModalFooter from '../../components/ModalFooter';
-import { useFieldErrors, FieldError, errBorder, requiredError, phoneError, emailError, urlError, firstError } from '../../validation';
+import { useFieldErrors, FieldError, errBorder, requiredError, phoneError, emailError, zipError, urlError, firstError } from '../../validation';
 
 function calcAge(birthdate) {
   if (!birthdate) return null;
@@ -556,7 +558,28 @@ function MedicationModal({ initial, onSave, onDelete, onClose }) {
   );
 }
 
+// ─── "Why does Aiden need this information?" ────────────────────────────────────
+function WhyWeAsk() {
+  return (
+    <Popover.Root>
+      <Popover.Trigger type="button" aria-label="Why does Aiden need this information?" style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 6, display: 'flex', color: C.muted }}>
+        <Info size={16} />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner side="bottom" align="start" sideOffset={4} collisionPadding={16} style={{ zIndex: 310 }}>
+          <Popover.Popup style={{ background: '#fff', borderRadius: 14, padding: 16, width: 280, maxWidth: 'calc(100vw - 32px)', boxSizing: 'border-box', boxShadow: '0 8px 32px rgba(40,30,20,0.2)', outline: 'none' }}>
+            <Popover.Title style={{ fontSize: 14, fontWeight: 700, color: C.text, margin: '0 0 6px' }}>Why does Aiden need this information?</Popover.Title>
+            <Popover.Description style={{ fontSize: 13, color: C.muted, lineHeight: 1.5, margin: 0 }}>Aiden never sells this information. It&apos;s used to help identify relevant local help, transportation and other services. It&apos;s also shared with the AI service behind Ask Aiden and care guidance, so the answers fit the person you care for.</Popover.Description>
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
+
 // ─── Shared recipient form ──────────────────────────────────────────────────────
+// Fields sit side by side where there's room and stack on phones
+const pair = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: 12, alignItems: 'start' };
 function RecipientForm({ values, onChange, errors = {} }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -568,19 +591,27 @@ function RecipientForm({ values, onChange, errors = {} }) {
         <div>{lbl('Date of birth')}<input type="date" value={values.birthdate} onChange={e => onChange('birthdate', e.target.value)} max={new Date().toISOString().slice(0, 10)} style={inp} /></div>
         <div>{lbl('Relationship')}<input value={values.relationship} onChange={e => onChange('relationship', e.target.value)} placeholder="Parent, Sibling…" style={inp} /></div>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-        <div>{lbl('Email')}<input type="email" value={values.email} onChange={e => onChange('email', e.target.value)} placeholder="email@example.com" style={{ ...inp, ...errBorder(errors.email) }} /><FieldError msg={errors.email} /></div>
-        <div>{lbl('Phone')}<input type="tel" value={values.phone} onChange={e => onChange('phone', e.target.value)} placeholder="(555) 123-4567" style={{ ...inp, ...errBorder(errors.phone) }} /><FieldError msg={errors.phone} /></div>
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-        <div>{lbl('City')}<input value={values.city || ''} onChange={e => onChange('city', e.target.value)} placeholder="Salt Lake City" style={inp} /></div>
-        <div>{lbl('State')}
-          <select value={values.state || ''} onChange={e => onChange('state', e.target.value)} style={{ ...inp, color: values.state ? C.text : C.mutedLight, cursor: 'pointer' }}>
-            <option value="">Select a state</option>
-            {US_STATES.map(st => <option key={st.code} value={st.code}>{st.name}</option>)}
-          </select>
+      <section aria-labelledby="recipient-info-title" style={{ borderRadius: 14, padding: 16, boxShadow: cardOutline(), display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+          <h3 id="recipient-info-title" style={{ fontSize: 14, fontWeight: 700, color: C.text, margin: 0 }}>Recipient information</h3>
+          <WhyWeAsk />
         </div>
-      </div>
+        <div style={pair}>
+          <div>{lbl('Email')}<input type="email" aria-label="Email" value={values.email} onChange={e => onChange('email', e.target.value)} placeholder="email@example.com" style={{ ...inp, ...errBorder(errors.email) }} /><FieldError msg={errors.email} /></div>
+          <div>{lbl('Phone')}<input type="tel" aria-label="Phone" value={values.phone} onChange={e => onChange('phone', e.target.value)} placeholder="(555) 123-4567" style={{ ...inp, ...errBorder(errors.phone) }} /><FieldError msg={errors.phone} /></div>
+        </div>
+        <div>{lbl('Street address')}<input aria-label="Street address" value={values.street} onChange={e => onChange('street', e.target.value)} placeholder="123 Main St, Apt 4" style={inp} /></div>
+        <div style={pair}>
+          <div>{lbl('City')}<input aria-label="City" value={values.city} onChange={e => onChange('city', e.target.value)} placeholder="Salt Lake City" style={inp} /></div>
+          <div>{lbl('State')}
+            <select aria-label="State" value={values.state} onChange={e => onChange('state', e.target.value)} style={{ ...inp, color: values.state ? C.text : C.mutedLight, cursor: 'pointer' }}>
+              <option value="">Select</option>
+              {US_STATES.map(st => <option key={st.code} value={st.code}>{st.name}</option>)}
+            </select>
+          </div>
+          <div>{lbl('Zip code')}<input aria-label="Zip code" inputMode="numeric" maxLength={10} value={values.zip} onChange={e => onChange('zip', e.target.value)} placeholder="84101" style={{ ...inp, ...errBorder(errors.zip) }} /><FieldError msg={errors.zip} /></div>
+        </div>
+      </section>
       <div>{lbl('Conditions')}<ConditionsPicker selected={values.conditions} onChange={v => onChange('conditions', v)} /></div>
       <div>{lbl('Allergies')}<AllergiesPicker selected={values.allergies || []} onChange={v => onChange('allergies', v)} /></div>
       <div>{lbl('Notes')}<textarea value={values.notes} onChange={e => onChange('notes', e.target.value)} placeholder="Anything important to remember…" rows={3} style={{ ...inp, resize: 'vertical', lineHeight: 1.6 }} /></div>
@@ -590,16 +621,17 @@ function RecipientForm({ values, onChange, errors = {} }) {
 
 // ─── Add Recipient Modal ────────────────────────────────────────────────────────
 export function AddRecipientModal({ onClose, onAdd }) {
-  const [form, setForm] = useState({ name: '', nickname: '', birthdate: '', relationship: '', email: '', phone: '', city: '', state: '', conditions: [], allergies: [], notes: '' });
+  const [form, setForm] = useState({ name: '', nickname: '', birthdate: '', relationship: '', email: '', phone: '', street: '', city: '', state: '', zip: '', conditions: [], allergies: [], notes: '' });
   function set(f, v) { setForm(p => ({ ...p, [f]: v })); }
   const { errors, check } = useFieldErrors(sub => ({
     name:  requiredError(form.name, 'Full name', sub),
     email: emailError(form.email, sub),
     phone: phoneError(form.phone, sub),
+    zip:   zipError(form.zip, sub),
   }));
   function handleAdd() {
     if (!check()) return;
-    onAdd({ id: Date.now(), name: form.name.trim(), nickname: form.nickname.trim() || form.name.split(' ')[0], birthdate: form.birthdate, relationship: form.relationship.trim() || 'Family', email: form.email.trim(), phone: form.phone.trim(), city: form.city.trim(), state: form.state, location: formatCityState(form.city, form.state), photo: null, conditions: form.conditions, allergies: form.allergies, insurancePlans: [], notes: form.notes.trim(), importantNumbers: [] });
+    onAdd({ id: Date.now(), name: form.name.trim(), nickname: form.nickname.trim() || form.name.split(' ')[0], birthdate: form.birthdate, relationship: form.relationship.trim() || 'Family', email: form.email.trim(), phone: form.phone.trim(), ...addressRecord(form), photo: null, conditions: form.conditions, allergies: form.allergies, insurancePlans: [], notes: form.notes.trim(), importantNumbers: [] });
     onClose();
   }
   return (
@@ -617,11 +649,8 @@ function EditRecipientModal({ recipient, onClose, onSave, onDelete }) {
   const photoInputRef = useRef(null);
   const [form, setForm] = useState({
     name: recipient.name, nickname: recipient.nickname, birthdate: recipient.birthdate || '',
-    relationship: recipient.relationship, email: recipient.email, phone: recipient.phone,
-    // Older recipients only have a combined "City, ST" string — split it for the form
-    ...(recipient.city || recipient.state
-      ? { city: recipient.city || '', state: recipient.state || '' }
-      : parseCityState(recipient.location)),
+    relationship: recipient.relationship, email: recipient.email || '', phone: recipient.phone || '',
+    ...addressParts(recipient),
     conditions: [...recipient.conditions],
     allergies: [...(recipient.allergies || [])],
     notes: recipient.notes,
@@ -635,6 +664,7 @@ function EditRecipientModal({ recipient, onClose, onSave, onDelete }) {
     name:  requiredError(form.name, 'Full name', sub),
     email: emailError(form.email, sub),
     phone: phoneError(form.phone, sub),
+    zip:   zipError(form.zip, sub),
   }));
 
   async function handlePhotoChange(e) {
@@ -665,7 +695,7 @@ function EditRecipientModal({ recipient, onClose, onSave, onDelete }) {
 
   function handleSave() {
     if (!check()) return;
-    onSave({ ...recipient, name: form.name.trim(), nickname: form.nickname.trim() || form.name.split(' ')[0], birthdate: form.birthdate, relationship: form.relationship.trim() || 'Family', email: form.email.trim(), phone: form.phone.trim(), city: form.city.trim(), state: form.state, location: formatCityState(form.city, form.state), conditions: form.conditions, allergies: form.allergies, notes: form.notes.trim(), photo: form.photo });
+    onSave({ ...recipient, name: form.name.trim(), nickname: form.nickname.trim() || form.name.split(' ')[0], birthdate: form.birthdate, relationship: form.relationship.trim() || 'Family', email: form.email.trim(), phone: form.phone.trim(), ...addressRecord(form), conditions: form.conditions, allergies: form.allergies, notes: form.notes.trim(), photo: form.photo });
     onClose();
   }
   return (

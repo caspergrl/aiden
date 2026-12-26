@@ -32,6 +32,13 @@ export function emailError(value, submitted = true) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s) ? '' : 'Enter a valid email address';
 }
 
+export function zipError(value, submitted = true) {
+  const s = String(value ?? '').trim();
+  if (!s) return '';
+  if (/[^0-9-]/.test(s)) return 'Zip codes can only contain numbers';
+  return !submitted || /^\d{5}(-\d{4})?$/.test(s) ? '' : 'Enter a 5-digit zip code';
+}
+
 export function urlError(value, submitted = true) {
   const s = String(value ?? '').trim();
   if (!s || !submitted) return '';
