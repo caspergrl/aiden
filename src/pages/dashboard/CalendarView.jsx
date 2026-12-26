@@ -7,6 +7,7 @@ import { useFieldErrors, FieldError, errBorder, requiredError } from '../../vali
 import { FULL_MONTHS, DAYS_OF_WEEK } from '../../data';
 import AppointmentModal from '../../components/AppointmentModal';
 import PlacesInput from '../../components/PlacesInput';
+import { careTeamPlaces } from '../../places';
 import TransportSection, { EMPTY_TRANSPORT, detectMobility } from '../../components/TransportSection';
 import ShareCalendarModal from '../../components/ShareCalendarModal';
 
@@ -93,7 +94,7 @@ const labelStyle = {
 };
 
 // ── Add Appointment Modal ──────────────────────────────────────────────────────
-function AddAppointmentModal({ recipients, onSave, onClose, initialDate }) {
+function AddAppointmentModal({ recipients, doctors, onSave, onClose, initialDate }) {
   const now = new Date();
 
   const [recipientId, setRecipientId]         = useState(recipients[0]?.id || 'myself');
@@ -236,7 +237,8 @@ function AddAppointmentModal({ recipients, onSave, onClose, initialDate }) {
               <PlacesInput
                 value={location}
                 onChange={setLocation}
-                placeholder="Location or address"
+                saved={careTeamPlaces(doctors, recipientId)}
+                placeholder="Search or type an address"
                 style={inputStyle}
               />
             ) : (
@@ -354,7 +356,7 @@ function EventListItem({ a, recipients, faded, onSelectAppt, onClose }) {
 }
 
 // ── Date Click Modal ───────────────────────────────────────────────────────────
-function DateClickModal({ selectedDate, appointments, recipients, onAdd, onSelectAppt, onClose }) {
+function DateClickModal({ selectedDate, appointments, recipients, doctors, onAdd, onSelectAppt, onClose }) {
   const dateAppts = appointments.filter(a => a.date === selectedDate);
   const hasEvents = dateAppts.length > 0;
   const [view, setView] = useState(hasEvents ? 'list' : 'create');
@@ -513,7 +515,7 @@ function DateClickModal({ selectedDate, appointments, recipients, onAdd, onSelec
                       ))}
                     </div>
                     {locMode === 'inperson' ? (
-                      <PlacesInput value={location} onChange={setLocation} placeholder="Location or address" style={inputStyle} />
+                      <PlacesInput value={location} onChange={setLocation} saved={careTeamPlaces(doctors, recipientId)} placeholder="Search or type an address" style={inputStyle} />
                     ) : (
                       <input value={location} onChange={e => setLocation(e.target.value)} placeholder="https://zoom.us/j/…" style={inputStyle} />
                     )}
@@ -807,6 +809,7 @@ export default function CalendarView({ appointments, recipients, onAddAppointmen
           selectedDate={clickedDate}
           appointments={appointments}
           recipients={recipients}
+          doctors={doctors}
           onAdd={onAddAppointment}
           onSelectAppt={a => setActiveAppt(a)}
           onClose={() => setClickedDate(null)}

@@ -12,6 +12,8 @@ import {
   LayoutList, LayoutGrid, Info,
 } from 'lucide-react';
 import EmptyState from '../../components/EmptyState';
+import PlacesInput from '../../components/PlacesInput';
+import { careTeamPlaces } from '../../places';
 import { CARE_TEAM_ROLES, isSharedWithAll, memberRecipientIds, memberAppliesTo, sharingFields, withoutRecipient, sharingLabel } from '../../careTeam';
 import { C, serif, radius, card, cardOutline } from '../../theme';
 import { INSURANCE_INFO, CAREGIVING_RECS, COMMON_MEDICATIONS } from '../../data';
@@ -1161,7 +1163,7 @@ function AddAppointmentModal({ recipient, doctors, onClose, onAdd }) {
           <input value={form.doctor} onChange={e => set('doctor', e.target.value)} placeholder="Dr. Sarah Kim" list={listId} style={inp} />
           <datalist id={listId}>{doctors.map(d => <option key={d.id} value={d.name} />)}</datalist>
         </div>
-        <div>{lbl('Location')}<input value={form.location} onChange={e => set('location', e.target.value)} placeholder="City Medical Center, Suite 302" style={inp} /></div>
+        <div>{lbl('Location')}<PlacesInput value={form.location} onChange={v => set('location', v)} saved={careTeamPlaces(doctors, recipient?.id)} placeholder="Search or type an address" style={inp} /></div>
         <TransportSection transport={transport} onChange={setTransport} conditions={recipient?.conditions} />
       </div>
       <ModalActions onConfirm={handleAdd} confirmLabel="Add appointment" onClose={onClose} />
@@ -1204,7 +1206,7 @@ function EditAppointmentModal({ appointment, doctors, recipient, onClose, onSave
           <input value={form.doctor} onChange={e => set('doctor', e.target.value)} placeholder="Dr. Sarah Kim" list={listId} style={inp} />
           <datalist id={listId}>{doctors.map(d => <option key={d.id} value={d.name} />)}</datalist>
         </div>
-        <div>{lbl('Location')}<input value={form.location} onChange={e => set('location', e.target.value)} placeholder="City Medical Center, Suite 302" style={inp} /></div>
+        <div>{lbl('Location')}<PlacesInput value={form.location} onChange={v => set('location', v)} saved={careTeamPlaces(doctors, recipient?.id)} placeholder="Search or type an address" style={inp} /></div>
         <TransportSection
           transport={transport}
           onChange={setTransport}

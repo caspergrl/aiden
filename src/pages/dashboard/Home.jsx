@@ -258,6 +258,7 @@ export default function Home({ recipients, appointments, logistics, onNavigate, 
         <AppointmentModal
           appt={{ recipientId: qa.recipient.id }}
           recipients={recipients}
+          doctors={doctors}
           onAdd={data => { onAddAppointment(data); closeQa(); }}
           onClose={closeQa}
         />
@@ -458,6 +459,7 @@ export default function Home({ recipients, appointments, logistics, onNavigate, 
         <AppointmentModal
           appt={activeAppt}
           recipients={recipients}
+          doctors={doctors}
           onUpdate={onUpdateAppointment}
           onDelete={onDeleteAppointment}
           onClose={() => setActiveAppt(null)}

@@ -5,6 +5,7 @@ import { Dialog } from '@base-ui-components/react/dialog';
 import { C, serif, sans } from '../theme';
 import { useFieldErrors, FieldError, errBorder, requiredError, ERROR_RED } from '../validation';
 import PlacesInput from './PlacesInput';
+import { careTeamPlaces } from '../places';
 import TransportSection, { MOBILITY_OPTIONS, EMPTY_TRANSPORT, detectMobility } from './TransportSection';
 import PrepSheet from './PrepSheet';
 
@@ -430,7 +431,8 @@ export default function AppointmentModal({ appt, recipients, onUpdate, onAdd, on
                   <PlacesInput
                     value={location}
                     onChange={setLocation}
-                    placeholder="Clinic name or address"
+                    saved={careTeamPlaces(doctors, recipientId)}
+                    placeholder="Search or type an address"
                     style={inputStyle}
                   />
                 ) : (
