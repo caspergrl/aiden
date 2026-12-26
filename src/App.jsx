@@ -133,8 +133,10 @@ function AuthProvider({ children }) {
   // reads the note left here to say why.
   useEffect(() => {
     if (!user) return;
-    return onSnapshot(doc(db, 'users', user.uid), snap => {
-      if (snap.data()?.status !== 'disabled') return;
+    return onSnapshot(doc(db, 'users', user.uid), { includeMetadataChanges: true }, snap => {
+      // Only trust the server's answer: a remembered copy could still say
+      // "disabled" after the account has been turned back on.
+      if (snap.metadata.fromCache || snap.data()?.status !== 'disabled') return;
       try { sessionStorage.setItem(DISABLED_NOTE, '1'); } catch { /* storage blocked */ }
       signOut(auth);
     }, e => console.warn('Account status check stopped:', e?.code));
