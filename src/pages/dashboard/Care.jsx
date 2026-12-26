@@ -1750,7 +1750,7 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
       {/* ── Header ─────────────────────────────────────────────────────── */}
       {/* One box holds the header, the tabs and whichever tab is open */}
       <div style={{ background: `linear-gradient(180deg, ${col}22 0px, ${col}10 260px, ${col}08 100%)`, borderRadius: 20, padding: 16, border: `1px solid ${col}30` }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
           <button onClick={onBack} style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'rgba(255,255,255,0.7)', border: 'none', borderRadius: 10, padding: '6px 14px', fontSize: 13, fontWeight: 600, color: C.muted, cursor: 'pointer' }}>
             <ChevronLeft size={15} /> Back
           </button>
@@ -1834,7 +1834,7 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
       {/* ── Overview ─────────────────────────────────────────────────────── */}
       <Tabs.Panel value="overview">
           {/* Conditions + Allergies */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
+          <div className="care-pair" style={{ display: 'grid', gap: 16, marginBottom: 16 }}>
             <Card style={{ margin: 0 }}>
               <SectionLabel>Conditions</SectionLabel>
               {r.conditions.length === 0
@@ -1861,9 +1861,9 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
 
           {/* Medications */}
           <Card>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
               <SectionLabel style={{ marginBottom: 0 }}>Medications</SectionLabel>
-              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
                 {pdfError && <span style={{ fontSize: 11, color: C.coral }}>{pdfError}</span>}
                 {shareMsg && <span style={{ fontSize: 11, color: C.primary }}>{shareMsg}</span>}
                 {canEdit && (
@@ -2462,7 +2462,7 @@ export default function Care({
 
   if (currentSelected) {
     return (
-      <div style={{ padding: 32 }}>
+      <div className="care-profile">
         <RecipientDetail
           r={currentSelected}
           onBack={() => setSelected(null)}
@@ -2519,7 +2519,7 @@ export default function Care({
         />
       )}
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 28 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 28 }}>
         <div>
           <h1 style={{ fontFamily: serif, fontSize: 32, fontWeight: 600, color: C.text, letterSpacing: -0.5 }}>Care Recipients</h1>
           {orgMembers.length > 0 && (
@@ -2529,7 +2529,7 @@ export default function Care({
             </div>
           )}
         </div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
           {/* List / Grid toggle */}
           <div style={{ display: 'flex', background: C.bgWarm, borderRadius: 10, padding: 3, gap: 2 }}>
             {[['list', LayoutList], ['grid', LayoutGrid]].map(([mode, Icon]) => (
@@ -2547,11 +2547,11 @@ export default function Care({
           )}
           {canAddRecipient ? (
             <button onClick={() => setShowModal(true)} style={{ display: 'flex', alignItems: 'center', gap: 6, background: C.roseLight, border: `1px solid ${C.rose}30`, borderRadius: 12, padding: '9px 18px', fontSize: 13, fontWeight: 700, color: C.roseDark, cursor: 'pointer' }}>
-              <Plus size={14} /> Add resident
+              <Plus size={14} /> {org ? 'Add resident' : 'Add care recipient'}
             </button>
           ) : (
             <Link to="/account" style={{ display: 'flex', alignItems: 'center', gap: 6, background: C.bgWarm, border: 'none', borderRadius: 12, padding: '9px 18px', fontSize: 13, fontWeight: 700, color: C.muted, textDecoration: 'none' }} title="3-recipient limit reached — upgrade to Business">
-              <Plus size={14} /> Add recipient
+              <Plus size={14} /> Add care recipient
             </Link>
           )}
         </div>
@@ -2610,7 +2610,7 @@ export default function Care({
       ) : (
         <>
           {recipients.length >= 2 && (
-            <div style={{ position: 'relative', marginBottom: 20, width: '65%' }}>
+            <div className="care-search" style={{ position: 'relative', marginBottom: 20 }}>
               <Search size={15} color={C.mutedLight} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
               <input
                 value={searchQuery}
@@ -2671,8 +2671,8 @@ export default function Care({
                   <button key={r.id} onClick={() => setSelected(r)}
                     className="card-link" style={{ ...card, width: '100%', border: 'none', textAlign: 'left', cursor: 'pointer', marginBottom: 16, display: 'flex', alignItems: 'center', gap: 16 }}>
                     <RecipientAvatar r={r} col={col} size={52} fontSize={17} />
-                    <div style={{ flex: 1 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 10px', marginBottom: 4 }}>
                         <span style={{ fontSize: 17, fontWeight: 800, color: C.text }}>{r.name}</span>
                         <span style={{ fontSize: 11, color: C.muted, background: C.bgWarm, borderRadius: 10, padding: '2px 8px', fontWeight: 600 }}>{r.relationship}</span>
                         {r.isSample && <span style={SAMPLE_BADGE_STYLE}>Sample</span>}
@@ -2701,8 +2701,8 @@ export default function Care({
                 );
               })
           ) : (
-            /* ── Grid view — 3 per row ── */
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
+            /* ── Grid view — 3 per row, fewer on small screens (see .care-grid) ── */
+            <div className="care-grid" style={{ display: 'grid', gap: 16 }}>
               {recipients
                 .filter(r => !myRecipientsOnly || (r.assignedTo || []).includes(user?.uid))
                 .filter(r => {

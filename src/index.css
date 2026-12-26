@@ -10,3 +10,16 @@
 
 /* No extra space after the last calendar event */
 .event-row:last-child { margin-bottom: 0 !important; }
+
+/* Care page: 3 cards per row, 2 on tablets, 1 on phones */
+.care-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.care-search { width: 65%; }
+.care-profile { padding: 32px; }
+.care-pair { grid-template-columns: 1fr 1fr; }
+@media (max-width: 768px) { .care-profile { padding: 20px 16px; } }
+@media (max-width: 1024px) { .care-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) {
+  .care-grid { grid-template-columns: minmax(0, 1fr); }
+  .care-search { width: 100%; }
+  .care-pair { grid-template-columns: minmax(0, 1fr); }
+}
