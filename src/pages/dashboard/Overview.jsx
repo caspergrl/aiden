@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { collection, query, orderBy, limit, getDocs } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { useAuth } from '../../App';
-import { C, serif } from '../../theme';
+import { C, serif, card } from '../../theme';
 import {
   Users, CalendarDays, ClipboardCheck, Activity,
   TrendingUp, AlertCircle, ChevronRight, Clock,
@@ -56,7 +56,7 @@ function inNextDays(dateStr, days) {
 // ── Sub-components ────────────────────────────────────────────────────────────
 function StatTile({ icon: Icon, label, value, sub, accent }) {
   return (
-    <div style={{ background: '#fff', borderRadius: 16, border: `1px solid ${C.border}`, padding: '20px 22px', flex: 1, minWidth: 0 }}>
+    <div style={{ ...card, flex: 1, minWidth: 0 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
         <div style={{ width: 32, height: 32, borderRadius: 9, background: accent + '18', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
           <Icon size={16} color={accent} />
@@ -199,7 +199,7 @@ export default function Overview({
 
         {/* Left: Activity feed */}
         <div>
-          <div style={{ background: '#fff', borderRadius: 20, border: `1px solid ${C.border}`, padding: '20px 24px', marginBottom: 20 }}>
+          <div style={{ ...card, marginBottom: 16 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16 }}>
               <Activity size={16} color={C.primary} />
               <h2 style={{ fontSize: 15, fontWeight: 800, color: C.text }}>Recent activity</h2>
@@ -221,7 +221,7 @@ export default function Overview({
           </div>
 
           {/* Upcoming appointments */}
-          <div style={{ background: '#fff', borderRadius: 20, border: `1px solid ${C.border}`, padding: '20px 24px' }}>
+          <div style={card}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16 }}>
               <CalendarDays size={16} color="#c06060" />
               <h2 style={{ fontSize: 15, fontWeight: 800, color: C.text }}>Upcoming appointments</h2>
@@ -255,7 +255,7 @@ export default function Overview({
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
 
           {/* Team */}
-          <div style={{ background: '#fff', borderRadius: 20, border: `1px solid ${C.border}`, padding: '20px 24px' }}>
+          <div style={card}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16 }}>
               <Users size={16} color={C.primary} />
               <h2 style={{ fontSize: 15, fontWeight: 800, color: C.text }}>Team</h2>
@@ -288,7 +288,7 @@ export default function Overview({
           </div>
 
           {/* Recent handoff notes */}
-          <div style={{ background: '#fff', borderRadius: 20, border: `1px solid ${C.border}`, padding: '20px 24px' }}>
+          <div style={card}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16 }}>
               <ClipboardCheck size={16} color="#7a5090" />
               <h2 style={{ fontSize: 15, fontWeight: 800, color: C.text }}>Handoff notes</h2>
@@ -311,7 +311,7 @@ export default function Overview({
           </div>
 
           {/* Residents at a glance */}
-          <div style={{ background: '#fff', borderRadius: 20, border: `1px solid ${C.border}`, padding: '20px 24px' }}>
+          <div style={card}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16 }}>
               <TrendingUp size={16} color="#3a8a5c" />
               <h2 style={{ fontSize: 15, fontWeight: 800, color: C.text }}>Residents</h2>

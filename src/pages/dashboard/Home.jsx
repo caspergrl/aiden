@@ -3,7 +3,7 @@ import { CalendarDays, ChevronRight, Plus, AlertCircle, Pencil, Pill, FileText, 
 import { collection, query, orderBy, limit, getDocs } from 'firebase/firestore';
 import { db } from '../../firebase';
 import AppointmentModal from '../../components/AppointmentModal';
-import { C, serif, shadow, shadowSm, radius } from '../../theme';
+import { C, serif, shadow, shadowSm, radius, card } from '../../theme';
 import { INSURANCE_INFO } from '../../data';
 import { SAMPLE_BADGE_STYLE } from '../../sampleData';
 import { AddRecipientModal, CareTeamMemberModal, AddChangeModal } from './Care';
@@ -139,7 +139,7 @@ function TodaySchedule({ appointments, recipients, onNavigate }) {
   if (todays.length === 0) return null;
 
   return (
-    <div style={{ background: '#fff', borderRadius: radius.lg, padding: '20px 24px', marginBottom: 20 }}>
+    <div style={{ ...card, marginBottom: 16 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
         <p style={{ fontSize: 15, fontWeight: 700, color: C.text, display: 'flex', alignItems: 'center', gap: 8 }}>
           <Clock size={15} color={C.primary} /> Today's schedule
@@ -183,7 +183,7 @@ function RecentActivity({ org, orgMembers, onNavigate }) {
   if (items.length === 0) return null;
 
   return (
-    <div style={{ background: '#fff', borderRadius: radius.lg, padding: '20px 24px', marginBottom: 20 }}>
+    <div style={{ ...card, marginBottom: 16 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
         <p style={{ fontSize: 15, fontWeight: 700, color: C.text, display: 'flex', alignItems: 'center', gap: 8 }}>
           <Activity size={15} color={C.muted} /> Recent activity
@@ -293,7 +293,7 @@ export default function Home({ recipients, appointments, logistics, onNavigate, 
 
       {/* Alert */}
       {pending > 0 && (
-        <button onClick={() => onNavigate('todo')} style={{ width: '100%', background: '#fff', borderRadius: 12, padding: '14px 18px', marginBottom: 24, display: 'flex', gap: 12, alignItems: 'center', cursor: 'pointer', textAlign: 'left', boxShadow: '0 1px 2px rgba(0,0,0,0.05)', border: 'none' }}>
+        <button onClick={() => onNavigate('todo')} style={{ ...card, width: '100%', marginBottom: 16, display: 'flex', gap: 12, alignItems: 'center', cursor: 'pointer', textAlign: 'left', border: 'none' }}>
           <AlertCircle size={18} color={C.coral} style={{ flexShrink: 0 }} />
           <div style={{ flex: 1 }}>
             <p style={{ fontSize: 14, fontWeight: 700, color: '#7a3a34' }}>{pending} logistics items need your attention</p>
@@ -307,8 +307,8 @@ export default function Home({ recipients, appointments, logistics, onNavigate, 
       {org && <TodaySchedule appointments={appointments} recipients={recipients} onNavigate={onNavigate} />}
 
       {/* Care recipients */}
-      <div style={{ background: '#fff', borderRadius: radius.lg, overflow: 'hidden' }}>
-        <div style={{ padding: '20px 24px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div>
+        <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <p style={{ fontSize: 15, fontWeight: 600, color: C.text }}>
             {org
               ? (isCaregiverOrBelow && myRecipients.length > 0 ? 'My Assigned Recipients' : 'All Recipients')
@@ -321,17 +321,17 @@ export default function Home({ recipients, appointments, logistics, onNavigate, 
           )}
         </div>
         {displayRecipients.length === 0 && (
-          <EmptyState
+          <div style={card}><EmptyState
             art="people"
             title="Who are you caring for?"
             body="Add the people in your care — a parent, sibling, partner, or anyone you support. Your home screen will show their next appointments, to-dos and medications."
             actionLabel={isViewer ? null : 'Add your first care recipient'}
             onAction={isViewer ? null : () => setShowAddRecipient(true)}
-            style={{ padding: '16px 24px 40px' }}
-          />
+            style={{ padding: '16px 8px 24px' }}
+          /></div>
         )}
         {displayRecipients.length > 0 && (
-          <div style={{ display: 'grid', gridTemplateColumns: displayRecipients.length === 1 ? '1fr' : 'repeat(2, 1fr)', gap: 20, padding: '24px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: displayRecipients.length === 1 ? '1fr' : 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))', gap: 16 }}>
             {displayRecipients.map((r) => {
               const col = rColor(r.id, recipients);
               const nextAppt = [...appointments]
@@ -343,10 +343,10 @@ export default function Home({ recipients, appointments, logistics, onNavigate, 
                 ? (r.assignedTo || []).map(uid => orgMembers.find(m => m.uid === uid)).filter(Boolean)
                 : [];
               return (
-                <div key={r.id} style={{ display: 'flex', flexDirection: 'column', background: '#fff', borderRadius: radius.lg, boxShadow: '0 1px 3px rgba(0,0,0,0.06)', position: 'relative' }}>
+                <div key={r.id} style={{ ...card, padding: 0, display: 'flex', flexDirection: 'column', position: 'relative' }}>
                   {/* Header */}
                   <button onClick={() => onNavigate('care', r.id)}
-                    style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '20px 20px 18px', background: col + '10', border: 'none', cursor: 'pointer', textAlign: 'left', borderRadius: `${radius.lg}px ${radius.lg}px 0 0` }}
+                    style={{ display: 'flex', alignItems: 'center', gap: 14, padding: 16, background: col + '10', border: 'none', cursor: 'pointer', textAlign: 'left', borderRadius: `${card.borderRadius}px ${card.borderRadius}px 0 0` }}
                     onMouseEnter={e => e.currentTarget.style.background = col + '1e'}
                     onMouseLeave={e => e.currentTarget.style.background = col + '10'}>
                     {r.photo
@@ -374,7 +374,7 @@ export default function Home({ recipients, appointments, logistics, onNavigate, 
                   </button>
 
                   {/* Body */}
-                  <div style={{ display: 'flex', flexDirection: 'column', padding: '16px 20px', gap: 12, flex: 1 }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', padding: 16, gap: 12, flex: 1 }}>
                     {/* Next appointment */}
                     <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
                       {nextAppt ? (
@@ -418,7 +418,7 @@ export default function Home({ recipients, appointments, logistics, onNavigate, 
 
                   {/* Footer */}
                   {!isViewer && (
-                    <div style={{ padding: '12px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderTop: `1px solid ${C.border}` }}>
+                    <div style={{ padding: '0 16px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                       <button onClick={() => onNavigate('care', r.id)} style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'none', border: 'none', cursor: 'pointer', padding: 0, fontSize: 13, fontWeight: 600, color: C.muted }}>
                         <Pencil size={12} /> Edit details
                       </button>

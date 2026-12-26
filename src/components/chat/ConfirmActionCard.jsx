@@ -1,5 +1,5 @@
 import { Check, X } from 'lucide-react';
-import { C, radius } from '../../theme';
+import { C, radius, card, cardOutline } from '../../theme';
 
 const TOOL_LABELS = {
   create_appointment:     'Schedule appointment',
@@ -14,8 +14,7 @@ export default function ConfirmActionCard({ action, onConfirm, onCancel, confirm
   const label = TOOL_LABELS[action.tool] || 'Take action';
   return (
     <div style={{
-      background: '#fff', border: `1.5px solid ${C.rose}`, borderRadius: radius.md,
-      padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10,
+      ...card, boxShadow: cardOutline(C.rose, 1.5), display: 'flex', flexDirection: 'column', gap: 10,
       maxWidth: 420, alignSelf: 'flex-start',
     }}>
       <div>

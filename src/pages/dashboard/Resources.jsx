@@ -4,7 +4,7 @@ import {
   Search, Mail, MessageSquare, Pencil, Check, ChevronDown, HelpCircle, BookMarked, FileText,
 } from 'lucide-react';
 import { Dialog } from '@base-ui-components/react/dialog';
-import { C, serif, shadowSm, radius } from '../../theme';
+import { C, serif, card } from '../../theme';
 import ModalFooter from '../../components/ModalFooter';
 import EmptyState from '../../components/EmptyState';
 import LegalDocs from './LegalDocs';
@@ -49,13 +49,13 @@ function FaqItem({ q, a }) {
     <div>
       <button
         onClick={() => setOpen(o => !o)}
-        style={{ width: '100%', background: 'none', border: 'none', padding: '14px 0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, cursor: 'pointer', textAlign: 'left' }}
+        style={{ width: '100%', background: 'none', border: 'none', padding: '6px 0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, cursor: 'pointer', textAlign: 'left' }}
       >
         <span style={{ fontSize: 14, fontWeight: 600, color: C.text, lineHeight: 1.4 }}>{q}</span>
         <ChevronDown size={16} color={C.muted} style={{ flexShrink: 0, transform: open ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.2s' }} />
       </button>
       {open && (
-        <p style={{ fontSize: 13, color: C.muted, lineHeight: 1.7, paddingBottom: 14, margin: 0 }}>{a}</p>
+        <p style={{ fontSize: 13, color: C.muted, lineHeight: 1.7, paddingBottom: 8, margin: 0 }}>{a}</p>
       )}
     </div>
   );
@@ -438,7 +438,7 @@ export default function Resources({ resources, onAdd, onUpdate, onDelete, recipi
       )}
 
       {/* Resource cards */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         {filtered.length === 0 && (resources.length === 0 ? (
           <EmptyState
             icon={BookMarked}
@@ -458,9 +458,7 @@ export default function Resources({ resources, onAdd, onUpdate, onDelete, recipi
           const catStyle = res.category ? (CATEGORY_COLORS[res.category] || CATEGORY_COLORS.Other) : null;
           const isConfirming = confirmDel === res.id;
           return (
-            <div key={res.id} style={{ background: '#fff', borderRadius: 18, padding: '18px 20px', boxShadow: shadowSm, transition: 'box-shadow 0.2s' }}
-              onMouseEnter={e => e.currentTarget.style.boxShadow = '0 4px 20px rgba(80,60,40,0.1)'}
-              onMouseLeave={e => e.currentTarget.style.boxShadow = shadowSm}>
+            <div key={res.id} style={card}>
               <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
                 {/* Icon */}
                 <div style={{ width: 44, height: 44, borderRadius: 14, background: catStyle ? catStyle.bg : C.bgWarm, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
@@ -524,7 +522,7 @@ export default function Resources({ resources, onAdd, onUpdate, onDelete, recipi
         </div>
         <h2 style={{ fontFamily: serif, fontSize: 20, color: C.text, marginBottom: 6 }}>Insurance &amp; Care Guides</h2>
         <p style={{ fontSize: 13, color: C.muted, marginBottom: 20 }}>Common questions about Medicare, Medicaid, and care options</p>
-        <div style={{ background: '#fff', borderRadius: 18, padding: '0 20px' }}>
+        <div style={{ ...card, display: 'flex', flexDirection: 'column', gap: 8 }}>
           {FAQ_ITEMS.map((item, i) => <FaqItem key={i} q={item.q} a={item.a} />)}
         </div>
       </div>

@@ -42,3 +42,9 @@ export const shadowSm = CARD_SHADOW_SM;
 export const shadowXs = CARD_SHADOW_XS;
 
 export const radius = { xs: 6, sm: 8, md: 12, lg: 16, xl: 20, pill: 999 };
+
+// Cards — same as the mobile app: white, 16px padding, 20px corners and a thin
+// outline instead of a shadow. Spread `card` first, then add layout styles.
+// Leave 16px between cards. Pop-ups and menus keep their own shadow.
+export const cardOutline = (color = '#E2E2E2', width = 1) => `0 0 0 ${width}px ${color}`;
+export const card = { background: '#ffffff', borderRadius: 20, padding: 16, boxShadow: cardOutline() };

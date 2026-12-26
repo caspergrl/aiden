@@ -9,7 +9,7 @@ import { Switch } from '@base-ui-components/react/switch';
 import { auth, db, storage } from '../firebase';
 import { useAuth } from '../App';
 import DashboardLayout from './dashboard/DashboardLayout';
-import { C, serif, shadow } from '../theme';
+import { C, serif, card, cardOutline } from '../theme';
 import { useFieldErrors, FieldError, errBorder, requiredError, emailError, phoneError, firstError } from '../validation';
 import { saveTokens } from '../secureTokens';
 import { gcalTokenKey, exchangeGCalCode, fetchGCalUserEmail } from '../gcal';
@@ -20,7 +20,7 @@ import { isBusinessAllowed } from '../businessBeta';
 
 function Card({ children, style }) {
   return (
-    <div style={{ background: '#fff', borderRadius: 18, border: `1px solid ${C.border}`, padding: '28px 28px', boxShadow: '0 2px 12px rgba(80,60,40,0.05)', ...style }}>
+    <div style={{ ...card, ...style }}>
       {children}
     </div>
   );
@@ -259,7 +259,7 @@ export default function Account() {
         </div>
 
         {/* Profile */}
-        <Card style={{ marginBottom: 20 }}>
+        <Card style={{ marginBottom: 16 }}>
           {/* Avatar + summary row */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 24, paddingBottom: 24, borderBottom: `1px solid ${C.border}` }}>
             {/* Avatar with upload */}
@@ -328,7 +328,7 @@ export default function Account() {
             viewer:    'Read-only access to care recipients. Cannot make changes.',
           };
           return (
-            <Card style={{ marginBottom: 20 }}>
+            <Card style={{ marginBottom: 16 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 20 }}>
                 <Building2 size={17} color={C.primary} />
                 <h2 style={{ fontSize: 16, fontWeight: 800, color: C.text }}>Organization</h2>
@@ -370,7 +370,7 @@ export default function Account() {
         })()}
 
         {/* Password */}
-        <Card style={{ marginBottom: 20 }}>
+        <Card style={{ marginBottom: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 20 }}>
             <Shield size={17} color={C.primary} />
             <h2 style={{ fontSize: 16, fontWeight: 800, color: C.text }}>Password</h2>
@@ -392,7 +392,7 @@ export default function Account() {
         </Card>
 
         {/* Notifications */}
-        <Card style={{ marginBottom: 20 }}>
+        <Card style={{ marginBottom: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
             <Bell size={17} color={C.primary} />
             <h2 style={{ fontSize: 16, fontWeight: 800, color: C.text }}>Notifications</h2>
@@ -490,7 +490,7 @@ export default function Account() {
 
         {/* Account type — only shown for individual accounts (org users see the Organization card above) */}
         {!org && (
-          <Card style={{ marginBottom: 20 }}>
+          <Card style={{ marginBottom: 16 }}>
             <p style={{ fontSize: 11, fontWeight: 800, color: C.mutedLight, letterSpacing: 1, textTransform: 'uppercase', marginBottom: 14 }}>Account type</p>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
               <div style={{ width: 36, height: 36, borderRadius: 10, background: C.rose + '30', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
@@ -512,7 +512,7 @@ export default function Account() {
 
         {/* Admin link */}
         {profile?.role === 'admin' && (
-          <Card style={{ marginBottom: 20, background: C.roseDark + '08', border: `1px solid ${C.roseDark}20` }}>
+          <Card style={{ marginBottom: 16, background: C.roseDark + '08', boxShadow: cardOutline(`${C.roseDark}20`) }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <div>
                 <p style={{ fontSize: 15, fontWeight: 800, color: C.roseDark, marginBottom: 4 }}>Admin panel</p>
@@ -527,7 +527,7 @@ export default function Account() {
 
         {/* Dev-only: reset account to its new-account state */}
         {import.meta.env.DEV && (
-          <Card style={{ marginBottom: 20, border: '1px solid #e0c060', background: '#fffdf0' }}>
+          <Card style={{ marginBottom: 16, boxShadow: cardOutline('#e0c060'), background: '#fffdf0' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
               <RefreshCw size={16} color="#b08000" />
               <h2 style={{ fontSize: 15, fontWeight: 800, color: '#7a5c00' }}>Reset to new account</h2>
@@ -544,7 +544,7 @@ export default function Account() {
         )}
 
         {/* Delete account */}
-        <Card style={{ border: `1px solid ${C.coral}30`, background: '#fffaf9' }}>
+        <Card style={{ boxShadow: cardOutline(`${C.coral}30`), background: '#fffaf9' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
             <Trash2 size={17} color={C.coral} />
             <h2 style={{ fontSize: 16, fontWeight: 800, color: C.text }}>Delete account</h2>

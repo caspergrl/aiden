@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react';
 import { Plus, X, ArrowRightLeft, Printer, Copy, Check, Mail, ChevronLeft, Send, Trash2, Sparkles, CheckCircle2, Clock } from 'lucide-react';
 import { getFunctions, httpsCallable } from 'firebase/functions';
-import { C, serif, sans } from '../../theme';
+import { C, serif, sans, card, cardOutline } from '../../theme';
 import EmptyState from '../../components/EmptyState';
 import { useAuth } from '../../App';
 
@@ -652,16 +652,14 @@ export default function HandoffNotes({ handoffNotes = [], recipients = [], appoi
       ) : filtered.length === 0 ? (
         <p style={{ fontSize: 14, color: C.muted, fontFamily: sans, padding: '32px 0', textAlign: 'center' }}>No notes for this recipient.</p>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {filtered.map(note => {
             const recip  = recipients.find(r => r.id === note.recipientId);
             const tasks  = (note.tasksRaw || '').split('\n').map(t => t.trim()).filter(Boolean);
             const urgent = note.incidents && note.incidents.trim();
             return (
               <button key={note.id} onClick={() => setViewing(note.id)}
-                style={{ width: '100%', background: '#fff', border: `1px solid ${urgent ? '#fca5a5' : C.border}`, borderRadius: 16, padding: '16px 20px', textAlign: 'left', cursor: 'pointer', display: 'flex', gap: 16, alignItems: 'flex-start', transition: 'box-shadow 0.15s' }}
-                onMouseEnter={e => e.currentTarget.style.boxShadow = '0 4px 16px rgba(80,60,40,0.1)'}
-                onMouseLeave={e => e.currentTarget.style.boxShadow = 'none'}>
+                className="card-link" style={{ ...card, width: '100%', border: 'none', textAlign: 'left', cursor: 'pointer', display: 'flex', gap: 16, alignItems: 'flex-start', boxShadow: cardOutline(urgent ? '#fca5a5' : undefined) }}>
 
                 <div style={{ width: 10, height: 10, borderRadius: '50%', background: urgent ? '#b91c1c' : note.status === 'acknowledged' ? '#3a8a5c' : C.sage, flexShrink: 0, marginTop: 5 }} />
 

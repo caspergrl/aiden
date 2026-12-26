@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { collection, query, orderBy, limit, getDocs, startAfter } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { useAuth } from '../../App';
-import { C, serif, sans } from '../../theme';
+import { C, serif, sans, card } from '../../theme';
 import EmptyState from '../../components/EmptyState';
 import { Activity, Users, ChevronDown, User } from 'lucide-react';
 
@@ -188,7 +188,7 @@ export default function TeamActivity({ orgMembers = [] }) {
           body="Changes to care recipients, appointments, and care data will appear here as your team makes them."
         />
       ) : (
-        <div style={{ background: '#fff', borderRadius: 20, padding: '4px 24px' }}>
+        <div style={{ ...card, padding: '4px 16px' }}>
           {items.map(item => <ActivityItem key={item.id} item={item} />)}
           {hasMore && (
             <div style={{ padding: '16px 0', textAlign: 'center' }}>

@@ -8,7 +8,7 @@ import { epicClientId, epicAccountKey, startEpicOAuth, refreshEpicToken, fetchEp
 import { fetchEpicPatientProfile, epicInitials } from '../../epicProfile';
 import { saveTokens, loadTokens, clearTokens } from '../../secureTokens';
 import { useAccessibility, DEFAULT_SETTINGS } from '../../contexts/AccessibilityContext';
-import { C, serif, sans } from '../../theme';
+import { C, serif, sans, card } from '../../theme';
 
 // ── Tab bar ────────────────────────────────────────────────────────────────────
 
@@ -195,7 +195,7 @@ function IntegrationsTab() {
     setEpicSyncing(p => ({ ...p, [key]: false }));
   }
 
-  const cardStyle = { background: '#fff', borderRadius: 16, border: `1px solid ${C.border}`, padding: '22px 22px', marginBottom: 16 };
+  const cardStyle = { ...card, marginBottom: 16 };
 
   return (
     <div>
@@ -345,7 +345,7 @@ function OptionGroup({ options, value, onChange }) {
 
 function SettingRow({ label, wcag, description, children }) {
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingBottom: 20, marginBottom: 20, borderBottom: `1px solid ${C.border}` }}>
+    <div className="setting-row" style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingBottom: 20, marginBottom: 20, borderBottom: `1px solid ${C.border}` }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
         <div style={{ flex: 1, minWidth: 200 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 3 }}>
@@ -376,7 +376,7 @@ function SectionHeader({ icon: Icon, title, subtitle }) {
 
 function LivePreview() {
   return (
-    <div style={{ background: '#fff', borderRadius: 16, padding: '20px 22px', boxShadow: '0 2px 8px rgba(0,0,0,0.07)', marginBottom: 32 }}>
+    <div style={{ ...card, marginBottom: 16 }}>
       <p style={{ fontSize: 11, fontWeight: 700, color: C.mutedLight, letterSpacing: 0.8, textTransform: 'uppercase', fontFamily: sans, marginBottom: 14 }}>Live preview</p>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <p style={{ fontSize: 20, fontWeight: 700, color: C.text, margin: 0, fontFamily: serif }}>Dr. Sarah Patel — Cardiology</p>
@@ -403,7 +403,7 @@ function AccessibilityTab() {
     <div>
       <LivePreview />
 
-      <div style={{ background: '#fff', borderRadius: 20, padding: '24px 24px 4px', marginBottom: 16 }}>
+      <div style={{ ...card, marginBottom: 16 }}>
         <SectionHeader icon={Type} title="Text & Reading" subtitle="WCAG 1.4.4 · 1.4.8 · 1.4.12" />
         <SettingRow label="Text size" wcag="1.4.4" description="Scales all text and UI proportionally.">
           <OptionGroup value={settings.textScale} onChange={v => updateSetting('textScale', v)}
@@ -427,7 +427,7 @@ function AccessibilityTab() {
         </SettingRow>
       </div>
 
-      <div style={{ background: '#fff', borderRadius: 20, padding: '24px 24px 4px', marginBottom: 16 }}>
+      <div style={{ ...card, marginBottom: 16 }}>
         <SectionHeader icon={Eye} title="Color & Contrast" subtitle="WCAG 1.4.1 · 1.4.3 · 1.4.6" />
         <SettingRow label="Contrast level" wcag="1.4.3 / 1.4.6" description="High contrast boosts color saturation and contrast ratio to 4.5:1.">
           <OptionGroup value={settings.contrastMode} onChange={v => updateSetting('contrastMode', v)}
@@ -444,7 +444,7 @@ function AccessibilityTab() {
         </SettingRow>
       </div>
 
-      <div style={{ background: '#fff', borderRadius: 20, padding: '24px 24px 4px', marginBottom: 16 }}>
+      <div style={{ ...card, marginBottom: 16 }}>
         <SectionHeader icon={Zap} title="Motion & Focus" subtitle="WCAG 2.1.1 · 2.3.3 · 2.4.7 · 2.4.11" />
         <SettingRow label="Reduce motion" wcag="2.3.3" description="Disables transitions and animations throughout Aiden.">
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -464,7 +464,7 @@ function AccessibilityTab() {
         </SettingRow>
       </div>
 
-      <div style={{ background: '#fff', borderRadius: 20, padding: '24px', marginBottom: 24 }}>
+      <div style={{ ...card, marginBottom: 24 }}>
         <SectionHeader icon={Info} title="WCAG Reference" subtitle="Healthcare software compliance" />
         <p style={{ fontSize: 13, color: C.muted, lineHeight: 1.75, margin: '0 0 14px', fontFamily: sans }}>
           Healthcare software should meet <strong style={{ color: C.text }}>WCAG 2.1 Level AA</strong> at minimum, with

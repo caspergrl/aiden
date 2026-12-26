@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect } from 'react';
 import { collection, query, orderBy, getDocs } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { useAuth } from '../../App';
-import { C, serif, sans } from '../../theme';
+import { C, serif, sans, card } from '../../theme';
 import { Download, Printer, FileText, Users, ClipboardCheck, ChevronDown, CheckCircle2, Clock, AlertCircle } from 'lucide-react';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -78,7 +78,7 @@ function DateRangeFilter({ from, to, onChange }) {
 
 function StatBadge({ value, label, accent = C.primary }) {
   return (
-    <div style={{ background: '#fff', border: `1px solid ${C.border}`, borderRadius: 14, padding: '14px 20px', minWidth: 100 }}>
+    <div style={{ ...card, minWidth: 100 }}>
       <p style={{ fontSize: 28, fontWeight: 800, color: accent, margin: 0, letterSpacing: -1 }}>{value}</p>
       <p style={{ fontSize: 11, fontWeight: 700, color: C.mutedLight, textTransform: 'uppercase', letterSpacing: 0.6, margin: '4px 0 0', fontFamily: sans }}>{label}</p>
     </div>
@@ -449,7 +449,7 @@ export default function Reports({ changes = [], handoffNotes = [], recipients = 
       </div>
 
       {/* Report content */}
-      <div style={{ background: '#fff', borderRadius: 20, border: `1px solid ${C.border}`, padding: '24px 28px' }}>
+      <div style={card}>
         {activeTab === 'care'     && <CareChangesReport    changes={changes}         recipients={recipients} />}
         {activeTab === 'handoff'  && <HandoffReport        handoffNotes={handoffNotes} recipients={recipients} />}
         {activeTab === 'activity' && <TeamActivityReport   orgMembers={orgMembers} />}

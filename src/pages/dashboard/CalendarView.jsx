@@ -2,7 +2,7 @@ import { useState, useRef } from 'react';
 import { ChevronLeft, ChevronRight, Plus, Clock, MapPin, X, Check, Video, Share2, CalendarDays, Truck, CheckCircle2, XCircle } from 'lucide-react';
 import EmptyState from '../../components/EmptyState';
 import { Dialog } from '@base-ui-components/react/dialog';
-import { C, serif, sans } from '../../theme';
+import { C, serif, sans, card } from '../../theme';
 import { useFieldErrors, FieldError, errBorder, requiredError } from '../../validation';
 import { FULL_MONTHS, DAYS_OF_WEEK } from '../../data';
 import AppointmentModal from '../../components/AppointmentModal';
@@ -620,7 +620,7 @@ export default function CalendarView({ appointments, recipients, onAddAppointmen
       <div className="cal-layout">
 
         {/* Calendar grid */}
-        <div style={{ background: '#fff', borderRadius: 20, padding: 24, flex: '0 0 320px', width: 320 }}>
+        <div style={{ ...card, flex: '0 0 320px', width: 320 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
             <button onClick={prev} style={{ background: C.bgWarm, border: 'none', borderRadius: 10, padding: '8px 12px', cursor: 'pointer' }}>
               <ChevronLeft size={18} color={C.muted} />
@@ -692,8 +692,8 @@ export default function CalendarView({ appointments, recipients, onAddAppointmen
         </div>
 
         {/* Appointment list */}
-        <div style={{ background: '#fff', borderRadius: 20, overflow: 'hidden', flex: 1, minWidth: 0 }}>
-          <div style={{ padding: '18px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ ...card, flex: 1, minWidth: 0 }}>
+          <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <p style={{ fontSize: 14, fontWeight: 800, color: C.text }}>{selected || `${FULL_MONTHS[month]} ${year}`}</p>
             {selected && <button onClick={() => setSelected(null)} style={{ background: 'none', border: 'none', color: C.muted, fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Show all</button>}
           </div>
@@ -721,14 +721,14 @@ export default function CalendarView({ appointments, recipients, onAddAppointmen
               <>
                 {upcoming.length > 0 && (
                   <>
-                    <div style={{ padding: '7px 20px', background: C.bgWarm }}>
+                    <div style={{ padding: '0 0 8px' }}>
                       <span style={{ fontSize: 11, fontWeight: 500, color: C.muted, fontFamily: sans }}>Upcoming</span>
                     </div>
                     {upcoming.map((a, i) => {
                       const r = recipients.find(rec => rec.id === a.recipientId);
                       const col = rColor(r?.id);
                       return (
-                        <button key={a.id} onClick={() => setActiveAppt(a)} style={{ width: '100%', padding: '14px 20px', display: 'block', background: 'none', border: 'none', borderLeft: `3px solid ${col}`, cursor: 'pointer', textAlign: 'left' }}>
+                        <button className="event-row" key={a.id} onClick={() => setActiveAppt(a)} style={{ width: '100%', padding: '4px 0 4px 12px', marginBottom: 16, display: 'block', background: 'none', border: 'none', borderLeft: `3px solid ${col}`, cursor: 'pointer', textAlign: 'left' }}>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 }}>
                             <p style={{ fontSize: 14, fontWeight: 700, color: C.text, flex: 1 }}>{a.title}</p>
                             <div style={{ display: 'flex', gap: 5, alignItems: 'center', flexShrink: 0, marginLeft: 8 }}>
@@ -759,14 +759,14 @@ export default function CalendarView({ appointments, recipients, onAddAppointmen
                 )}
                 {past.length > 0 && (
                   <>
-                    <div style={{ padding: '7px 20px', background: C.bgWarm, marginTop: upcoming.length > 0 ? 8 : 0 }}>
+                    <div style={{ padding: '0 0 8px', marginTop: upcoming.length > 0 ? 8 : 0 }}>
                       <span style={{ fontSize: 11, fontWeight: 500, color: C.mutedLight, fontFamily: sans }}>Past</span>
                     </div>
                     {past.map((a, i) => {
                       const r = recipients.find(rec => rec.id === a.recipientId);
                       const col = rColor(r?.id);
                       return (
-                        <button key={a.id} onClick={() => setActiveAppt(a)} style={{ width: '100%', padding: '14px 20px', display: 'block', background: 'none', border: 'none', borderLeft: `3px solid ${col}60`, cursor: 'pointer', textAlign: 'left', opacity: 0.6 }}>
+                        <button className="event-row" key={a.id} onClick={() => setActiveAppt(a)} style={{ width: '100%', padding: '4px 0 4px 12px', marginBottom: 16, display: 'block', background: 'none', border: 'none', borderLeft: `3px solid ${col}60`, cursor: 'pointer', textAlign: 'left', opacity: 0.6 }}>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 }}>
                             <p style={{ fontSize: 14, fontWeight: 700, color: C.text, flex: 1 }}>{a.title}</p>
                             <div style={{ display: 'flex', gap: 5, alignItems: 'center', flexShrink: 0, marginLeft: 8 }}>

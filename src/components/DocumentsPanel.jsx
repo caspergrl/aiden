@@ -7,7 +7,7 @@ import {
 import { storage } from '../firebase';
 import { useAuth } from '../App';
 import EmptyState from './EmptyState';
-import { C } from '../theme';
+import { C, card } from '../theme';
 
 // ─── Documents library ─────────────────────────────────────────────────────────
 // All of the user's uploaded documents, stored under users/{uid}/documents
@@ -167,11 +167,11 @@ export default function DocumentsPanel({ recipients = [] }) {
           <style>{`@keyframes aidenSpin { to { transform: rotate(360deg); } }`}</style>
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {filtered.length === 0 && !error && (filterId ? (
             <p style={{ fontSize: 14, color: C.mutedLight, textAlign: 'center', padding: '24px 0' }}>No documents for this person.</p>
           ) : (
-            <div style={{ background: '#fff', borderRadius: 16 }}>
+            <div style={card}>
               <EmptyState icon={FileText} title="Keep important papers in one place"
                 body="Upload wills, directives, insurance cards and medical records so you can find them fast. PDF, image or Word doc."
                 actionLabel="Upload a document" actionIcon={Upload} onAction={() => fileInput.current?.click()} />
@@ -182,7 +182,7 @@ export default function DocumentsPanel({ recipients = [] }) {
             const meta  = fileTypeMeta(d.name, d.contentType);
             const recip = d.recipientId ? recipients.find(r => String(r.id) === String(d.recipientId)) : null;
             return (
-              <div key={d.fullPath} style={{ background: '#fff', borderRadius: 14, padding: '14px 18px' }}>
+              <div key={d.fullPath} style={card}>
                 {deletingDoc === d.fullPath ? (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                     <Trash2 size={15} color={C.coral} style={{ flexShrink: 0 }} />

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ChevronLeft, Phone, Plus, Shield } from 'lucide-react';
-import { C, serif } from '../../theme';
+import { C, serif, card } from '../../theme';
 import { INSURANCE_INFO } from '../../data';
 import { useNavigate } from 'react-router-dom';
 import EmptyState from '../../components/EmptyState';
@@ -24,7 +24,7 @@ export default function Insurance({ recipients }) {
           <button onClick={() => setSel(null)} style={{ display: 'flex', alignItems: 'center', gap: 6, background: '#fff', border: `1px solid ${C.border}`, borderRadius: 10, padding: '7px 16px', fontSize: 13, fontWeight: 600, color: C.muted, cursor: 'pointer', marginBottom: 24 }}>
             <ChevronLeft size={15} /> All insurance
           </button>
-          <div style={{ background: `${CUSTOM_COLOR}18`, borderRadius: 20, padding: '24px 28px', marginBottom: 24, border: `1px solid ${CUSTOM_COLOR}30` }}>
+          <div style={{ background: `${CUSTOM_COLOR}18`, borderRadius: 20, padding: 16, marginBottom: 16, border: `1px solid ${CUSTOM_COLOR}30` }}>
             <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
               <Shield size={44} color={C.border} />
               <div>
@@ -37,7 +37,7 @@ export default function Insurance({ recipients }) {
               </div>
             </div>
           </div>
-          <div style={{ background: '#fff', borderRadius: 18, padding: 22, border: `1px solid ${C.border}` }}>
+          <div style={card}>
             <p style={{ fontSize: 14, color: C.muted, lineHeight: 1.7 }}>This is a custom insurance plan. Contact your insurance provider for detailed coverage information.</p>
           </div>
         </div>
@@ -51,7 +51,7 @@ export default function Insurance({ recipients }) {
           <ChevronLeft size={15} /> All insurance
         </button>
 
-        <div style={{ background: `linear-gradient(135deg, ${info.color}22, ${info.color}10)`, borderRadius: 20, padding: '24px 28px', marginBottom: 24, border: `1px solid ${info.color}30` }}>
+        <div style={{ background: `linear-gradient(135deg, ${info.color}22, ${info.color}10)`, borderRadius: 20, padding: 16, marginBottom: 16, border: `1px solid ${info.color}30` }}>
           <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
             <Shield size={44} color={info.color} />
             <div>
@@ -72,7 +72,7 @@ export default function Insurance({ recipients }) {
         )}
 
         {info.parts.map((part, i) => (
-          <div key={i} style={{ background: '#fff', borderRadius: 18, padding: 22, marginBottom: 14, border: `1px solid ${C.border}` }}>
+          <div key={i} style={{ ...card, marginBottom: 16 }}>
             <p style={{ fontSize: 15, fontWeight: 800, color: info.color, marginBottom: 12 }}>{part.name}</p>
             <p style={{ fontSize: 14, color: '#4a4038', lineHeight: 1.8, marginBottom: 16 }}>{part.plain}</p>
             <div style={{ background: info.bg, borderRadius: 12, padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -98,7 +98,7 @@ export default function Insurance({ recipients }) {
         <p style={{ fontSize: 14, color: C.muted, marginTop: 6 }}>Coverage explained in plain language</p>
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         {allPlans.map(planId => {
           const info    = INSURANCE_INFO[planId];
           const covered = recipients.filter(r => r.insurancePlans.includes(planId));
@@ -107,9 +107,7 @@ export default function Insurance({ recipients }) {
           const name    = info ? info.name  : planId;
           return (
             <button key={planId} onClick={() => setSel(planId)}
-              style={{ width: '100%', background: '#fff', border: `1px solid ${C.border}`, borderRadius: 20, padding: '18px 22px', textAlign: 'left', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 18, transition: 'box-shadow 0.2s' }}
-              onMouseEnter={e => e.currentTarget.style.boxShadow = '0 4px 20px rgba(80,60,40,0.1)'}
-              onMouseLeave={e => e.currentTarget.style.boxShadow = 'none'}>
+              className="card-link" style={{ ...card, width: '100%', border: 'none', textAlign: 'left', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 16 }}>
               <div style={{ width: 60, height: 60, background: bg, border: `2px solid ${color}22`, borderRadius: 18, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                 <Shield size={28} color={color} />
               </div>

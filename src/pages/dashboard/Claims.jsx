@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react';
 import { Plus, X, ChevronDown, FileText, AlertCircle, CheckCircle, Clock, Ban, RotateCcw } from 'lucide-react';
-import { C, serif, sans } from '../../theme';
+import { C, serif, sans, card } from '../../theme';
 import EmptyState from '../../components/EmptyState';
 
 // ── Status config ─────────────────────────────────────────────────────────────
@@ -258,7 +258,7 @@ export default function Claims({ claims = [], recipients = [], onAdd, onUpdate, 
             { label: 'Open / appealing', value: openCount, color: openCount > 0 ? '#b45309' : C.text },
             { label: 'Denied', value: deniedCount, color: deniedCount > 0 ? '#b91c1c' : C.text },
           ].map(({ label, value, color }) => (
-            <div key={label} style={{ background: '#fff', border: `1px solid ${C.border}`, borderRadius: 14, padding: '14px 18px' }}>
+            <div key={label} style={card}>
               <p style={{ fontSize: 11, fontWeight: 700, color: C.mutedLight, letterSpacing: 0.6, textTransform: 'uppercase', fontFamily: sans, marginBottom: 6 }}>{label}</p>
               <p style={{ fontSize: 20, fontWeight: 800, color, fontFamily: sans }}>{value}</p>
             </div>
@@ -292,14 +292,12 @@ export default function Claims({ claims = [], recipients = [], onAdd, onUpdate, 
       ) : filtered.length === 0 ? (
         <p style={{ fontSize: 14, color: C.muted, fontFamily: sans, padding: '32px 0', textAlign: 'center' }}>No claims match your filters.</p>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {filtered.map(claim => {
             const recip = recipients.find(r => r.id === claim.recipientId);
             return (
               <button key={claim.id} onClick={() => setModal(claim)}
-                style={{ width: '100%', background: '#fff', border: `1px solid ${C.border}`, borderRadius: 16, padding: '16px 20px', textAlign: 'left', cursor: 'pointer', display: 'flex', gap: 16, alignItems: 'flex-start', transition: 'box-shadow 0.15s' }}
-                onMouseEnter={e => e.currentTarget.style.boxShadow = '0 4px 16px rgba(80,60,40,0.1)'}
-                onMouseLeave={e => e.currentTarget.style.boxShadow = 'none'}>
+                className="card-link" style={{ ...card, width: '100%', border: 'none', textAlign: 'left', cursor: 'pointer', display: 'flex', gap: 16, alignItems: 'flex-start' }}>
 
                 {/* Status dot */}
                 <div style={{ width: 10, height: 10, borderRadius: '50%', background: statusFor(claim.status).color, flexShrink: 0, marginTop: 5 }} />

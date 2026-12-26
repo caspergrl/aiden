@@ -8,7 +8,7 @@ import EmptyState from '../../components/EmptyState';
 import { Confetti, TodoDone } from '../../components/Celebration';
 import { SAMPLE_BADGE_STYLE } from '../../sampleData';
 import { FieldError, ERROR_RED, requiredError } from '../../validation';
-import { C, serif, shadowSm, shadowXs, radius } from '../../theme';
+import { C, serif, card, cardOutline } from '../../theme';
 
 // ─── Helpers ────────────────────────────────────────────────────────────────────
 const AVATAR_COLORS = [C.rose, C.primary, C.sage, C.lavender, C.peach];
@@ -191,7 +191,7 @@ export default function MyList({ logistics, setLogistics, onUpdateLogistic, onAd
       {(
         <>
           {/* Progress */}
-          <div style={{ background: '#fff', borderRadius: radius.md, padding: '16px 20px', marginBottom: 20, boxShadow: shadowXs, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div style={{ ...card, marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
               <p style={{ fontSize: 15, fontWeight: 800, color: C.text, marginBottom: 8 }}>{allComplete.length} of {logistics.length} completed</p>
               <div style={{ width: 240, height: 8, background: C.bgWarm, borderRadius: 4, overflow: 'hidden' }}>
@@ -205,7 +205,7 @@ export default function MyList({ logistics, setLogistics, onUpdateLogistic, onAd
           <FilterBar recipients={recipients} filterId={filterRecipId} setFilterId={setFilterRecipId} />
 
           {/* Incomplete / draggable items */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 8 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginBottom: 16 }}>
             {incomplete.length === 0 && (filterRecipId ? (
               <p style={{ fontSize: 14, color: C.mutedLight, textAlign: 'center', padding: '20px 0' }}>
                 {filteredLogistics.length === 0 ? 'No items for this person.' : 'Everything for this person is done.'}
@@ -229,7 +229,7 @@ export default function MyList({ logistics, setLogistics, onUpdateLogistic, onAd
                 <div key={item.id} data-drag-item draggable={!isEditing}
                   onDragStart={e => !isEditing && onDragStart(e, item.id)} onDragOver={e => onDragOver(e, item.id)}
                   onDrop={e => onDrop(e, item.id)} onDragEnd={onDragEnd}
-                  style={{ background: '#fff', borderRadius: 14, padding: '14px 18px', border: isEditing ? `2px solid ${C.roseDark}` : 'none', borderTop: !isEditing && dragOverId === item.id ? `2px solid ${C.roseDark}` : undefined, display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'default', transition: 'border-color 0.12s' }}>
+                  style={{ ...card, boxShadow: isEditing ? cardOutline(C.roseDark, 2) : dragOverId === item.id ? `0 -3px 0 0 ${C.roseDark}, ${cardOutline()}` : cardOutline(), display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'default', transition: 'border-color 0.12s' }}>
                   {!isEditing && (
                     <div style={{ flexShrink: 0, marginTop: 2, cursor: 'grab', color: C.border, padding: '0 2px' }}>
                       <GripVertical size={16} />
@@ -286,7 +286,7 @@ export default function MyList({ logistics, setLogistics, onUpdateLogistic, onAd
 
             {/* Add item */}
             {adding ? (
-              <div style={{ background: '#fff', borderRadius: 14, padding: '14px 18px', border: `2px solid ${C.roseDark}` }}>
+              <div style={{ ...card, boxShadow: cardOutline(C.roseDark, 2) }}>
                 <input value={newItem} onChange={e => setNewItem(e.target.value)} placeholder="New checklist item…" autoFocus
                   onKeyDown={e => { if (e.key === 'Enter') addItem(); if (e.key === 'Escape') { setAdding(false); setNewItem(''); setNewItemRecipId(null); setAddTried(false); } }}
                   style={{ width: '100%', border: 'none', borderBottom: newItemErr ? `1px solid ${ERROR_RED}` : 'none', outline: 'none', fontSize: 14, color: C.text, background: 'none', marginBottom: newItemErr ? 0 : 10 }} />
@@ -318,13 +318,13 @@ export default function MyList({ logistics, setLogistics, onUpdateLogistic, onAd
                 <span style={{ fontSize: 12, fontWeight: 600, color: '#fff', background: C.sage, borderRadius: 20, padding: '1px 8px' }}>{complete.length}</span>
               </button>
               {doneOpen && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginTop: 8 }}>
                   {complete.map(item => {
                     const isRestoring = restoreId === item.id;
                     const isMe = item.recipientId === 'me';
                     const recip = item.recipientId && !isMe ? recipients.find(r => r.id === item.recipientId) : null;
                     return (
-                      <div key={item.id} style={{ background: isRestoring ? '#f9f6f3' : '#fafafa', borderRadius: 14, padding: '12px 18px', opacity: 0.85 }}>
+                      <div key={item.id} style={{ ...card, opacity: 0.85 }}>
                         {isRestoring ? (
                           <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                             <RotateCcw size={16} color={C.roseDark} style={{ flexShrink: 0 }} />

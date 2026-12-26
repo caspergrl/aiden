@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import EmptyState from '../../components/EmptyState';
 import { CARE_TEAM_ROLES, isSharedWithAll, memberRecipientIds, memberAppliesTo, sharingFields, withoutRecipient, sharingLabel } from '../../careTeam';
-import { C, serif, shadowSm, radius } from '../../theme';
+import { C, serif, radius, card } from '../../theme';
 import { INSURANCE_INFO, CAREGIVING_RECS, COMMON_MEDICATIONS, US_STATES, parseCityState, formatCityState } from '../../data';
 import TransportSection, { MOBILITY_OPTIONS, EMPTY_TRANSPORT, detectMobility } from '../../components/TransportSection';
 import FamilyDigest from './FamilyDigest';
@@ -211,7 +211,7 @@ function SectionLabel({ children }) {
   return <p style={{ fontSize: 12, fontWeight: 500, color: C.muted, marginBottom: 10 }}>{children}</p>;
 }
 function Card({ children, style }) {
-  return <div style={{ background: '#fff', borderRadius: radius.lg, padding: 20, marginBottom: 14, ...style }}>{children}</div>;
+  return <div style={{ ...card, marginBottom: 16, ...style }}>{children}</div>;
 }
 function ModalWrap({ onClose, children, maxWidth = 480, dismissable = true }) {
   return (
@@ -1749,7 +1749,7 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
 
       {/* ── Header ─────────────────────────────────────────────────────── */}
       {/* One box holds the header, the tabs and whichever tab is open */}
-      <div style={{ background: `linear-gradient(180deg, ${col}22 0px, ${col}10 260px, ${col}08 100%)`, borderRadius: 20, padding: '24px 28px 28px', border: `1px solid ${col}30` }}>
+      <div style={{ background: `linear-gradient(180deg, ${col}22 0px, ${col}10 260px, ${col}08 100%)`, borderRadius: 20, padding: 16, border: `1px solid ${col}30` }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
           <button onClick={onBack} style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'rgba(255,255,255,0.7)', border: 'none', borderRadius: 10, padding: '6px 14px', fontSize: 13, fontWeight: 600, color: C.muted, cursor: 'pointer' }}>
             <ChevronLeft size={15} /> Back
@@ -1834,7 +1834,7 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
       {/* ── Overview ─────────────────────────────────────────────────────── */}
       <Tabs.Panel value="overview">
           {/* Conditions + Allergies */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
             <Card style={{ margin: 0 }}>
               <SectionLabel>Conditions</SectionLabel>
               {r.conditions.length === 0
@@ -1860,7 +1860,7 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
           </div>
 
           {/* Medications */}
-          <Card style={{ marginBottom: 14 }}>
+          <Card>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
               <SectionLabel style={{ marginBottom: 0 }}>Medications</SectionLabel>
               <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
@@ -2067,7 +2067,7 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
           const multi = isSharedWithAll(d) ? recipients.length > 1 : memberRecipientIds(d).length > 1;
           const sub = [d.role && d.role !== 'Doctor' ? d.role : null, d.specialty].filter(Boolean).join(' · ');
           return (
-            <Card key={d.id} style={{ padding: '16px 20px' }}>
+            <Card key={d.id}>
               {removingMember === d.id ? (() => {
                 const linkedAppts = appointments.filter(a => a.recipientId === r.id && a.doctorId === d.id && new Date(a.date) >= new Date());
                 return (
@@ -2139,7 +2139,7 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
       </Tabs.Panel>
 
       <Tabs.Panel value="guidance">
-          <div style={{ background: 'linear-gradient(135deg, #e8eff8, #f0eaf8)', borderRadius: 16, padding: '16px 20px', marginBottom: 16 }}>
+          <div style={{ background: 'linear-gradient(135deg, #e8eff8, #f0eaf8)', borderRadius: 20, padding: 16, marginBottom: 16 }}>
             <p style={{ fontSize: 14, fontWeight: 800, color: C.text }}>Personalised guidance for {r.name}</p>
             <p style={{ fontSize: 13, color: C.muted, marginTop: 4 }}>Based on {r.nickname}'s conditions and profile</p>
           </div>
@@ -2188,7 +2188,7 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
                   const ct = CHANGE_TYPES.find(t => t.id === c.type) || CHANGE_TYPES[3];
                   const fmtDate = d => { const dt = new Date(d + 'T00:00:00'); return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); };
                   return (
-                    <Card key={c.id} style={{ marginBottom: 12 }}>
+                    <Card key={c.id}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
                         <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', flex: 1, minWidth: 0 }}>
                           <div style={{ width: 36, height: 36, borderRadius: '50%', background: ct.color + '18', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><span style={{ fontSize: 12, fontWeight: 800, color: ct.color }}>{ct.label[0]}</span></div>
@@ -2278,7 +2278,7 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
             const meta = fileTypeMeta(d.name, d.contentType);
             const isDel = rdeletingDoc === d.fullPath;
             return (
-              <div key={d.fullPath} style={{ background: '#fff', borderRadius: 14, padding: '14px 16px', marginBottom: 10 }}>
+              <div key={d.fullPath} style={{ ...card, marginBottom: 16 }}>
                 {isDel ? (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <Trash2 size={14} color={C.coral || '#e05050'} style={{ flexShrink: 0 }} />
@@ -2669,9 +2669,7 @@ export default function Care({
                   : [];
                 return (
                   <button key={r.id} onClick={() => setSelected(r)}
-                    style={{ width: '100%', background: '#fff', border: 'none', borderRadius: 20, padding: '20px 24px', textAlign: 'left', cursor: 'pointer', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 18, transition: 'box-shadow 0.2s' }}
-                    onMouseEnter={e => e.currentTarget.style.boxShadow = '0 4px 20px rgba(80,60,40,0.1)'}
-                    onMouseLeave={e => e.currentTarget.style.boxShadow = 'none'}>
+                    className="card-link" style={{ ...card, width: '100%', border: 'none', textAlign: 'left', cursor: 'pointer', marginBottom: 16, display: 'flex', alignItems: 'center', gap: 16 }}>
                     <RecipientAvatar r={r} col={col} size={52} fontSize={17} />
                     <div style={{ flex: 1 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
@@ -2684,7 +2682,7 @@ export default function Care({
                       </p>
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                         {(r.insurancePlans || []).map(p => (
-                          <span key={p} style={{ background: INSURANCE_INFO[p].color + '18', color: INSURANCE_INFO[p].color, borderRadius: 12, padding: '3px 10px', fontSize: 11, fontWeight: 700 }}>{INSURANCE_INFO[p].shortName}</span>
+                          <span key={p} style={{ background: (INSURANCE_INFO[p]?.color || '#71656B') + '18', color: INSURANCE_INFO[p]?.color || '#71656B', borderRadius: 12, padding: '3px 10px', fontSize: 11, fontWeight: 700 }}>{INSURANCE_INFO[p]?.shortName || p}</span>
                         ))}
                         {assignedMembers.length > 0 && (
                           <span style={{ display: 'flex', alignItems: 'center', gap: 4, marginLeft: 4 }}>
@@ -2704,7 +2702,7 @@ export default function Care({
               })
           ) : (
             /* ── Grid view — 3 per row ── */
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
               {recipients
                 .filter(r => !myRecipientsOnly || (r.assignedTo || []).includes(user?.uid))
                 .filter(r => {
@@ -2725,9 +2723,7 @@ export default function Care({
                   const age = calcAge(r.birthdate) ?? r.age;
                   return (
                     <button key={r.id} onClick={() => setSelected(r)}
-                      style={{ background: '#fff', border: 'none', borderRadius: 20, padding: '24px 20px 20px', textAlign: 'center', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0, transition: 'box-shadow 0.2s' }}
-                      onMouseEnter={e => e.currentTarget.style.boxShadow = '0 4px 20px rgba(80,60,40,0.1)'}
-                      onMouseLeave={e => e.currentTarget.style.boxShadow = 'none'}>
+                      className="card-link" style={{ ...card, border: 'none', textAlign: 'center', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0 }}>
                       <RecipientAvatar r={r} col={col} size={64} fontSize={22} />
                       <div style={{ marginTop: 14, width: '100%' }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, marginBottom: 4, flexWrap: 'wrap' }}>
@@ -2746,7 +2742,7 @@ export default function Care({
                         {(r.insurancePlans || []).length > 0 && (
                           <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', justifyContent: 'center', marginBottom: assignedMembers.length > 0 ? 8 : 0 }}>
                             {(r.insurancePlans || []).slice(0, 3).map(p => (
-                              <span key={p} style={{ background: INSURANCE_INFO[p].color + '18', color: INSURANCE_INFO[p].color, borderRadius: 10, padding: '2px 8px', fontSize: 10, fontWeight: 700 }}>{INSURANCE_INFO[p].shortName}</span>
+                              <span key={p} style={{ background: (INSURANCE_INFO[p]?.color || '#71656B') + '18', color: INSURANCE_INFO[p]?.color || '#71656B', borderRadius: 10, padding: '2px 8px', fontSize: 10, fontWeight: 700 }}>{INSURANCE_INFO[p]?.shortName || p}</span>
                             ))}
                           </div>
                         )}

@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { doc, getDoc, setDoc, collection, getDocs, serverTimestamp } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { useAuth } from '../../App';
-import { C, serif, sans } from '../../theme';
+import { C, serif, sans, card } from '../../theme';
 import {
   Pill, XCircle, Coffee, AlertTriangle, Activity, Stethoscope,
   PenLine, CheckSquare, Square, Plus, X, ChevronDown, UserCircle2,
@@ -226,7 +226,7 @@ export default function MyShift({ recipients = [], onAddChange }) {
 
   // ── Styles ──
   const SECTION_TITLE = { fontSize: 11, fontWeight: 800, color: C.mutedLight, letterSpacing: 0.7, textTransform: 'uppercase', marginBottom: 12 };
-  const CARD = { background: '#fff', border: `1px solid ${C.border}`, borderRadius: 16, padding: '16px 18px' };
+  const CARD = card;
 
   if (loading) return (
     <div className="page-body">

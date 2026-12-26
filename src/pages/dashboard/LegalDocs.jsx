@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react';
 import { Plus, X, Scroll, CheckCircle, Clock, AlertTriangle, FileX, Edit3, RefreshCw } from 'lucide-react';
-import { C, serif, sans } from '../../theme';
+import { C, serif, sans, card, cardOutline } from '../../theme';
 import EmptyState from '../../components/EmptyState';
 
 // ── Document types ─────────────────────────────────────────────────────────────
@@ -277,7 +277,7 @@ export default function LegalDocs({ legalDocs = [], recipients = [], onAdd, onUp
             { label: 'In progress',         value: inProgress,     color: inProgress > 0 ? C.primary : C.text },
             { label: 'Needs attention',      value: needsAttention, color: needsAttention > 0 ? '#b91c1c' : C.text },
           ].map(({ label, value, color }) => (
-            <div key={label} style={{ background: '#fff', border: `1px solid ${C.border}`, borderRadius: 14, padding: '14px 18px' }}>
+            <div key={label} style={card}>
               <p style={{ fontSize: 11, fontWeight: 700, color: C.mutedLight, letterSpacing: 0.6, textTransform: 'uppercase', fontFamily: sans, marginBottom: 6 }}>{label}</p>
               <p style={{ fontSize: 24, fontWeight: 800, color, fontFamily: sans }}>{value}</p>
             </div>
@@ -312,7 +312,7 @@ export default function LegalDocs({ legalDocs = [], recipients = [], onAdd, onUp
       ) : filtered.length === 0 ? (
         <p style={{ fontSize: 14, color: C.muted, fontFamily: sans, padding: '32px 0', textAlign: 'center' }}>No documents match your filters.</p>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {filtered.map(doc => {
             const recip = recipients.find(r => r.id === doc.recipientId);
             const expDays = daysUntil(doc.expiresDate);
@@ -322,9 +322,7 @@ export default function LegalDocs({ legalDocs = [], recipients = [], onAdd, onUp
 
             return (
               <button key={doc.id} onClick={() => setModal(doc)}
-                style={{ width: '100%', background: '#fff', border: `1px solid ${doc.status === 'expired' || doc.status === 'needs_renewal' ? '#fca5a5' : expWarn ? '#fcd34d' : C.border}`, borderRadius: 16, padding: '16px 20px', textAlign: 'left', cursor: 'pointer', display: 'flex', gap: 16, alignItems: 'flex-start', transition: 'box-shadow 0.15s' }}
-                onMouseEnter={e => e.currentTarget.style.boxShadow = '0 4px 16px rgba(80,60,40,0.1)'}
-                onMouseLeave={e => e.currentTarget.style.boxShadow = 'none'}>
+                className="card-link" style={{ ...card, width: '100%', border: 'none', textAlign: 'left', cursor: 'pointer', display: 'flex', gap: 16, alignItems: 'flex-start', boxShadow: cardOutline(doc.status === 'expired' || doc.status === 'needs_renewal' ? '#fca5a5' : expWarn ? '#fcd34d' : undefined) }}>
 
                 {/* Status dot */}
                 <div style={{ width: 10, height: 10, borderRadius: '50%', background: statusFor(doc.status).color, flexShrink: 0, marginTop: 5 }} />

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { Newspaper, Wand2, Copy, Printer, Check, AlertCircle, ChevronLeft, Mail, X, Send } from 'lucide-react';
-import { C, serif, sans } from '../../theme';
+import { C, serif, sans, card } from '../../theme';
 import { useAuth } from '../../App';
 import EmptyState from '../../components/EmptyState';
 
@@ -134,7 +134,7 @@ function ConfigForm({ recipients, appointments, changes, onGenerate }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20, maxWidth: 640 }}>
       {/* Recipient + window */}
-      <div style={{ background: '#fff', border: `1px solid ${C.border}`, borderRadius: 16, padding: 20 }}>
+      <div style={card}>
         <p style={{ fontSize: 13, fontWeight: 700, color: C.text, fontFamily: sans, marginBottom: 14 }}>Who is this digest about?</p>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
           <div>
@@ -162,7 +162,7 @@ function ConfigForm({ recipients, appointments, changes, onGenerate }) {
       </div>
 
       {/* Personal note */}
-      <div style={{ background: '#fff', border: `1px solid ${C.border}`, borderRadius: 16, padding: 20 }}>
+      <div style={card}>
         <p style={{ fontSize: 13, fontWeight: 700, color: C.text, fontFamily: sans, marginBottom: 6 }}>Add a personal note <span style={{ fontSize: 12, fontWeight: 400, color: C.mutedLight }}>(optional)</span></p>
         <p style={{ fontSize: 13, color: C.muted, fontFamily: sans, marginBottom: 12, lineHeight: 1.5 }}>Anything you want family members to know that isn't in the data — how they're feeling, something that happened, what would be helpful.</p>
         <textarea value={personalNote} onChange={e => setPersonalNote(e.target.value)} rows={4}

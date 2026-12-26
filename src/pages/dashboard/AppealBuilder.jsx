@@ -1,7 +1,7 @@
 import { useState, useRef } from 'react';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { ChevronLeft, Wand2, Copy, Printer, Check, AlertCircle, FileEdit } from 'lucide-react';
-import { C, serif, sans } from '../../theme';
+import { C, serif, sans, card } from '../../theme';
 import { useAuth } from '../../App';
 
 function fmtDate(ds) {
@@ -72,7 +72,7 @@ function ContextForm({ recipients, claims, priorAuths, onGenerate }) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
 
       {/* Care recipient */}
-      <div style={{ background: '#fff', border: `1px solid ${C.border}`, borderRadius: 16, padding: 20 }}>
+      <div style={card}>
         <p style={{ fontSize: 13, fontWeight: 700, color: C.text, fontFamily: sans, marginBottom: 14 }}>Care recipient</p>
         <select value={recipientId} onChange={e => { setRecipientId(e.target.value); setPrefillId(''); }} style={INP}>
           {recipients.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
@@ -104,7 +104,7 @@ function ContextForm({ recipients, claims, priorAuths, onGenerate }) {
       )}
 
       {/* What was denied */}
-      <div style={{ background: '#fff', border: `1px solid ${C.border}`, borderRadius: 16, padding: 20 }}>
+      <div style={card}>
         <p style={{ fontSize: 13, fontWeight: 700, color: C.text, fontFamily: sans, marginBottom: 14 }}>What was denied</p>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={ROW2}>
@@ -147,7 +147,7 @@ function ContextForm({ recipients, claims, priorAuths, onGenerate }) {
       </div>
 
       {/* Additional context */}
-      <div style={{ background: '#fff', border: `1px solid ${C.border}`, borderRadius: 16, padding: 20 }}>
+      <div style={card}>
         <p style={{ fontSize: 13, fontWeight: 700, color: C.text, fontFamily: sans, marginBottom: 6 }}>Anything else to include?</p>
         <p style={{ fontSize: 13, color: C.muted, fontFamily: sans, marginBottom: 12, lineHeight: 1.5 }}>Describe why this service is essential — recent symptoms, what happened without it, what the doctor said, urgency, etc.</p>
         <textarea value={additionalContext} onChange={e => setAdditionalContext(e.target.value)} rows={4}

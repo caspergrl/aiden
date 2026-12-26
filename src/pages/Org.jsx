@@ -13,7 +13,7 @@ import { getFunctions, httpsCallable } from 'firebase/functions';
 import { useAuth } from '../App';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
-import { C, serif, shadow } from '../theme';
+import { C, serif, shadow, card, cardOutline } from '../theme';
 import ModalFooter from '../components/ModalFooter';
 import EmptyState from '../components/EmptyState';
 import { useFieldErrors, FieldError, errBorder, requiredError, emailError, firstError, ERROR_RED } from '../validation';
@@ -44,7 +44,7 @@ export function RoleBadge({ role }) {
 
 function Card({ children, style }) {
   return (
-    <div style={{ background: '#fff', borderRadius: 18, border: `1px solid ${C.border}`, padding: '28px 28px', boxShadow: '0 2px 12px rgba(80,60,40,0.05)', ...style }}>
+    <div style={{ ...card, ...style }}>
       {children}
     </div>
   );
@@ -354,7 +354,7 @@ export default function Org() {
         </div>
 
         {/* Team members */}
-        <Card style={{ marginBottom: 20 }}>
+        <Card style={{ marginBottom: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 20 }}>
             <Users size={17} color={C.primary} />
             <h2 style={{ fontSize: 16, fontWeight: 800, color: C.text }}>Team members</h2>
@@ -405,7 +405,7 @@ export default function Org() {
 
         {/* Invite */}
         {canAdmin && (
-          <Card style={{ marginBottom: 20 }}>
+          <Card style={{ marginBottom: 16 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
               <Mail size={17} color={C.primary} />
               <h2 style={{ fontSize: 16, fontWeight: 800, color: C.text }}>Invite a team member</h2>
@@ -456,7 +456,7 @@ export default function Org() {
         )}
 
         {/* Permissions reference */}
-        <Card style={{ marginBottom: 20 }}>
+        <Card style={{ marginBottom: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
             <Shield size={17} color={C.primary} />
             <h2 style={{ fontSize: 16, fontWeight: 800, color: C.text }}>Roles & permissions</h2>
@@ -476,7 +476,7 @@ export default function Org() {
 
         {/* Org settings */}
         {canAdmin && (
-          <Card style={{ marginBottom: 20 }}>
+          <Card style={{ marginBottom: 16 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 20 }}>
               <Building2 size={17} color={C.primary} />
               <h2 style={{ fontSize: 16, fontWeight: 800, color: C.text }}>Organization settings</h2>
@@ -506,7 +506,7 @@ export default function Org() {
 
         {/* Leave org (non-owner) */}
         {!isOwner && (
-          <Card style={{ border: `1px solid ${C.coral}30`, background: '#fffaf9' }}>
+          <Card style={{ boxShadow: cardOutline(`${C.coral}30`), background: '#fffaf9' }}>
             <h2 style={{ fontSize: 16, fontWeight: 800, color: C.text, marginBottom: 8 }}>Leave organization</h2>
             <p style={{ fontSize: 14, color: C.muted, lineHeight: 1.65, marginBottom: 16 }}>
               You'll be removed from the team and lose access to shared data.
@@ -520,7 +520,7 @@ export default function Org() {
 
         {/* Dissolve org (owner only) */}
         {isOwner && (
-          <Card style={{ border: `1px solid ${C.coral}30`, background: '#fffaf9' }}>
+          <Card style={{ boxShadow: cardOutline(`${C.coral}30`), background: '#fffaf9' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
               <Trash2 size={17} color={C.coral} />
               <h2 style={{ fontSize: 16, fontWeight: 800, color: C.text }}>Dissolve organization</h2>
