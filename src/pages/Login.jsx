@@ -10,6 +10,7 @@ import { auth, db } from '../firebase';
 import { useAuth } from '../App';
 import { serif, sans } from '../theme';
 import { sendBrandedVerification } from '../sendVerification';
+import { completeProfileOnServer } from '../profileRepair';
 import { useFieldErrors, FieldError, errBorder, requiredError, emailError, firstError } from '../validation';
 
 // Which field each auth error belongs under
@@ -96,7 +97,15 @@ export default function Login() {
             role: 'user', status: 'active', createdAt: serverTimestamp(),
           });
         } catch (perr) {
-          console.error('Saving the new profile failed:', perr?.code, perr?.message);
+          // Refused if the document already exists (the app's sign-in check may
+          // have created it a moment earlier) or on a network error. The server
+          // fills in what's missing, including the name, without overwriting.
+          console.warn('Saving the new profile failed, completing it on the server:', perr?.code);
+          try {
+            await completeProfileOnServer(name.trim());
+          } catch (cerr) {
+            console.error('Completing the new profile failed:', cerr?.code, cerr?.message);
+          }
         }
         // If sending fails, the account still exists and the verify screen lets
         // them resend.

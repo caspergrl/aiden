@@ -53,6 +53,121 @@ function cleanHeader(str, max = 120) {
   return String(str || '').replace(/[\r\n]+/g, ' ').trim().slice(0, max);
 }
 
+// Fills in whatever a users/{uid} profile is missing (uid, email, role,
+// status, createdAt, and name when one is known) and never changes a value
+// that is already there. role and status are only added when the field is
+// absent, so an admin stays admin and a disabled account stays disabled.
+// The security rules only let a client set role/status when it creates the
+// document, so a client merge write that created the document first leaves
+// it without them for good; this is the server-side repair.
+// Does nothing for a uid with no Auth account (no profile for a deleted user).
+async function completeProfile(uid, { name = '' } = {}) {
+  let authUser;
+  try {
+    authUser = await admin.auth().getUser(uid);
+  } catch (e) {
+    if (e.code === 'auth/user-not-found') return { completed: false, added: [] };
+    throw e;
+  }
+  const fs  = admin.firestore();
+  const ref = fs.doc(`users/${uid}`);
+  const cleanName = s => String(s || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 100);
+  const blank = v => v === undefined || v === null || v === '';
+  return fs.runTransaction(async tx => {
+    const snap = await tx.get(ref);
+    const cur  = snap.exists ? snap.data() : {};
+    const add  = {};
+    if (blank(cur.uid)) add.uid = uid;
+    if (blank(cur.email) && authUser.email) add.email = authUser.email;
+    if (!('role' in cur))   add.role = 'user';
+    if (!('status' in cur)) add.status = 'active';
+    if (blank(cur.createdAt)) {
+      const created = new Date(authUser.metadata.creationTime);
+      add.createdAt = isNaN(created) ? admin.firestore.FieldValue.serverTimestamp() : admin.firestore.Timestamp.fromDate(created);
+    }
+    const knownName = cleanName(name) || cleanName(authUser.displayName);
+    if (blank(cur.name) && knownName) add.name = knownName;
+    if (Object.keys(add).length) tx.set(ref, add, { merge: true });
+    return { completed: true, added: Object.keys(add) };
+  });
+}
+
+// Caller must be a verified Aiden admin (role read from their own profile)
+async function requireAdmin(context) {
+  requireVerifiedUser(context);
+  const caller = await admin.firestore().doc(`users/${context.auth.uid}`).get();
+  if (!caller.exists || caller.get('role') !== 'admin') {
+    throw new functions.https.HttpsError('permission-denied', 'Admins only');
+  }
+}
+
+// Removes one account and everything that belongs to it: org membership (or
+// the whole org if they are its only member and owner), medication share
+// links, the profile and every subcollection, uploaded files, and the Auth
+// account. Each step tolerates the thing already being gone, so it works for
+// a profile without an Auth account, for records without a profile, and when
+// re-run after a partial failure. Refuses, before deleting anything, when the
+// account owns an org that still has other members.
+async function deleteUserEverything(uid) {
+  const fs      = admin.firestore();
+  const userRef = fs.doc(`users/${uid}`);
+  const profile = (await userRef.get()).data() || {};
+
+  // Orgs this account belongs to: the one on the profile, plus any it owns
+  // (found even when the profile is missing)
+  const orgIds = new Set();
+  if (profile.orgId) orgIds.add(profile.orgId);
+  (await fs.collection('organizations').where('ownerId', '==', uid).get()).docs.forEach(d => orgIds.add(d.id));
+
+  const plan = [];
+  for (const orgId of orgIds) {
+    const orgRef  = fs.doc(`organizations/${orgId}`);
+    const [orgSnap, members] = await Promise.all([orgRef.get(), orgRef.collection('members').get()]);
+    const me      = members.docs.find(d => d.id === uid);
+    const isOwner = (me && me.get('role') === 'owner') || (orgSnap.exists && orgSnap.get('ownerId') === uid);
+    const others  = members.docs.filter(d => d.id !== uid).length;
+    if (isOwner && others > 0) {
+      throw new functions.https.HttpsError('failed-precondition', 'org-owner-with-members');
+    }
+    plan.push({ orgId, orgRef, me, isOwner });
+  }
+
+  for (const { orgId, orgRef, me, isOwner } of plan) {
+    if (isOwner) {
+      const invites = await fs.collection('orgInvites').where('orgId', '==', orgId).get();
+      for (let i = 0; i < invites.docs.length; i += 400) {
+        const batch = fs.batch();
+        invites.docs.slice(i, i + 400).forEach(d => batch.delete(d.ref));
+        await batch.commit();
+      }
+      await fs.recursiveDelete(orgRef);
+    } else if (me) {
+      await me.ref.delete();
+    }
+  }
+
+  // Medication share links they created
+  const links = await fs.collection('shareLinks').where('ownerUid', '==', uid).get();
+  for (let i = 0; i < links.docs.length; i += 400) {
+    const batch = fs.batch();
+    links.docs.slice(i, i + 400).forEach(d => batch.delete(d.ref));
+    await batch.commit();
+  }
+
+  // Profile + every subcollection (also when the profile document itself is
+  // missing), then uploaded files, then the sign-in account
+  await fs.recursiveDelete(userRef);
+  await admin.storage().bucket().deleteFiles({ prefix: `users/${uid}/` });
+  let authDeleted = true;
+  try {
+    await admin.auth().deleteUser(uid);
+  } catch (e) {
+    if (e.code !== 'auth/user-not-found') throw e;
+    authDeleted = false;
+  }
+  return { authDeleted };
+}
+
 // ── Signup notification ────────────────────────────────────────────────────────
 exports.onUserSignup = functions
   .runWith({ secrets: ['RESEND_API_KEY'] })
@@ -934,6 +1049,11 @@ exports.sendVerificationEmail = functions
     if (!user.email) throw new functions.https.HttpsError('failed-precondition', 'This account has no email address');
     if (user.emailVerified) return { alreadyVerified: true };
 
+    // Make sure the profile is whole before we add to it. A bare merge write
+    // here used to create a profile holding only the cooldown field, and the
+    // rules then refuse role/status from the client for good.
+    await completeProfile(uid);
+
     // Simple per-user throttle so the button can't be used to spam an inbox
     const userRef = admin.firestore().doc(`users/${uid}`);
     const snap    = await userRef.get();
@@ -959,9 +1079,21 @@ exports.sendVerificationEmail = functions
       console.error('Resend error (verification):', error);
       throw new functions.https.HttpsError('internal', 'Could not send the verification email');
     }
-    await userRef.set({ lastVerificationEmailAt: Date.now() }, { merge: true });
+    await userRef.update({ lastVerificationEmailAt: Date.now() });
     return { sent: true };
   });
+
+// ── Profile completion ────────────────────────────────────────────────────────
+// Called by the web app on sign-in when the profile is missing fields, and
+// right after sign-up if the client's own profile write was refused. Does not
+// require a verified email: a brand-new account needs its profile before it
+// can verify. It only ever adds missing fields (see completeProfile).
+exports.completeProfile = functions.https.onCall(async (data, context) => {
+  if (!context.auth) throw new functions.https.HttpsError('unauthenticated', 'Login required');
+  const name = typeof data?.name === 'string' ? data.name : '';
+  const { added } = await completeProfile(context.auth.uid, { name });
+  return { added };
+});
 
 // ── Org invite email ─────────────────────────────────────────────────────────
 function buildInviteEmail({ inviterName, orgName, role, inviteUrl, toEmail }) {
@@ -1192,44 +1324,77 @@ exports.deleteAccount = functions
     if (Date.now() / 1000 - authTime > RECENT_LOGIN_SECONDS) {
       throw new functions.https.HttpsError('failed-precondition', 'recent-login-required');
     }
-    const fs = admin.firestore();
-    const userRef = fs.doc(`users/${uid}`);
-    const profile = (await userRef.get()).data() || {};
-
-    // Organization membership
-    if (profile.orgId) {
-      const orgRef = fs.doc(`organizations/${profile.orgId}`);
-      const members = await orgRef.collection('members').get();
-      const me = members.docs.find(d => d.id === uid);
-      if (me && me.get('role') === 'owner') {
-        if (members.size > 1) {
-          throw new functions.https.HttpsError('failed-precondition', 'org-owner-with-members');
-        }
-        const invites = await fs.collection('orgInvites').where('orgId', '==', profile.orgId).get();
-        const batch = fs.batch();
-        invites.docs.forEach(d => batch.delete(d.ref));
-        await batch.commit();
-        await fs.recursiveDelete(orgRef);
-      } else if (me) {
-        await me.ref.delete();
-      }
-    }
-
-    // Medication share links they created
-    const links = await fs.collection('shareLinks').where('ownerUid', '==', uid).get();
-    if (!links.empty) {
-      const batch = fs.batch();
-      links.docs.forEach(d => batch.delete(d.ref));
-      await batch.commit();
-    }
-
-    // Profile + every subcollection, then uploaded files, then the sign-in account
-    await fs.recursiveDelete(userRef);
-    await admin.storage().bucket().deleteFiles({ prefix: `users/${uid}/` });
-    await admin.auth().deleteUser(uid);
+    await deleteUserEverything(uid);
     console.log(`deleteAccount: removed ${uid}`);
     return { deleted: true };
   });
+
+// ── Admin: delete another account (everything) ────────────────────────────────
+// Same full removal as deleteAccount, for Aiden admins acting on someone else.
+// Works for a profile with no Auth account and for records with no profile.
+exports.adminDeleteUser = functions
+  .runWith({ timeoutSeconds: 300, memory: '512MB' })
+  .https.onCall(async (data, context) => {
+    await requireAdmin(context);
+    const uid = data?.uid;
+    if (typeof uid !== 'string' || !uid || uid.includes('/') || uid.length > 128) {
+      throw new functions.https.HttpsError('invalid-argument', 'Missing account id');
+    }
+    if (uid === context.auth.uid) {
+      throw new functions.https.HttpsError('failed-precondition', 'Use Account settings to delete your own account');
+    }
+    const { authDeleted } = await deleteUserEverything(uid);
+    console.log(`adminDeleteUser: ${context.auth.uid} removed ${uid} (auth account ${authDeleted ? 'deleted' : 'was already gone'})`);
+    return { deleted: true, authDeleted };
+  });
+
+// ── Admin: create an account ──────────────────────────────────────────────────
+// Creates the sign-in account and the full profile together, so the admin
+// stays signed in as themselves and role/status are written by the server
+// (the rules refuse them from a new user's own client). The new person still
+// has to verify their email. If the profile can't be written, the sign-in
+// account is removed again so no half-made account is left behind.
+// The password is never logged or stored by Aiden.
+exports.adminCreateUser = functions.https.onCall(async (data, context) => {
+  await requireAdmin(context);
+  const email    = String(data?.email || '').trim().toLowerCase();
+  const password = typeof data?.password === 'string' ? data.password : '';
+  const name     = String(data?.name || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 100);
+  const notes    = String(data?.notes || '').trim().slice(0, 2000);
+  const role     = data?.role ?? 'user';
+  const status   = data?.status ?? 'active';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new functions.https.HttpsError('invalid-argument', 'invalid-email');
+  }
+  if (password.length < 6) throw new functions.https.HttpsError('invalid-argument', 'weak-password');
+  if (!['user', 'admin'].includes(role))       throw new functions.https.HttpsError('invalid-argument', 'Invalid role');
+  if (!['active', 'disabled'].includes(status)) throw new functions.https.HttpsError('invalid-argument', 'Invalid status');
+
+  let created;
+  try {
+    created = await admin.auth().createUser({ email, password, emailVerified: false, ...(name ? { displayName: name } : {}) });
+  } catch (e) {
+    if (e.code === 'auth/email-already-exists') throw new functions.https.HttpsError('already-exists', 'email-already-in-use');
+    if (e.code === 'auth/invalid-email')        throw new functions.https.HttpsError('invalid-argument', 'invalid-email');
+    if (e.code === 'auth/invalid-password')     throw new functions.https.HttpsError('invalid-argument', 'weak-password');
+    console.error('adminCreateUser: createUser failed:', e.code);
+    throw new functions.https.HttpsError('internal', 'Could not create the account');
+  }
+
+  const profile = {
+    uid: created.uid, email, name, role, status, notes,
+    createdAt: admin.firestore.FieldValue.serverTimestamp(),
+  };
+  try {
+    await admin.firestore().doc(`users/${created.uid}`).create(profile);
+  } catch (e) {
+    console.error('adminCreateUser: profile write failed, removing the new sign-in account:', e.code || e.message);
+    await admin.auth().deleteUser(created.uid).catch(err => console.error('adminCreateUser: cleanup failed for', created.uid, err.code));
+    throw new functions.https.HttpsError('internal', 'Could not create the account');
+  }
+  console.log(`adminCreateUser: ${context.auth.uid} created ${created.uid}`);
+  return { uid: created.uid };
+});
 
 // ── Build family care digest ──────────────────────────────────────────────────
 exports.buildDigest = functions

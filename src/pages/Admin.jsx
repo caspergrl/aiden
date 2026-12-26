@@ -1,15 +1,11 @@
 import { useState, useEffect, useRef } from 'react';
-import {
-  collection, getDocs, doc, updateDoc, deleteDoc, setDoc,
-  serverTimestamp, query, orderBy,
-} from 'firebase/firestore';
-import { createUserWithEmailAndPassword } from 'firebase/auth';
+import { collection, getDocs, doc, updateDoc } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import {
   Users, Search, Plus, Edit2, Trash2, X, Check, Shield,
   ChevronDown, AlertCircle, RefreshCw,
 } from 'lucide-react';
-import { db, auth } from '../firebase';
+import { db } from '../firebase';
 import { useAuth } from '../App';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
@@ -25,7 +21,17 @@ const STATUSES = ['active', 'disabled'];
 function fmtDate(ts) {
   if (!ts) return '—';
   const d = ts.toDate ? ts.toDate() : new Date(ts);
+  if (isNaN(d)) return '—';
   return d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+// createdAt is a Firestore Timestamp on most profiles, an ISO string on some
+// older ones, and missing on incomplete ones (sorted last)
+function createdMs(u) {
+  const ts = u.createdAt;
+  if (!ts) return -Infinity;
+  const ms = ts.toMillis ? ts.toMillis() : new Date(ts).getTime();
+  return isNaN(ms) ? -Infinity : ms;
 }
 
 function Avatar({ name, email, size = 36 }) {
@@ -69,25 +75,28 @@ function UserModal({ user: u, onClose, onSave }) {
     setSaving(true); setError('');
     try {
       if (isNew) {
-        const { user: fbUser } = await createUserWithEmailAndPassword(auth, email.trim(), password);
-        await setDoc(doc(db, 'users', fbUser.uid), {
-          uid: fbUser.uid, email: email.trim(), name: name.trim(),
-          role, status, notes: notes.trim(), createdAt: serverTimestamp(),
+        // Created on the server: signing up here in the browser would sign the
+        // admin out and in as the new person, and the rules would then refuse
+        // the role/status in their profile. They still have to verify their email.
+        const { data } = await httpsCallable(getFunctions(), 'adminCreateUser')({
+          email: email.trim(), password, name: name.trim(), role, status, notes: notes.trim(),
         });
-        onSave({ uid: fbUser.uid, email: email.trim(), name: name.trim(), role, status, notes: notes.trim(), createdAt: null });
+        onSave({ uid: data.uid, email: email.trim().toLowerCase(), name: name.trim(), role, status, notes: notes.trim(), createdAt: new Date() });
       } else {
         await updateDoc(doc(db, 'users', u.uid), { name: name.trim(), role, status, notes: notes.trim() });
         onSave({ ...u, name: name.trim(), role, status, notes: notes.trim() });
       }
       onClose();
     } catch (e) {
+      // adminCreateUser puts the reason in the message
       const fieldMsgs = {
-        'auth/email-already-in-use': ['email', 'An account with this email already exists.'],
-        'auth/invalid-email':        ['email', 'Invalid email address.'],
-        'auth/weak-password':        ['password', 'Password must be at least 6 characters.'],
+        'email-already-in-use': ['email', 'An account with this email already exists.'],
+        'invalid-email':        ['email', 'Invalid email address.'],
+        'weak-password':        ['password', 'Password must be at least 6 characters.'],
       };
-      if (fieldMsgs[e.code]) setServerErr({ field: fieldMsgs[e.code][0], msg: fieldMsgs[e.code][1] });
-      else setError(e.message || 'Something went wrong.');
+      const hit = fieldMsgs[e?.message];
+      if (hit) setServerErr({ field: hit[0], msg: hit[1] });
+      else setError(e?.code === 'functions/permission-denied' ? 'Only Aiden admins can do this.' : (e?.message || 'Something went wrong.'));
     }
     setSaving(false);
   }
@@ -168,13 +177,31 @@ function UserModal({ user: u, onClose, onSave }) {
 function DeleteModal({ user: u, onClose, onDelete }) {
   const [confirm, setConfirm] = useState('');
   const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState('');
+  // Profiles without an email are confirmed with their account id instead
+  const confirmText = u.email || u.uid;
+  const matches = confirm.trim() === confirmText;
 
+  // Full removal on the server (care data, files, share links, org membership,
+  // sign-in account) — see the adminDeleteUser function
   async function handleDelete() {
-    if (confirm !== u.email) return;
-    setDeleting(true);
-    await deleteDoc(doc(db, 'users', u.uid));
-    onDelete(u.uid);
-    onClose();
+    if (!matches || deleting) return;
+    setDeleting(true); setError('');
+    try {
+      await httpsCallable(getFunctions(), 'adminDeleteUser', { timeout: 300000 })({ uid: u.uid });
+      onDelete(u.uid);
+      onClose();
+    } catch (e) {
+      const reason = e?.message || '';
+      if (reason.includes('org-owner-with-members')) {
+        setError('This person owns a Business organization that still has other members. Transfer ownership or remove the other members first. Nothing was deleted.');
+      } else if (e?.code === 'functions/permission-denied') {
+        setError('Only Aiden admins can delete accounts.');
+      } else {
+        setError(`Could not delete this account (${reason || 'unknown error'}). It may be partly removed; trying again is safe.`);
+      }
+      setDeleting(false);
+    }
   }
 
   return (
@@ -186,17 +213,25 @@ function DeleteModal({ user: u, onClose, onDelete }) {
           <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: C.muted }}><X size={20} /></button>
         </div>
         <p style={{ fontSize: 14, color: C.muted, lineHeight: 1.7, marginBottom: 6 }}>
-          This will permanently delete <strong style={{ color: C.text }}>{u.name || u.email}</strong>'s profile data from Aiden. Their Firebase Auth account remains. This cannot be undone.
+          This permanently deletes <strong style={{ color: C.text }}>{u.name || u.email || u.uid}</strong>'s whole account: their profile, all care data, uploaded files, medication share links, organization membership and their sign-in account. If they are the only member of an organization they own, that organization is deleted too. This cannot be undone.
         </p>
-        <p style={{ fontSize: 13, color: C.muted, marginBottom: 10 }}>Type <strong>{u.email}</strong> to confirm:</p>
-        <input value={confirm} onChange={e => setConfirm(e.target.value)} placeholder={u.email}
+        <p style={{ fontSize: 13, color: C.muted, marginBottom: 10 }}>
+          Type <strong style={{ wordBreak: 'break-all' }}>{confirmText}</strong> to confirm{u.email ? '' : ' (this profile has no email, so use its account id)'}:
+        </p>
+        <input value={confirm} onChange={e => setConfirm(e.target.value)} placeholder={confirmText} disabled={deleting}
           style={{ width: '100%', background: C.bgWarm, border: `1px solid ${C.border}`, borderRadius: 10, padding: '10px 14px', fontSize: 14, color: C.text, outline: 'none', marginBottom: 16 }} />
+        {error && (
+          <div role="alert" style={{ display: 'flex', gap: 8, alignItems: 'flex-start', background: '#fdf5f5', border: `1px solid ${C.coral}30`, borderRadius: 10, padding: '10px 14px', marginBottom: 16 }}>
+            <AlertCircle size={15} color={C.coral} style={{ flexShrink: 0, marginTop: 1 }} />
+            <p style={{ fontSize: 13, color: C.coral }}>{error}</p>
+          </div>
+        )}
         <ModalFooter>
-          <button onClick={handleDelete} disabled={confirm !== u.email || deleting}
-            style={{ flex: 1, background: confirm === u.email ? C.coral : C.border, color: '#fff', border: 'none', borderRadius: 10, padding: 13, fontSize: 14, fontWeight: 700, cursor: confirm === u.email ? 'pointer' : 'default' }}>
+          <button onClick={handleDelete} disabled={!matches || deleting}
+            style={{ flex: 1, background: matches ? C.coral : C.border, color: '#fff', border: 'none', borderRadius: 10, padding: 13, fontSize: 14, fontWeight: 700, cursor: matches && !deleting ? 'pointer' : 'default' }}>
             {deleting ? 'Deleting…' : 'Delete user'}
           </button>
-          <button onClick={onClose} style={{ flex: 1, background: C.bgWarm, color: C.muted, border: `1px solid ${C.border}`, borderRadius: 10, padding: 13, fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>
+          <button onClick={onClose} disabled={deleting} style={{ flex: 1, background: C.bgWarm, color: C.muted, border: `1px solid ${C.border}`, borderRadius: 10, padding: 13, fontSize: 14, fontWeight: 700, cursor: deleting ? 'default' : 'pointer' }}>
             Cancel
           </button>
         </ModalFooter>
@@ -323,12 +358,18 @@ export default function Admin() {
   const [editUser,   setEditUser]   = useState(null);  // null = closed, false = new, obj = editing
   const [deleteUser, setDeleteUser] = useState(null);
 
+  // No orderBy: Firestore leaves out every document that lacks the ordered
+  // field, which hid incomplete profiles. Sort here instead, newest first,
+  // with undated profiles last. The document id is the account id; a uid
+  // field inside the data can be missing or wrong, so it never wins.
   async function loadUsers() {
     setLoading(true);
     try {
-      const snap = await getDocs(query(collection(db, 'users'), orderBy('createdAt', 'desc')));
-      setUsers(snap.docs.map(d => ({ uid: d.id, ...d.data() })));
-    } catch (e) { console.error(e); }
+      const snap = await getDocs(collection(db, 'users'));
+      const list = snap.docs.map(d => ({ ...d.data(), uid: d.id }));
+      list.sort((a, b) => createdMs(b) - createdMs(a));
+      setUsers(list);
+    } catch (e) { console.error('Loading users failed:', e?.code, e?.message); }
     setLoading(false);
   }
 
@@ -520,7 +561,7 @@ export default function Admin() {
         <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', background: C.primaryLight, border: `1px solid ${C.primary}30`, borderRadius: 12, padding: '14px 16px', marginTop: 20 }}>
           <Shield size={15} color={C.primaryDark} style={{ flexShrink: 0, marginTop: 1 }} />
           <p style={{ fontSize: 13, color: C.primaryDark, lineHeight: 1.65 }}>
-            <strong>Note:</strong> Deleting a user here removes their Aiden profile data only. Their Firebase Auth account remains active. To fully revoke access, disable their status or delete the account from Firebase Console.
+            <strong>Note:</strong> Deleting a user here removes their whole account, including their care data, files and sign-in account. Setting their status to Disabled keeps everything but blocks the app. People you add here still need to verify their email before they can use Aiden.
           </p>
         </div>
       </div>

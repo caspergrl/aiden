@@ -21,6 +21,7 @@ import PublicMeds    from './pages/PublicMeds';
 import VerifyEmail   from './pages/VerifyEmail';
 import JoinOrg       from './pages/JoinOrg';
 import { sendBrandedVerification, ensureVerifiedToken } from './sendVerification';
+import { profileIncomplete, completeProfileOnServer } from './profileRepair';
 
 // ─── Auth context ──────────────────────────────────────────────────────────────
 export const AuthCtx = createContext(null);
@@ -56,7 +57,18 @@ function AuthProvider({ children }) {
       await ensureVerifiedToken(u);
       setUser(u);
       if (u) {
-        const snap = await getDocFromServer(doc(db, 'users', u.uid));
+        let snap = await getDocFromServer(doc(db, 'users', u.uid));
+        // A missing or partial profile is completed on the server, which only
+        // adds missing fields and never changes role or status. Done before
+        // any other write here, so those merge writes find a whole profile.
+        if (profileIncomplete(snap.exists() ? snap.data() : null)) {
+          try {
+            await completeProfileOnServer();
+            snap = await getDocFromServer(doc(db, 'users', u.uid));
+          } catch (e) {
+            console.warn('Could not complete the profile:', e?.code, e?.message);
+          }
+        }
         const userProfile = snap.exists() ? snap.data() : null;
         setProfile(userProfile);
 
