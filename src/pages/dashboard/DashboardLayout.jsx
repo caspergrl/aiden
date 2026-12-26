@@ -72,7 +72,7 @@ export default function DashboardLayout({ active, children, fullWidth = false })
   const isAdmin = orgRole === 'owner' || orgRole === 'admin';
   const NAV = org
     ? [...BASE_NAV, ...ORG_NAV, ...(isAdmin ? ADMIN_NAV : [])]
-    : BASE_NAV;
+    : BASE_NAV.filter(n => n.id !== 'home'); // personal accounts: Home and Care are one page
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);

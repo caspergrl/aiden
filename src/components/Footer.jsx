@@ -7,11 +7,11 @@ import { C, serif } from '../theme';
 import Logo from './Logo';
 
 export default function Footer() {
-  const { user } = useAuth();
+  const { user, org } = useAuth();
   const navigate = useNavigate();
 
   const appLinks = [
-    { label: 'Home',      to: '/home'     },
+    ...(org ? [{ label: 'Home', to: '/home' }] : []), // personal accounts: Home and Care are one page
     { label: 'Care',      to: '/care'     },
     { label: 'Calendar',  to: '/calendar' },
     { label: 'To Do',     to: '/todo'     },

@@ -2446,6 +2446,7 @@ export default function Care({
   orgRole = null,
   onViewRecipient = null,
   medications = [], onAddMedication, onUpdateMedication, onDeleteMedication,
+  renderPersonal = null, // personal accounts: draws the merged Home and Care page instead of the list below
 }) {
   const [selected, setSelected] = useState(
     () => initialRecipientId ? (recipients.find(r => r.id === initialRecipientId) ?? null) : null
@@ -2461,7 +2462,7 @@ export default function Care({
     () => orgRole !== null && !['owner', 'admin'].includes(orgRole)
   );
   const [viewMode, setViewMode] = useState(
-    () => localStorage.getItem('careViewMode') || 'list'
+    () => localStorage.getItem('careViewMode') || (renderPersonal ? 'grid' : 'list')
   );
   function toggleViewMode(mode) {
     setViewMode(mode);
@@ -2481,6 +2482,11 @@ export default function Care({
         setSharedDoctorPrompt({ newRecipient: newR, suggestedDoctors: existing });
       }
     }
+  }
+
+  // The form's record has a temporary id; the saved one gets its own
+  function savedCopyOf(added) {
+    return recipients.findLast(r => r.name === added.name && r.birthdate === added.birthdate) ?? null;
   }
 
   function handleEdit(updated) {
@@ -2539,6 +2545,66 @@ export default function Care({
     );
   }
 
+  const notices = (
+    <>
+        {sharedDoctorPrompt && (() => {
+          const { newRecipient, suggestedDoctors } = sharedDoctorPrompt;
+          const firstName = newRecipient.nickname || newRecipient.name.split(' ')[0];
+          return (
+            <div style={{ background: '#edf4f8', border: '1px solid #b0d0e840', borderRadius: 14, padding: '14px 18px', marginBottom: 20 }}>
+              <p style={{ fontSize: 14, fontWeight: 700, color: '#2a5070', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Stethoscope size={15} color="#2a5070" /> Add existing care team to {firstName}?
+              </p>
+              <p style={{ fontSize: 13, color: '#4a7090', marginBottom: 12, lineHeight: 1.5 }}>
+                You already have {suggestedDoctors.length === 1 ? '1 doctor' : `${suggestedDoctors.length} doctors`} on file. Want to add {suggestedDoctors.length === 1 ? 'them' : 'any of them'} to {firstName}'s care team too?
+              </p>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+                {suggestedDoctors.slice(0, 5).map(d => (
+                  <span key={d.id} style={{ background: 'rgba(255,255,255,0.8)', border: '1px solid #b0d0e860', borderRadius: 8, padding: '4px 10px', fontSize: 12, fontWeight: 600, color: '#2a5070' }}>{d.name}</span>
+                ))}
+                {suggestedDoctors.length > 5 && <span style={{ fontSize: 12, color: '#4a7090', alignSelf: 'center' }}>+{suggestedDoctors.length - 5} more</span>}
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button onClick={() => { setSelected(savedCopyOf(newRecipient)); setSharedDoctorPrompt(null); }}
+                  style={{ background: '#2a5070', color: '#fff', border: 'none', borderRadius: 8, padding: '7px 14px', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
+                  Open {firstName}'s profile to add them
+                </button>
+                <button onClick={() => setSharedDoctorPrompt(null)}
+                  style={{ background: 'none', border: 'none', fontSize: 13, color: '#4a7090', cursor: 'pointer', padding: '7px 10px' }}>
+                  Skip
+                </button>
+              </div>
+            </div>
+          );
+        })()}
+
+        {!canAddRecipient && (
+          <div style={{ background: '#fffbeb', border: '1px solid #f0d060', borderRadius: 14, padding: '12px 16px', marginBottom: 20, display: 'flex', alignItems: 'center', gap: 10 }}>
+            <AlertTriangle size={16} color="#7a5a00" />
+            <div>
+              <p style={{ fontSize: 13, fontWeight: 700, color: '#7a5a00', margin: 0 }}>3-recipient limit reached</p>
+              <p style={{ fontSize: 12, color: '#9a7a20', margin: 0 }}>Individual accounts support up to 3 care recipients. <Link to="/account" style={{ color: '#7a5a00', fontWeight: 700 }}>Upgrade to Business</Link> to add more.</p>
+            </div>
+          </div>
+        )}
+    </>
+  );
+
+  if (renderPersonal) {
+    return (
+      <>
+        {showModal && <AddRecipientModal onClose={() => setShowModal(false)} onAdd={handleAddRecipient} />}
+        {renderPersonal({
+          notices, viewMode, searchQuery, canAddRecipient,
+          onViewMode: toggleViewMode,
+          onSearch: setSearchQuery,
+          onOpenRecipient: id => setSelected(recipients.find(r => r.id === id) ?? null),
+          onAddRecipient: () => setShowModal(true),
+        })}
+      </>
+    );
+  }
+
   return (
     <div className="page-body">
       {showModal && <AddRecipientModal onClose={() => setShowModal(false)} onAdd={handleAddRecipient} />}
@@ -2588,46 +2654,7 @@ export default function Care({
           )}
         </div>
       </div>
-      {sharedDoctorPrompt && (() => {
-        const { newRecipient, suggestedDoctors } = sharedDoctorPrompt;
-        const firstName = newRecipient.nickname || newRecipient.name.split(' ')[0];
-        return (
-          <div style={{ background: '#edf4f8', border: '1px solid #b0d0e840', borderRadius: 14, padding: '14px 18px', marginBottom: 20 }}>
-            <p style={{ fontSize: 14, fontWeight: 700, color: '#2a5070', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Stethoscope size={15} color="#2a5070" /> Add existing care team to {firstName}?
-            </p>
-            <p style={{ fontSize: 13, color: '#4a7090', marginBottom: 12, lineHeight: 1.5 }}>
-              You already have {suggestedDoctors.length === 1 ? '1 doctor' : `${suggestedDoctors.length} doctors`} on file. Want to add {suggestedDoctors.length === 1 ? 'them' : 'any of them'} to {firstName}'s care team too?
-            </p>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
-              {suggestedDoctors.slice(0, 5).map(d => (
-                <span key={d.id} style={{ background: 'rgba(255,255,255,0.8)', border: '1px solid #b0d0e860', borderRadius: 8, padding: '4px 10px', fontSize: 12, fontWeight: 600, color: '#2a5070' }}>{d.name}</span>
-              ))}
-              {suggestedDoctors.length > 5 && <span style={{ fontSize: 12, color: '#4a7090', alignSelf: 'center' }}>+{suggestedDoctors.length - 5} more</span>}
-            </div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button onClick={() => { setSelected(newRecipient); setSharedDoctorPrompt(null); }}
-                style={{ background: '#2a5070', color: '#fff', border: 'none', borderRadius: 8, padding: '7px 14px', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
-                Open {firstName}'s profile to add them
-              </button>
-              <button onClick={() => setSharedDoctorPrompt(null)}
-                style={{ background: 'none', border: 'none', fontSize: 13, color: '#4a7090', cursor: 'pointer', padding: '7px 10px' }}>
-                Skip
-              </button>
-            </div>
-          </div>
-        );
-      })()}
-
-      {!canAddRecipient && (
-        <div style={{ background: '#fffbeb', border: '1px solid #f0d060', borderRadius: 14, padding: '12px 16px', marginBottom: 20, display: 'flex', alignItems: 'center', gap: 10 }}>
-          <AlertTriangle size={16} color="#7a5a00" />
-          <div>
-            <p style={{ fontSize: 13, fontWeight: 700, color: '#7a5a00', margin: 0 }}>3-recipient limit reached</p>
-            <p style={{ fontSize: 12, color: '#9a7a20', margin: 0 }}>Individual accounts support up to 3 care recipients. <Link to="/account" style={{ color: '#7a5a00', fontWeight: 700 }}>Upgrade to Business</Link> to add more.</p>
-          </div>
-        </div>
-      )}
+      {notices}
 
       {recipients.length === 0 ? (
         <EmptyState

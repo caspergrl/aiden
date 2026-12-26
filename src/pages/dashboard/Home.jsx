@@ -1,53 +1,16 @@
 import { useState, useEffect } from 'react';
-import { CalendarDays, ChevronRight, Plus, AlertCircle, Pencil, Pill, FileText, CalendarPlus, UserPlus, Activity, MessageSquare, X, Users, Clock } from 'lucide-react';
+import { CalendarDays, ChevronRight, Plus, Activity, Clock } from 'lucide-react';
 import { collection, query, orderBy, limit, getDocs } from 'firebase/firestore';
 import { db } from '../../firebase';
 import AppointmentModal from '../../components/AppointmentModal';
+import RecipientCard, { MemberAvatar, apptMs, rColor } from '../../components/RecipientCard';
+import TodoAlert from '../../components/TodoAlert';
+import QuickAdd from './QuickAdd';
 import { C, serif, shadow, shadowSm, radius, card } from '../../theme';
-import { INSURANCE_INFO } from '../../data';
-import { SAMPLE_BADGE_STYLE } from '../../sampleData';
-import { AddRecipientModal, CareTeamMemberModal, AddChangeModal } from './Care';
+import { AddRecipientModal } from './Care';
 import EmptyState from '../../components/EmptyState';
 import { useAuth } from '../../App';
 
-function rColor(id, recipients) {
-  const idx = recipients.findIndex(r => r.id === id);
-  const palette = [C.rose, C.primary, '#3a8a5c', '#7a4a90', '#c07030', '#2a6090'];
-  return palette[idx % palette.length] || C.primary;
-}
-function calcAge(birthdate) {
-  if (!birthdate) return null;
-  const today = new Date();
-  const bd = new Date(birthdate + 'T00:00:00');
-  let age = today.getFullYear() - bd.getFullYear();
-  const m = today.getMonth() - bd.getMonth();
-  if (m < 0 || (m === 0 && today.getDate() < bd.getDate())) age--;
-  return age;
-}
-function initials(name) { return name.split(' ').map(n => n[0]).join('').slice(0, 2); }
-function fmtDate(d) {
-  const dt = new Date(d + 'T00:00:00');
-  return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', weekday: 'short' });
-}
-function apptMs(a) {
-  const [y, mo, d] = (a.date || '').split('-').map(Number);
-  if (!y) return Infinity;
-  const t = a.time || '12:00 AM';
-  const match = t.match(/(\d+):(\d+)\s*(AM|PM)/i);
-  if (!match) return new Date(y, mo - 1, d, 23, 59).getTime();
-  let h = parseInt(match[1]);
-  const min = parseInt(match[2]);
-  const ampm = match[3].toUpperCase();
-  if (ampm === 'PM' && h !== 12) h += 12;
-  if (ampm === 'AM' && h === 12) h = 0;
-  return new Date(y, mo - 1, d, h, min).getTime();
-}
-function getGreeting() {
-  const h = new Date().getHours();
-  if (h < 12) return 'Good morning';
-  if (h < 17) return 'Good afternoon';
-  return 'Good evening';
-}
 function todayStr() {
   return new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
 }
@@ -63,25 +26,8 @@ function relativeTime(ts) {
   return `${Math.floor(hrs / 24)}d ago`;
 }
 
-const ADD_ACTIONS = [
-  { type: 'note',     icon: FileText,      label: 'Add a note' },
-  { type: 'event',    icon: CalendarPlus,  label: 'Add an event' },
-  { type: 'team',     icon: UserPlus,      label: 'Add care team member' },
-  { type: 'change',   icon: Activity,      label: 'Log a change' },
-  { type: 'guidance', icon: MessageSquare, label: 'Get guidance' },
-];
-
 const ACTION_COLOR = { added: '#3a8a5c', updated: '#2a6090', deleted: '#b04040', assigned: '#7a4a90' };
 const ENTITY_LABEL = { recipient: 'care recipient', appointment: 'appointment', doctor: 'care team member', careChange: 'care change', handoffNote: 'handoff note' };
-
-function MemberAvatar({ name, uid, size = 24, fontSize = 10 }) {
-  let hue = 0;
-  for (let i = 0; i < (uid || '').length; i++) hue = (hue * 31 + (uid || '').charCodeAt(i)) % 360;
-  const bg = `hsl(${hue}, 55%, 88%)`;
-  const fg = `hsl(${hue}, 55%, 32%)`;
-  const ini = (name || '?').split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase();
-  return <div title={name} style={{ width: size, height: size, borderRadius: '50%', background: bg, color: fg, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize, fontWeight: 800, flexShrink: 0 }}>{ini}</div>;
-}
 
 // ── Org header stats strip ───────────────────────────────────────────────────
 function OrgStatsStrip({ org, recipients, appointments, orgMembers, onNavigate }) {
@@ -212,14 +158,13 @@ function RecentActivity({ org, orgMembers, onNavigate }) {
   );
 }
 
+// Business accounts only. Personal accounts get the merged Care page (FamilyCare).
 export default function Home({ recipients, appointments, logistics, onNavigate, onAddRecipient, onAddAppointment, onUpdateAppointment, onDeleteAppointment, onUpdateRecipient, onAddChange, onAddDoctor, doctors, changes = [], orgMembers = [], orgRole = null }) {
   const { org, profile } = useAuth();
   const [activeAppt, setActiveAppt] = useState(null);
   const [showAddRecipient, setShowAddRecipient] = useState(false);
   const [qa, setQa] = useState(null);
-  const [openDropdown, setOpenDropdown] = useState(null);
   const pending = logistics.filter(l => !l.completed).length;
-  const now = Date.now();
 
   // For org caregivers, default to their assigned recipients
   const isViewer = orgRole === 'viewer';
@@ -231,14 +176,13 @@ export default function Home({ recipients, appointments, logistics, onNavigate, 
   const displayRecipients = (myRecipients.length > 0 || !isCaregiverOrBelow) ? myRecipients : recipients;
 
   function handleAction(type, recipient) {
-    setOpenDropdown(null);
     if (type === 'guidance') { onNavigate('chat'); return; }
     setQa({ type, recipient });
   }
   function closeQa() { setQa(null); }
 
   return (
-    <div className="page-body" onClick={e => { if (openDropdown && !e.target.closest('[data-dropdown]')) setOpenDropdown(null); }}>
+    <div className="page-body">
       {showAddRecipient && (
         <AddRecipientModal
           onClose={() => setShowAddRecipient(false)}
@@ -246,63 +190,12 @@ export default function Home({ recipients, appointments, logistics, onNavigate, 
         />
       )}
 
-      {/* Quick action modals */}
-      {qa?.type === 'note' && (
-        <NoteModal
-          recipient={qa.recipient}
-          onClose={closeQa}
-          onSave={(notes) => { onUpdateRecipient(qa.recipient.id, { notes }); closeQa(); }}
-        />
-      )}
-      {qa?.type === 'event' && (
-        <AppointmentModal
-          appt={{ recipientId: qa.recipient.id }}
-          recipients={recipients}
-          doctors={doctors}
-          onAdd={data => { onAddAppointment(data); closeQa(); }}
-          onClose={closeQa}
-        />
-      )}
-      {qa?.type === 'team' && (
-        <CareTeamMemberModal
-          recipient={qa.recipient}
-          recipients={recipients}
-          onClose={closeQa}
-          onSave={(data) => { onAddDoctor(data); closeQa(); }}
-        />
-      )}
-      {qa?.type === 'change' && (
-        <AddChangeModal
-          recipient={qa.recipient}
-          recipientId={qa.recipient.id}
-          onClose={closeQa}
-          onAdd={(data) => { onAddChange(data); closeQa(); }}
-        />
-      )}
+      <QuickAdd action={qa} recipients={recipients} doctors={doctors} onClose={closeQa}
+        onUpdateRecipient={onUpdateRecipient} onAddAppointment={onAddAppointment} onAddDoctor={onAddDoctor} onAddChange={onAddChange} />
 
-      {/* ── Org header or personal greeting ──────────────────────────────── */}
-      {org ? (
-        <OrgStatsStrip org={org} recipients={recipients} appointments={appointments} orgMembers={orgMembers} onNavigate={onNavigate} />
-      ) : (
-        <>
-          <p style={{ fontSize: 13, color: C.mutedLight, marginBottom: 6 }}>{todayStr()}</p>
-          <h1 style={{ fontFamily: serif, fontSize: 36, fontWeight: 600, color: C.text, marginBottom: 32, letterSpacing: -0.5 }}>
-            {getGreeting()}
-          </h1>
-        </>
-      )}
+      <OrgStatsStrip org={org} recipients={recipients} appointments={appointments} orgMembers={orgMembers} onNavigate={onNavigate} />
 
-      {/* Alert */}
-      {pending > 0 && (
-        <button onClick={() => onNavigate('todo')} style={{ ...card, width: '100%', marginBottom: 16, display: 'flex', gap: 12, alignItems: 'center', cursor: 'pointer', textAlign: 'left', border: 'none' }}>
-          <AlertCircle size={18} color={C.coral} style={{ flexShrink: 0 }} />
-          <div style={{ flex: 1 }}>
-            <p style={{ fontSize: 14, fontWeight: 700, color: '#7a3a34' }}>{pending} logistics items need your attention</p>
-            <p style={{ fontSize: 12, color: C.muted, marginTop: 2 }}>HIPAA forms, Power of Attorney, financial access, and more.</p>
-          </div>
-          <ChevronRight size={16} color={C.coral} style={{ flexShrink: 0 }} />
-        </button>
-      )}
+      <TodoAlert count={pending} onClick={() => onNavigate('todo')} />
 
       {/* ── Today's schedule (org only) ───────────────────────────────────── */}
       {org && <TodaySchedule appointments={appointments} recipients={recipients} onNavigate={onNavigate} />}
@@ -311,9 +204,7 @@ export default function Home({ recipients, appointments, logistics, onNavigate, 
       <div>
         <div style={{ marginBottom: 16, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <p style={{ fontSize: 15, fontWeight: 600, color: C.text }}>
-            {org
-              ? (isCaregiverOrBelow && myRecipients.length > 0 ? 'My Assigned Recipients' : 'All Recipients')
-              : 'People I\'m Caring For'}
+            {isCaregiverOrBelow && myRecipients.length > 0 ? 'My Assigned Recipients' : 'All Recipients'}
           </p>
           {!isViewer && (
             <button onClick={() => setShowAddRecipient(true)} style={{ display: 'flex', alignItems: 'center', gap: 4, background: '#f0ece8', border: 'none', borderRadius: 8, padding: '5px 12px', fontSize: 12, fontWeight: 500, color: C.muted, cursor: 'pointer' }}>
@@ -333,121 +224,10 @@ export default function Home({ recipients, appointments, logistics, onNavigate, 
         )}
         {displayRecipients.length > 0 && (
           <div style={{ display: 'grid', gridTemplateColumns: displayRecipients.length === 1 ? '1fr' : 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))', gap: 16 }}>
-            {displayRecipients.map((r) => {
-              const col = rColor(r.id, recipients);
-              const nextAppt = [...appointments]
-                .filter(a => a.recipientId === r.id && apptMs(a) >= now)
-                .sort((a, b) => apptMs(a) - apptMs(b))[0];
-              const topTodos = logistics.filter(l => l.recipientId === r.id && !l.completed).slice(0, 3);
-              const medCount = (r.medications || []).length;
-              const assignedMembers = orgMembers.length > 0
-                ? (r.assignedTo || []).map(uid => orgMembers.find(m => m.uid === uid)).filter(Boolean)
-                : [];
-              return (
-                <div key={r.id} style={{ ...card, padding: 0, display: 'flex', flexDirection: 'column', position: 'relative' }}>
-                  {/* Header */}
-                  <button onClick={() => onNavigate('care', r.id)}
-                    style={{ display: 'flex', alignItems: 'center', gap: 14, padding: 16, background: col + '10', border: 'none', cursor: 'pointer', textAlign: 'left', borderRadius: `${card.borderRadius}px ${card.borderRadius}px 0 0` }}
-                    onMouseEnter={e => e.currentTarget.style.background = col + '1e'}
-                    onMouseLeave={e => e.currentTarget.style.background = col + '10'}>
-                    {r.photo
-                      ? <div style={{ width: 65, height: 65, borderRadius: 14, overflow: 'hidden', flexShrink: 0 }}><img src={r.photo} alt={r.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /></div>
-                      : <div style={{ width: 65, height: 65, borderRadius: 14, background: col, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 20, fontWeight: 800, flexShrink: 0 }}>{initials(r.name)}</div>
-                    }
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flexWrap: 'wrap' }}>
-                        <p style={{ fontSize: 16, fontWeight: 700, color: C.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.nickname || r.name.split(' ')[0]}</p>
-                        {r.isSample && <span style={SAMPLE_BADGE_STYLE}>Sample</span>}
-                      </div>
-                      <p style={{ fontSize: 13, color: C.muted, marginTop: 2 }}>{r.name}</p>
-                      {(calcAge(r.birthdate) ?? r.age) ? <p style={{ fontSize: 12, color: col, fontWeight: 600, marginTop: 2 }}>Age {calcAge(r.birthdate) ?? r.age}</p> : null}
-                      {/* Assigned caregivers */}
-                      {assignedMembers.length > 0 && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 6, flexWrap: 'wrap' }}>
-                          <Users size={11} color={C.mutedLight} />
-                          {assignedMembers.slice(0, 4).map(m => (
-                            <MemberAvatar key={m.uid} name={m.name || m.email} uid={m.uid} size={20} fontSize={8} />
-                          ))}
-                          {assignedMembers.length > 4 && <span style={{ fontSize: 11, color: C.mutedLight }}>+{assignedMembers.length - 4}</span>}
-                        </div>
-                      )}
-                    </div>
-                  </button>
-
-                  {/* Body */}
-                  <div style={{ display: 'flex', flexDirection: 'column', padding: 16, gap: 12, flex: 1 }}>
-                    {/* Next appointment */}
-                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-                      {nextAppt ? (
-                        <button onClick={() => onNavigate('calendar')} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, background: 'none', border: 'none', cursor: 'pointer', padding: 0, textAlign: 'left', flex: 1 }}>
-                          <CalendarDays size={14} color={C.primary} style={{ marginTop: 2, flexShrink: 0 }} />
-                          <div style={{ minWidth: 0 }}>
-                            <p style={{ fontSize: 12, color: C.mutedLight, fontWeight: 500, marginBottom: 2 }}>Next appointment</p>
-                            <p style={{ fontSize: 13, color: C.text, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{nextAppt.title}</p>
-                            <p style={{ fontSize: 12, color: C.muted }}>{fmtDate(nextAppt.date)}</p>
-                          </div>
-                        </button>
-                      ) : (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1 }}>
-                          <CalendarDays size={14} color={C.mutedLight} />
-                          <p style={{ fontSize: 13, color: C.mutedLight, fontStyle: 'italic' }}>No upcoming appointments</p>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Medications */}
-                    {medCount > 0 && (
-                      <button onClick={() => onNavigate('care', r.id)} style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'none', border: 'none', cursor: 'pointer', padding: 0, textAlign: 'left' }}>
-                        <Pill size={14} color={C.peach} style={{ flexShrink: 0 }} />
-                        <p style={{ fontSize: 13, color: C.muted }}>{medCount} medication{medCount !== 1 ? 's' : ''}</p>
-                      </button>
-                    )}
-
-                    {/* Top To Dos */}
-                    {topTodos.length > 0 && (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                        <p style={{ fontSize: 12, fontWeight: 500, color: C.mutedLight }}>To do</p>
-                        {topTodos.map((todo, i) => (
-                          <button key={i} onClick={() => onNavigate('todo')} style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'none', border: 'none', cursor: 'pointer', padding: 0, textAlign: 'left' }}>
-                            <div style={{ width: 12, height: 12, borderRadius: 3, border: `1.5px solid ${C.border}`, flexShrink: 0 }} />
-                            <p style={{ fontSize: 13, color: C.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{todo.task || todo.title || 'Task'}</p>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Footer */}
-                  {!isViewer && (
-                    <div style={{ padding: '0 16px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <button onClick={() => onNavigate('care', r.id)} style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'none', border: 'none', cursor: 'pointer', padding: 0, fontSize: 13, fontWeight: 600, color: C.muted }}>
-                        <Pencil size={12} /> Edit details
-                      </button>
-                      <div data-dropdown style={{ position: 'relative' }}>
-                        <button
-                          onClick={e => { e.stopPropagation(); setOpenDropdown(openDropdown === r.id ? null : r.id); }}
-                          style={{ display: 'flex', alignItems: 'center', gap: 5, background: C.roseDark, border: 'none', borderRadius: 8, padding: '6px 12px', fontSize: 12, fontWeight: 700, color: '#fff', cursor: 'pointer' }}>
-                          <Plus size={12} /> Add
-                        </button>
-                        {openDropdown === r.id && (
-                          <div style={{ position: 'absolute', bottom: 'calc(100% + 6px)', right: 0, background: '#fff', borderRadius: 12, boxShadow: '0 4px 20px rgba(0,0,0,0.13)', border: `1px solid ${C.border}`, padding: 6, zIndex: 200, minWidth: 200 }}>
-                            {ADD_ACTIONS.map(({ type, icon: Icon, label }) => (
-                              <button key={type} onClick={() => handleAction(type, r)}
-                                style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', padding: '8px 12px', background: 'none', border: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 13, color: C.text, fontWeight: 500, textAlign: 'left' }}
-                                onMouseEnter={e => e.currentTarget.style.background = '#faf8f6'}
-                                onMouseLeave={e => e.currentTarget.style.background = 'none'}>
-                                <Icon size={14} color={C.roseDark} />
-                                {label}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+            {displayRecipients.map(r => (
+              <RecipientCard key={r.id} r={r} recipients={recipients} appointments={appointments} logistics={logistics}
+                orgMembers={orgMembers} readOnly={isViewer} onNavigate={onNavigate} onAdd={type => handleAction(type, r)} />
+            ))}
           </div>
         )}
       </div>
@@ -465,34 +245,6 @@ export default function Home({ recipients, appointments, logistics, onNavigate, 
           onClose={() => setActiveAppt(null)}
         />
       )}
-    </div>
-  );
-}
-
-function NoteModal({ recipient, onClose, onSave }) {
-  const [notes, setNotes] = useState(recipient.notes || '');
-  return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-      <div style={{ background: '#fff', borderRadius: 20, padding: 28, width: '100%', maxWidth: 480, boxShadow: '0 8px 32px rgba(0,0,0,0.12)' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-          <div>
-            <p style={{ fontSize: 18, fontWeight: 700, color: C.text }}>Care notes</p>
-            <p style={{ fontSize: 13, color: C.muted, marginTop: 2 }}>{recipient.nickname || recipient.name.split(' ')[0]}</p>
-          </div>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4 }}><X size={20} color={C.muted} /></button>
-        </div>
-        <textarea
-          value={notes}
-          onChange={e => setNotes(e.target.value)}
-          rows={6}
-          placeholder="Add notes about care preferences, routines, or anything helpful…"
-          style={{ width: '100%', border: `1.5px solid ${C.border}`, borderRadius: 12, padding: '12px 14px', fontSize: 14, color: C.text, resize: 'vertical', outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box' }}
-        />
-        <div style={{ display: 'flex', gap: 10, marginTop: 16, justifyContent: 'flex-end' }}>
-          <button onClick={onClose} style={{ padding: '9px 20px', borderRadius: 10, border: `1.5px solid ${C.border}`, background: '#fff', fontSize: 14, fontWeight: 600, color: C.muted, cursor: 'pointer' }}>Cancel</button>
-          <button onClick={() => onSave(notes)} style={{ padding: '9px 20px', borderRadius: 10, border: 'none', background: C.roseDark, fontSize: 14, fontWeight: 600, color: '#fff', cursor: 'pointer' }}>Save</button>
-        </div>
-      </div>
     </div>
   );
 }

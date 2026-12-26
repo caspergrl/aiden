@@ -34,7 +34,7 @@ const FAQS = [
   {
     category: 'Getting Started',
     items: [
-      { q: 'How do I add a care recipient?', a: 'After creating an account and signing in, tap "Add a care recipient" on the Home screen. You\'ll be guided through entering their name, age, conditions, medications, insurance plans, and care team. You can always update this information later.' },
+      { q: 'How do I add a care recipient?', a: 'After creating an account and signing in, tap "Add care recipient" on the Care page. You\'ll be guided through entering their name, age, conditions, medications, insurance plans, and care team. You can always update this information later.' },
       { q: 'What devices does Aiden support?', a: 'Aiden is available as a native iOS app (iPhone and iPad) and as a full-featured web app that works in any modern browser on desktop, tablet, or mobile. Your data syncs seamlessly across all devices.' },
       { q: 'Can I share my Aiden account with other family members?', a: 'Shared accounts are on our roadmap and coming soon. For now, each account is individual. In the meantime, you can export information and share it manually with other family members.' },
       { q: 'How do I reset my password?', a: 'On the sign-in screen, click "Forgot password?" below the password field. Enter your email address and we\'ll send you a secure reset link. Check your spam or junk folder if it doesn\'t appear within a few minutes.' },

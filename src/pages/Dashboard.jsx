@@ -8,6 +8,7 @@ import { db } from '../firebase';
 import DashboardLayout from './dashboard/DashboardLayout';
 import Home        from './dashboard/Home';
 import Care        from './dashboard/Care';
+import FamilyCare        from './dashboard/FamilyCare';
 import CalendarView from './dashboard/CalendarView';
 import MyList      from './dashboard/MyList';
 import Insurance   from './dashboard/Insurance';
@@ -32,7 +33,10 @@ export default function Dashboard() {
   const { user, profile, org, orgRole } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
-  const active = location.pathname.slice(1) || 'home';
+  // Personal accounts have Home and Care in one page, shown at either address.
+  // Not a redirect: a business account has no org yet while its profile loads.
+  const section = location.pathname.slice(1) || 'home';
+  const active = section === 'home' && !org ? 'care' : section;
   const searchParams = new URLSearchParams(location.search);
   const initialRecipientId = searchParams.get('r') || null;
   const [dataLoading, setDataLoading] = useState(true);
@@ -674,6 +678,21 @@ export default function Dashboard() {
       case 'care':
         return (
           <Care
+            key={org ? 'org' : `personal-${location.key}`} // choosing Care in the menu goes back to the main page
+            renderPersonal={org ? null : view => (
+              <FamilyCare
+                {...view}
+                recipients={recipientsView}
+                appointments={appointments}
+                logistics={logistics}
+                doctors={doctors}
+                onNavigate={s => navigate('/' + s)}
+                onUpdateRecipient={updateRecipient}
+                onAddAppointment={addAppointment}
+                onAddDoctor={addDoctor}
+                onAddChange={addChange}
+              />
+            )}
             recipients={recipientsView}
             initialRecipientId={initialRecipientId}
             canAddRecipient={canAddRecipient}
