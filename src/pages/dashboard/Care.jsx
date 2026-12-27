@@ -1,6 +1,7 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useId } from 'react';
 import { Link } from 'react-router-dom';
 import ImportRecipientsModal from './ImportRecipientsModal';
+import { RecipientSearch, NoSearchResults, matchesRecipient } from '../../components/RecipientSearch';
 import NoResidents from '../../components/NoResidents';
 import AddedBy from '../../components/AddedBy';
 import { Dialog } from '@base-ui-components/react/dialog';
@@ -36,6 +37,9 @@ import {
   getDownloadURL, uploadBytes, deleteObject,
 } from 'firebase/storage';
 import { SAMPLE_BADGE_STYLE } from '../../sampleData';
+import { PHOTO_TYPES, photoError, uploadRecipientPhoto } from '../../recipientPhoto';
+import { BLANK_CONTACT, cleanContacts, contactErrors } from '../../emergencyContacts';
+import { physicianKey } from '../../physicians';
 import { MED_FREQUENCIES, normMedName, daysUntil, to24h, from24h, toLegacyShape } from '../../medications';
 import { storage } from '../../firebase';
 import ModalFooter from '../../components/ModalFooter';
@@ -150,32 +154,6 @@ function apptMs(a) {
   return new Date(y, mo - 1, d, h, min).getTime();
 }
 function initials(name) { return name.split(' ').map(n => n[0]).join('').slice(0, 2); }
-function resizeImage(file, maxPx, quality) {
-  return new Promise((resolve) => {
-    let settled = false;
-    const done = (val) => { if (!settled) { settled = true; resolve(val); } };
-    // Fall back to original file after 8 seconds if canvas stalls
-    const timer = setTimeout(() => done(file), 8000);
-    const img = new Image();
-    const url = URL.createObjectURL(file);
-    img.onload = () => {
-      URL.revokeObjectURL(url);
-      clearTimeout(timer);
-      try {
-        const scale = Math.min(1, maxPx / Math.max(img.width, img.height));
-        const w = Math.round(img.width * scale);
-        const h = Math.round(img.height * scale);
-        const canvas = document.createElement('canvas');
-        canvas.width = w; canvas.height = h;
-        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-        canvas.toBlob(b => done(b || file), 'image/jpeg', quality);
-      } catch { done(file); }
-    };
-    img.onerror = () => { clearTimeout(timer); done(file); };
-    img.src = url;
-  });
-}
-
 function RecipientAvatar({ r, col, size = 60, fontSize = 20 }) {
   const br = Math.round(size * 0.22);
   if (r?.photo) {
@@ -582,10 +560,107 @@ function WhyWeAsk() {
   );
 }
 
+// ─── Pieces of the recipient forms ──────────────────────────────────────────────
+function PhotoPicker({ photo, uploading, error, onPick }) {
+  const inputRef = useRef(null);
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, marginBottom: 20 }}>
+      <input ref={inputRef} type="file" accept={PHOTO_TYPES.join(',')} aria-label="Photo" style={{ display: 'none' }}
+        onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onPick(f); }} />
+      <button type="button" onClick={() => inputRef.current?.click()} disabled={uploading} aria-label={photo ? 'Change photo' : 'Add photo'}
+        style={{ position: 'relative', width: 80, height: 80, borderRadius: 18, overflow: 'hidden', background: C.bgWarm, border: `2px dashed ${C.border}`, cursor: uploading ? 'default' : 'pointer', padding: 0, flexShrink: 0 }}>
+        {photo
+          ? <img src={photo} alt="Profile" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+          : <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+              <ImageIcon size={22} color={C.muted} />
+              <span style={{ fontSize: 11, color: C.muted, fontWeight: 600 }}>Add photo</span>
+            </div>
+        }
+        {uploading && (
+          <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <span style={{ fontSize: 11, color: '#fff', fontWeight: 700 }}>Uploading…</span>
+          </div>
+        )}
+      </button>
+      <p style={{ fontSize: 12, color: C.muted, textAlign: 'center', lineHeight: 1.5 }}>JPG, PNG, WebP or GIF · Max 20 MB</p>
+      <FieldError msg={error} style={{ textAlign: 'center' }} />
+    </div>
+  );
+}
+
+function EmergencyContactFields({ contacts, onChange, errors }) {
+  const rows = contacts.length ? contacts : [BLANK_CONTACT];
+  const set = (i, f, v) => onChange(rows.map((c, x) => x === i ? { ...c, [f]: v } : c));
+  return (
+    <section aria-labelledby="emergency-title" style={{ borderRadius: 14, padding: 16, boxShadow: cardOutline(), display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <h3 id="emergency-title" style={{ fontSize: 14, fontWeight: 700, color: C.text, margin: 0 }}>Emergency contact{rows.length > 1 ? 's' : ''}</h3>
+      {rows.map((c, i) => {
+        const n = rows.length > 1 ? ` ${i + 1}` : '';
+        const nameError = errors[`contact${i}name`], phoneErr = errors[`contact${i}phone`];
+        return (
+          <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div>{lbl(`Name${n}`)}<input aria-label={`Emergency contact name${n}`} value={c.name || ''} onChange={e => set(i, 'name', e.target.value)} placeholder="Susan Chen" style={{ ...inp, ...errBorder(nameError) }} /><FieldError msg={nameError} /></div>
+            <div style={{ ...pair, gridTemplateColumns: 'var(--form-cols)' }}>
+              <div>{lbl('Relationship')}<input aria-label={`Emergency contact relationship${n}`} value={c.relationship || ''} onChange={e => set(i, 'relationship', e.target.value)} placeholder="Daughter" style={inp} /></div>
+              <div>{lbl('Phone')}<input type="tel" aria-label={`Emergency contact phone${n}`} value={c.phone || ''} onChange={e => set(i, 'phone', e.target.value)} placeholder="(555) 123-4567" style={{ ...inp, ...errBorder(phoneErr) }} /><FieldError msg={phoneErr} /></div>
+            </div>
+            {rows.length > 1 && (
+              <button type="button" onClick={() => onChange(rows.filter((_, x) => x !== i))} style={{ ...textButton, color: C.muted }}><Trash2 size={13} /> Remove contact{n}</button>
+            )}
+          </div>
+        );
+      })}
+      <button type="button" onClick={() => onChange([...rows, { ...BLANK_CONTACT }])} style={textButton}><Plus size={13} /> Add another contact</button>
+    </section>
+  );
+}
+const textButton = { alignSelf: 'flex-start', display: 'flex', alignItems: 'center', gap: 6, background: 'none', border: 'none', padding: '4px 0', fontSize: 13, fontWeight: 600, color: C.roseDark, cursor: 'pointer' };
+
+function ChoiceChips({ label, options, selected, onChange }) {
+  return (
+    <div role="group" aria-label={label} style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+      {options.map(([value, text]) => {
+        const on = selected.includes(value);
+        return (
+          <button key={value} type="button" aria-pressed={on} onClick={() => onChange(on ? selected.filter(x => x !== value) : [...selected, value])}
+            style={{ display: 'flex', alignItems: 'center', gap: 6, background: on ? C.roseLight : '#fff', border: `1px solid ${on ? C.roseDark : C.border}`, borderRadius: 20, padding: '7px 14px', fontSize: 13, fontWeight: 600, color: on ? C.roseDark : C.text, cursor: 'pointer' }}>
+            {on && <Check size={13} />}{text}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function InsurancePicker({ selected, onChange }) {
+  const [custom, setCustom] = useState('');
+  const other = selected.filter(p => !INSURANCE_INFO[p]);
+  function add() {
+    const name = custom.trim();
+    if (name && !selected.includes(name)) onChange([...selected, name]);
+    setCustom('');
+  }
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <ChoiceChips label="Insurance" selected={selected} onChange={onChange}
+        options={[...Object.entries(INSURANCE_INFO).map(([k, info]) => [k, info.shortName]), ...other.map(p => [p, p])]} />
+      <div style={{ display: 'flex', gap: 8 }}>
+        <input aria-label="Other insurance plan" value={custom} onChange={e => setCustom(e.target.value)} onBlur={add}
+          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} placeholder="Other plan name…" style={inp} />
+        <button type="button" onClick={add} style={{ background: C.bgWarm, color: C.text, border: 'none', borderRadius: 8, padding: '0 16px', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Add</button>
+      </div>
+    </div>
+  );
+}
+
 // ─── Shared recipient form ──────────────────────────────────────────────────────
 // Fields sit side by side where there's room and stack on phones
 const pair = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: 12, alignItems: 'start' };
-function RecipientForm({ values, onChange, errors = {} }) {
+// `adding` holds what the add form also asks for: { doctors, orgMembers }. Once
+// someone is added, those are edited in their own places on the profile.
+function RecipientForm({ values, onChange, errors = {}, adding = null }) {
+  const { org } = useAuth();
+  const physicianList = useId();
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'var(--form-cols)', gap: 12 }}>
@@ -594,8 +669,19 @@ function RecipientForm({ values, onChange, errors = {} }) {
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'var(--form-cols)', gap: 12 }}>
         <div>{lbl('Date of birth')}<input type="date" value={values.birthdate} onChange={e => onChange('birthdate', e.target.value)} max={new Date().toISOString().slice(0, 10)} style={inp} /></div>
-        <div>{lbl('Relationship')}<input value={values.relationship} onChange={e => onChange('relationship', e.target.value)} placeholder="Parent, Sibling…" style={inp} /></div>
+        <div>{lbl('Relationship')}<input value={values.relationship} onChange={e => onChange('relationship', e.target.value)} placeholder={org ? 'Resident' : 'Parent, Sibling…'} style={inp} /></div>
       </div>
+      {(org || adding) && (
+        <div style={{ display: 'grid', gridTemplateColumns: org && adding ? 'var(--form-cols)' : '1fr', gap: 12 }}>
+          {org && <div>{lbl('Room number')}<input aria-label="Room number" value={values.room} onChange={e => onChange('room', e.target.value)} placeholder="104" style={inp} /></div>}
+          {adding && (
+            <div>{lbl('Primary physician')}
+              <input aria-label="Primary physician" list={physicianList} value={values.physician} onChange={e => onChange('physician', e.target.value)} placeholder="Dr. Sarah Kim" style={inp} />
+              <datalist id={physicianList}>{adding.doctors.map(d => <option key={d.id} value={d.name} />)}</datalist>
+            </div>
+          )}
+        </div>
+      )}
       <section aria-labelledby="recipient-info-title" style={{ borderRadius: 14, padding: 16, boxShadow: cardOutline(), display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
           <h3 id="recipient-info-title" style={{ fontSize: 14, fontWeight: 700, color: C.text, margin: 0 }}>Recipient information</h3>
@@ -617,34 +703,68 @@ function RecipientForm({ values, onChange, errors = {} }) {
           <div>{lbl('Zip code')}<input aria-label="Zip code" inputMode="numeric" maxLength={10} value={values.zip} onChange={e => onChange('zip', e.target.value)} placeholder="84101" style={{ ...inp, ...errBorder(errors.zip) }} /><FieldError msg={errors.zip} /></div>
         </div>
       </section>
+      <EmergencyContactFields contacts={values.emergencyContacts} onChange={v => onChange('emergencyContacts', v)} errors={errors} />
       <div>{lbl('Conditions')}<ConditionsPicker selected={values.conditions} onChange={v => onChange('conditions', v)} /></div>
       <div>{lbl('Allergies')}<AllergiesPicker selected={values.allergies || []} onChange={v => onChange('allergies', v)} /></div>
+      {adding && <div>{lbl('Insurance')}<InsurancePicker selected={values.insurancePlans} onChange={v => onChange('insurancePlans', v)} /></div>}
+      {adding?.orgMembers.length > 0 && (
+        <div>{lbl('Assigned caregivers')}
+          <ChoiceChips label="Assigned caregivers" selected={values.assignedTo} onChange={v => onChange('assignedTo', v)}
+            options={adding.orgMembers.map(m => [m.uid, m.name || m.email])} />
+        </div>
+      )}
       <div>{lbl('Notes')}<textarea value={values.notes} onChange={e => onChange('notes', e.target.value)} placeholder="Anything important to remember…" rows={3} style={{ ...inp, resize: 'vertical', lineHeight: 1.6 }} /></div>
     </div>
   );
 }
 
 // ─── Add Recipient Modal ────────────────────────────────────────────────────────
-export function AddRecipientModal({ onClose, onAdd }) {
+// onAdd(record, { physician, photo }) resolves to the new id, or false if it wasn't saved
+export function AddRecipientModal({ onClose, onAdd, doctors = [], orgMembers = [], orgRole = null }) {
   const { org } = useAuth();
-  const [form, setForm] = useState({ name: '', nickname: '', birthdate: '', relationship: '', email: '', phone: '', street: '', city: '', state: '', zip: '', conditions: [], allergies: [], notes: '' });
+  const [form, setForm] = useState({ name: '', nickname: '', birthdate: '', relationship: '', room: '', physician: '', email: '', phone: '', street: '', city: '', state: '', zip: '', emergencyContacts: [{ ...BLANK_CONTACT }], conditions: [], allergies: [], insurancePlans: [], assignedTo: [], notes: '' });
+  const [photo, setPhoto] = useState(null); // { file, preview }
+  const [photoProblem, setPhotoProblem] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [saveProblem, setSaveProblem] = useState('');
+  const canAssign = org && ['owner', 'admin'].includes(orgRole);
   function set(f, v) { setForm(p => ({ ...p, [f]: v })); }
+  useEffect(() => () => { if (photo) URL.revokeObjectURL(photo.preview); }, [photo]);
   const { errors, check } = useFieldErrors(sub => ({
     name:  requiredError(form.name, 'Full name', sub),
     email: emailError(form.email, sub),
     phone: phoneError(form.phone, sub),
     zip:   zipError(form.zip, sub),
+    ...contactErrors(form.emergencyContacts, sub),
   }));
-  function handleAdd() {
-    if (!check()) return;
-    onAdd({ id: Date.now(), name: form.name.trim(), nickname: form.nickname.trim() || form.name.split(' ')[0], birthdate: form.birthdate, relationship: form.relationship.trim() || (org ? 'Resident' : 'Family'), email: form.email.trim(), phone: form.phone.trim(), ...addressRecord(form), photo: null, conditions: form.conditions, allergies: form.allergies, insurancePlans: [], notes: form.notes.trim(), importantNumbers: [] });
-    onClose();
+  function pickPhoto(file) {
+    const problem = photoError(file);
+    setPhotoProblem(problem);
+    if (!problem) setPhoto({ file, preview: URL.createObjectURL(file) });
+  }
+  async function handleAdd() {
+    if (saving || !check()) return;
+    const contacts = cleanContacts(form.emergencyContacts);
+    const room = form.room.trim();
+    setSaving(true);
+    setSaveProblem('');
+    const saved = await onAdd({
+      name: form.name.trim(), nickname: form.nickname.trim() || form.name.trim().split(' ')[0], birthdate: form.birthdate,
+      relationship: form.relationship.trim() || (org ? 'Resident' : 'Family'), email: form.email.trim(), phone: form.phone.trim(), ...addressRecord(form),
+      photo: null, conditions: form.conditions, allergies: form.allergies, insurancePlans: form.insurancePlans, notes: form.notes.trim(), importantNumbers: [],
+      ...(room && { room }), ...(contacts.length && { emergencyContacts: contacts }), ...(form.assignedTo.length && { assignedTo: form.assignedTo }),
+    }, { physician: form.physician, photo: photo?.file || null });
+    if (saved) { onClose(); return; }
+    setSaving(false);
+    setSaveProblem("This wasn't saved. Your details are still here, so please try again.");
   }
   return (
-    <ModalWrap onClose={onClose} maxWidth={520} dismissable={false}>
-      <ModalHeader title="Add care recipient" onClose={onClose} dismissable={false} />
-      <RecipientForm values={form} onChange={set} errors={errors} />
-      <ModalActions onConfirm={handleAdd} confirmLabel="Add recipient" onClose={onClose} />
+    <ModalWrap onClose={onClose} maxWidth={550} dismissable={false}>
+      <ModalHeader title={org ? 'Add resident' : 'Add care recipient'} onClose={onClose} dismissable={false} />
+      <PhotoPicker photo={photo?.preview} error={photoProblem} onPick={pickPhoto} />
+      <RecipientForm values={form} onChange={set} errors={errors} adding={{ doctors, orgMembers: canAssign ? orgMembers : [] }} />
+      <FieldError msg={saveProblem} style={{ marginTop: 16 }} />
+      <ModalActions onConfirm={handleAdd} confirmDisabled={saving} confirmLabel={saving ? 'Saving…' : org ? 'Add resident' : 'Add recipient'} onClose={onClose} />
     </ModalWrap>
   );
 }
@@ -652,11 +772,12 @@ export function AddRecipientModal({ onClose, onAdd }) {
 // ─── Edit Recipient Modal ───────────────────────────────────────────────────────
 function EditRecipientModal({ recipient, onClose, onSave, onDelete }) {
   const { user, org } = useAuth();
-  const photoInputRef = useRef(null);
   const [form, setForm] = useState({
     name: recipient.name, nickname: recipient.nickname, birthdate: recipient.birthdate || '',
     relationship: recipient.relationship, email: recipient.email || '', phone: recipient.phone || '',
     ...addressParts(recipient),
+    room: recipient.room || '',
+    emergencyContacts: recipient.emergencyContacts?.length ? recipient.emergencyContacts : [{ ...BLANK_CONTACT }],
     conditions: [...recipient.conditions],
     allergies: [...(recipient.allergies || [])],
     notes: recipient.notes,
@@ -671,29 +792,17 @@ function EditRecipientModal({ recipient, onClose, onSave, onDelete }) {
     email: emailError(form.email, sub),
     phone: phoneError(form.phone, sub),
     zip:   zipError(form.zip, sub),
+    ...contactErrors(form.emergencyContacts, sub),
   }));
 
-  async function handlePhotoChange(e) {
-    const file = e.target.files?.[0];
-    if (!file || !user) return;
-    const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
-    if (!allowed.includes(file.type)) {
-      setError('Unsupported format. Use JPG, PNG, WebP, or GIF.');
-      return;
-    }
-    if (file.size > 20 * 1024 * 1024) {
-      setError('File is too large. Maximum size is 20 MB.');
-      return;
-    }
+  async function handlePhoto(file) {
+    if (!user) return;
+    const problem = photoError(file);
+    if (problem) { setError(problem); return; }
     setError('');
     setPhotoUploading(true);
     try {
-      const blob = await resizeImage(file, 600, 0.85);
-      const isResized = blob !== file;
-      const path = `${spacePath(user.uid, org?.id)}/photos/${recipient.id}`;
-      const ref = storageRef(storage, path);
-      await uploadBytes(ref, blob, { contentType: isResized ? 'image/jpeg' : file.type });
-      const url = await getDownloadURL(ref);
+      const url = await uploadRecipientPhoto(user.uid, org?.id, recipient.id, file);
       set('photo', url);
     } catch { setError('Photo upload failed — please try again.'); }
     finally { setPhotoUploading(false); }
@@ -701,36 +810,13 @@ function EditRecipientModal({ recipient, onClose, onSave, onDelete }) {
 
   function handleSave() {
     if (!check()) return;
-    onSave({ ...recipient, name: form.name.trim(), nickname: form.nickname.trim() || form.name.split(' ')[0], birthdate: form.birthdate, relationship: form.relationship.trim() || 'Family', email: form.email.trim(), phone: form.phone.trim(), ...addressRecord(form), conditions: form.conditions, allergies: form.allergies, notes: form.notes.trim(), photo: form.photo });
+    onSave({ ...recipient, name: form.name.trim(), nickname: form.nickname.trim() || form.name.split(' ')[0], birthdate: form.birthdate, relationship: form.relationship.trim() || (org ? 'Resident' : 'Family'), email: form.email.trim(), phone: form.phone.trim(), ...addressRecord(form), conditions: form.conditions, allergies: form.allergies, notes: form.notes.trim(), photo: form.photo, room: form.room.trim(), emergencyContacts: cleanContacts(form.emergencyContacts) });
     onClose();
   }
   return (
     <ModalWrap onClose={onClose} maxWidth={550} dismissable={false}>
       <ModalHeader title={`Edit ${recipient.nickname || recipient.name.split(' ')[0]}'s profile`} onClose={onClose} dismissable={false} />
-      {/* Photo upload */}
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, marginBottom: 20 }}>
-        <input ref={photoInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" style={{ display: 'none' }} onChange={handlePhotoChange} />
-        <button onClick={() => photoInputRef.current?.click()} disabled={photoUploading}
-          style={{ position: 'relative', width: 80, height: 80, borderRadius: 18, overflow: 'hidden', background: C.bgWarm, border: `2px dashed ${C.border}`, cursor: photoUploading ? 'default' : 'pointer', padding: 0, flexShrink: 0 }}>
-          {form.photo
-            ? <img src={form.photo} alt="Profile" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-            : <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-                <ImageIcon size={22} color={C.mutedLight} />
-                <span style={{ fontSize: 10, color: C.mutedLight, fontWeight: 600 }}>Add photo</span>
-              </div>
-          }
-          <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: photoUploading ? 1 : 0, transition: 'opacity 0.15s' }}
-            onMouseEnter={e => { if (!photoUploading) e.currentTarget.style.opacity = 1; }}
-            onMouseLeave={e => { if (!photoUploading) e.currentTarget.style.opacity = 0; }}>
-            <span style={{ fontSize: 11, color: '#fff', fontWeight: 700 }}>{photoUploading ? 'Uploading…' : form.photo ? 'Change' : 'Upload'}</span>
-          </div>
-        </button>
-        <p style={{ fontSize: 11, color: C.mutedLight, textAlign: 'center', lineHeight: 1.5 }}>
-          JPG, PNG, WebP or GIF · Max 20 MB<br />
-          <span style={{ fontSize: 10 }}>iPhone users: share photo as JPEG from Photos app</span>
-        </p>
-        <FieldError msg={error} style={{ textAlign: 'center' }} />
-      </div>
+      <PhotoPicker photo={form.photo} uploading={photoUploading} error={error} onPick={handlePhoto} />
       <RecipientForm values={form} onChange={set} errors={errors} />
       {onDelete && (
         <div style={{ marginTop: 20, paddingBottom: 16, borderBottom: `1px solid ${C.border}` }}>
@@ -2441,7 +2527,7 @@ function AssignmentPickerModal({ recipient, orgMembers, onClose, onSave }) {
 export default function Care({
   recipients,
   canAddRecipient = true,
-  onAddRecipient, onUpdateRecipient, onDeleteRecipient,
+  onAddRecipient, onCreateRecipient, onUpdateRecipient, onDeleteRecipient,
   doctors, onAddDoctor, onUpdateDoctor, onDeleteDoctor, onLinkPhysicians,
   appointments, onAddAppointment, onDeleteAppointment, onUpdateAppointment,
   changes = [], onAddChange, onDeleteChange,
@@ -2480,23 +2566,23 @@ export default function Care({
   const { org, user } = useAuth();
   // A new facility may only have the sample person: still offer the upload first
   const noResidents = !!org && recipients.every(r => r.isSample);
+  const showSearch = org ? !noResidents : recipients.length >= 2;
+  const shownRecipients = recipients
+    .filter(r => !myRecipientsOnly || (r.assignedTo || []).includes(user?.uid))
+    .filter(r => !showSearch || matchesRecipient(r, searchQuery, org ? doctors : []));
 
   const currentSelected = selected ? recipients.find(r => r.id === selected.id) ?? null : null;
 
-  function handleAddRecipient(newR) {
-    onAddRecipient(newR);
-    setShowModal(false);
-    if (recipients.length > 0) {
-      const existing = doctors.filter(d => !memberAppliesTo(d, newR.id));
-      if (existing.length > 0) {
-        setSharedDoctorPrompt({ newRecipient: newR, suggestedDoctors: existing });
-      }
+  async function handleAddRecipient(newR, extras) {
+    const id = await onCreateRecipient(newR, extras);
+    if (!id) return false;
+    // Offer the rest of the care team; a physician named in the form is already added
+    const named = physicianKey(extras.physician);
+    const existing = doctors.filter(d => !memberAppliesTo(d, id) && !(named && physicianKey(d.name) === named));
+    if (recipients.length > 0 && existing.length > 0) {
+      setSharedDoctorPrompt({ newRecipient: { ...newR, id }, suggestedDoctors: existing });
     }
-  }
-
-  // The form's record has a temporary id; the saved one gets its own
-  function savedCopyOf(added) {
-    return recipients.findLast(r => r.name === added.name && r.birthdate === added.birthdate) ?? null;
+    return id;
   }
 
   function handleEdit(updated) {
@@ -2575,7 +2661,7 @@ export default function Care({
                 {suggestedDoctors.length > 5 && <span style={{ fontSize: 12, color: '#4a7090', alignSelf: 'center' }}>+{suggestedDoctors.length - 5} more</span>}
               </div>
               <div style={{ display: 'flex', gap: 8 }}>
-                <button onClick={() => { setSelected(savedCopyOf(newRecipient)); setSharedDoctorPrompt(null); }}
+                <button onClick={() => { setSelected(recipients.find(r => r.id === newRecipient.id) ?? null); setSharedDoctorPrompt(null); }}
                   style={{ background: '#2a5070', color: '#fff', border: 'none', borderRadius: 8, padding: '7px 14px', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
                   Open {firstName}'s profile to add them
                 </button>
@@ -2603,7 +2689,7 @@ export default function Care({
   if (renderPersonal) {
     return (
       <>
-        {showModal && <AddRecipientModal onClose={() => setShowModal(false)} onAdd={handleAddRecipient} />}
+        {showModal && <AddRecipientModal onClose={() => setShowModal(false)} onAdd={handleAddRecipient} doctors={doctors} orgMembers={orgMembers} orgRole={orgRole} />}
         {renderPersonal({
           notices, viewMode, searchQuery, canAddRecipient,
           onViewMode: toggleViewMode,
@@ -2617,7 +2703,7 @@ export default function Care({
 
   return (
     <div className="page-body">
-      {showModal && <AddRecipientModal onClose={() => setShowModal(false)} onAdd={handleAddRecipient} />}
+      {showModal && <AddRecipientModal onClose={() => setShowModal(false)} onAdd={handleAddRecipient} doctors={doctors} orgMembers={orgMembers} orgRole={orgRole} />}
       {showImport && (
         <ImportRecipientsModal
           onClose={() => setShowImport(false)}
@@ -2687,60 +2773,11 @@ export default function Care({
         />
       )) : (
         <>
-          {recipients.length >= 2 && (
-            <div className="care-search" style={{ position: 'relative', marginBottom: 20 }}>
-              <Search size={15} color={C.mutedLight} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
-              <input
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                placeholder="Search by name, condition, relationship…"
-                style={{ width: '100%', boxSizing: 'border-box', background: '#fff', border: `1px solid ${C.border}`, borderRadius: 14, padding: '11px 14px 11px 38px', fontSize: 14, color: C.text, outline: 'none' }}
-              />
-              {searchQuery && (
-                <button onClick={() => setSearchQuery('')} style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', padding: 2, display: 'flex', alignItems: 'center', color: C.mutedLight }}>
-                  <X size={14} />
-                </button>
-              )}
-            </div>
-          )}
-          {(() => {
-            const q = searchQuery.trim().toLowerCase();
-            const visible = recipients
-              .filter(r => !myRecipientsOnly || (r.assignedTo || []).includes(user?.uid))
-              .filter(r => !q
-                || r.name?.toLowerCase().includes(q)
-                || r.nickname?.toLowerCase().includes(q)
-                || r.relationship?.toLowerCase().includes(q)
-                || (r.conditions || []).some(c => c.toLowerCase().includes(q))
-                || r.city?.toLowerCase().includes(q)
-                || r.state?.toLowerCase().includes(q)
-              );
-            if (q && visible.length === 0) {
-              return (
-                <div style={{ textAlign: 'center', padding: '48px 0', color: C.muted }}>
-                  <Search size={28} color={C.border} style={{ marginBottom: 12 }} />
-                  <p style={{ fontSize: 15, fontWeight: 700, color: C.text, marginBottom: 6 }}>No results for "{searchQuery}"</p>
-                  <p style={{ fontSize: 13 }}>Try a name, condition, or relationship.</p>
-                </div>
-              );
-            }
-            return null;
-          })()}
+          {showSearch && <RecipientSearch value={searchQuery} onChange={setSearchQuery} business={!!org} />}
+          {searchQuery.trim() && shownRecipients.length === 0 && <NoSearchResults query={searchQuery} business={!!org} />}
           {viewMode === 'list' ? (
             /* ── List view ── */
-            recipients
-              .filter(r => !myRecipientsOnly || (r.assignedTo || []).includes(user?.uid))
-              .filter(r => {
-                const q = searchQuery.trim().toLowerCase();
-                return !q
-                  || r.name?.toLowerCase().includes(q)
-                  || r.nickname?.toLowerCase().includes(q)
-                  || r.relationship?.toLowerCase().includes(q)
-                  || (r.conditions || []).some(c => c.toLowerCase().includes(q))
-                  || r.city?.toLowerCase().includes(q)
-                  || r.state?.toLowerCase().includes(q);
-              })
-              .map(r => {
+            shownRecipients.map(r => {
                 const col = rColor(r.id, recipients);
                 const assignedMembers = orgMembers.length > 0
                   ? (r.assignedTo || []).map(uid => orgMembers.find(m => m.uid === uid)).filter(Boolean)
@@ -2781,19 +2818,7 @@ export default function Care({
           ) : (
             /* ── Grid view — 3 per row, fewer on small screens (see .care-grid) ── */
             <div className="care-grid" style={{ display: 'grid', gap: 16 }}>
-              {recipients
-                .filter(r => !myRecipientsOnly || (r.assignedTo || []).includes(user?.uid))
-                .filter(r => {
-                  const q = searchQuery.trim().toLowerCase();
-                  return !q
-                    || r.name?.toLowerCase().includes(q)
-                    || r.nickname?.toLowerCase().includes(q)
-                    || r.relationship?.toLowerCase().includes(q)
-                    || (r.conditions || []).some(c => c.toLowerCase().includes(q))
-                    || r.city?.toLowerCase().includes(q)
-                    || r.state?.toLowerCase().includes(q);
-                })
-                .map(r => {
+              {shownRecipients.map(r => {
                   const col = rColor(r.id, recipients);
                   const assignedMembers = orgMembers.length > 0
                     ? (r.assignedTo || []).map(uid => orgMembers.find(m => m.uid === uid)).filter(Boolean)
