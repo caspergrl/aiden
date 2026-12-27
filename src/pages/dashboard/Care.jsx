@@ -1724,6 +1724,7 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
         medications: activeMeds.map(toLegacyShape),
         createdAt: new Date().toISOString(),
         ownerUid: user.uid,
+        ...(org ? { orgId: org.id } : {}), // removed if the business is dissolved
         expiresAt: Timestamp.fromMillis(Date.now() + SHARE_LINK_DAYS * 24 * 60 * 60 * 1000),
       });
       await navigator.clipboard.writeText(`${window.location.origin}/meds/${token}`);

@@ -111,6 +111,45 @@ async function requireAdmin(context) {
   }
 }
 
+// Delete an organization with every record, chat, invite, shared link and file in it, and move
+// its people back to personal accounts. The team goes first so nobody can add
+// anything meanwhile; the owner and the organization go last, so if a step
+// fails the owner still has it and can run this again.
+async function deleteOrganization(orgId, ownerUid) {
+  const fs     = admin.firestore();
+  const orgRef = fs.doc(`organizations/${orgId}`);
+  const leave  = async (uids, andOrg = false) => {
+    for (let i = 0; i < uids.length; i += 200) {
+      const chunk = uids.slice(i, i + 200);
+      const users = await fs.getAll(...chunk.map(id => fs.doc(`users/${id}`)));
+      const batch = fs.batch();
+      chunk.forEach(id => batch.delete(orgRef.collection('members').doc(id)));
+      users.filter(u => u.exists && u.get('orgId') === orgId).forEach(u => batch.update(u.ref, {
+        orgId: null, orgRole: null, ...(u.id === ownerUid ? { plan: 'personal' } : {}),
+      }));
+      if (andOrg) batch.delete(orgRef);
+      await batch.commit();
+    }
+  };
+
+  const members = await orgRef.collection('members').get();
+  await leave(members.docs.map(d => d.id).filter(id => id !== ownerUid));
+  // Kept outside the organization: invites, and links to residents' medication lists
+  for (const name of ['orgInvites', 'shareLinks']) {
+    const found = await fs.collection(name).where('orgId', '==', orgId).get();
+    for (let i = 0; i < found.docs.length; i += 400) {
+      const batch = fs.batch();
+      found.docs.slice(i, i + 400).forEach(d => batch.delete(d.ref));
+      await batch.commit();
+    }
+  }
+  await admin.storage().bucket().deleteFiles({ prefix: `organizations/${orgId}/` });
+  for (const col of await orgRef.listCollections()) {
+    if (col.id !== 'members') await fs.recursiveDelete(col);
+  }
+  await leave([ownerUid], true);
+}
+
 // Removes one account and everything that belongs to it: org membership (or
 // the whole org if they are its only member and owner), medication share
 // links, the profile and every subcollection, uploaded files, and the Auth
@@ -144,14 +183,7 @@ async function deleteUserEverything(uid) {
 
   for (const { orgId, orgRef, me, isOwner } of plan) {
     if (isOwner) {
-      const invites = await fs.collection('orgInvites').where('orgId', '==', orgId).get();
-      for (let i = 0; i < invites.docs.length; i += 400) {
-        const batch = fs.batch();
-        invites.docs.slice(i, i + 400).forEach(d => batch.delete(d.ref));
-        await batch.commit();
-      }
-      await fs.recursiveDelete(orgRef);
-      await admin.storage().bucket().deleteFiles({ prefix: `organizations/${orgId}/` });
+      await deleteOrganization(orgId, uid);
     } else if (me) {
       await me.ref.delete();
     }
@@ -1413,6 +1445,26 @@ exports.deleteAccount = functions
     await deleteUserEverything(uid);
     console.log(`deleteAccount: removed ${uid}`);
     return { deleted: true };
+  });
+
+// ── Dissolve an organization (owner only) ─────────────────────────────────────
+exports.dissolveOrganization = functions
+  .runWith({ timeoutSeconds: 540 })
+  .https.onCall(async (data, context) => {
+    await requireVerifiedUser(context);
+    const uid = context.auth.uid;
+    const orgId = data?.orgId;
+    if (typeof orgId !== 'string' || !orgId || orgId.includes('/') || orgId.length > 128) {
+      throw new functions.https.HttpsError('invalid-argument', 'Invalid organization');
+    }
+    const orgRef = admin.firestore().doc(`organizations/${orgId}`);
+    const [org, me] = await Promise.all([orgRef.get(), orgRef.collection('members').doc(uid).get()]);
+    if (!org.exists || org.get('ownerId') !== uid || me.get('role') !== 'owner') {
+      throw new functions.https.HttpsError('permission-denied', 'Only the owner can do this');
+    }
+    await deleteOrganization(orgId, uid);
+    console.log(`dissolveOrganization: ${orgId} by ${uid}`);
+    return { dissolved: true };
   });
 
 // ── Hand an organization over to another member ────────────────────────────────

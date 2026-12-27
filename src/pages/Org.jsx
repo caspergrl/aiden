@@ -191,6 +191,7 @@ export default function Org() {
   const [transferError,   setTransferError]   = useState('');
 
   const [showDissolve,    setShowDissolve]    = useState(false);
+  const [dissolveError,   setDissolveError]   = useState('');
   const [dissolveConfirm, setDissolveConfirm] = useState('');
   const [dissolving,      setDissolving]      = useState(false);
 
@@ -316,22 +317,17 @@ export default function Org() {
 
   async function dissolveOrg() {
     if (dissolveConfirm !== org.name || dissolving) return;
-    setDissolving(true);
+    setDissolving(true); setDissolveError('');
     try {
-      const batch = writeBatch(db);
-      members.forEach(m => {
-        batch.delete(doc(db, 'organizations', org.id, 'members', m.id));
-      });
-      batch.delete(doc(db, 'organizations', org.id));
-      batch.update(doc(db, 'users', user.uid), { orgId: null, orgRole: null, plan: 'personal' });
-      // Cancel pending invites in the same batch — afterwards we're no longer an
-      // org admin, so security rules would refuse separate updates
-      pendingInvites.forEach(inv => batch.update(doc(db, 'orgInvites', inv.id), { status: 'cancelled' }));
-      await batch.commit();
+      // Done on the server, which can delete every record, chat and file
+      await httpsCallable(getFunctions(), 'dissolveOrganization', { timeout: 540000 })({ orgId: org.id });
       setOrg(null); setOrgRole(null);
       setProfile(p => ({ ...p, orgId: null, orgRole: null, plan: 'personal' }));
       navigate('/account');
-    } catch (e) { console.error('dissolveOrg:', e); }
+    } catch (e) {
+      console.error('dissolveOrg:', e?.code);
+      setDissolveError("We couldn't finish dissolving the organization, and some records may already be deleted. Please try again.");
+    }
     setDissolving(false);
   }
 
@@ -573,7 +569,7 @@ export default function Org() {
             {!showDissolve ? (
               <>
                 <p style={{ fontSize: 14, color: C.muted, lineHeight: 1.65, marginBottom: 16 }}>
-                  Permanently removes the organization and reverts all members to personal accounts. This cannot be undone.
+                  Permanently deletes the organization and everything in it: residents, records, to-dos, work chats, and files. Everyone on the team goes back to a personal account. This cannot be undone.
                 </p>
                 <button onClick={() => setShowDissolve(true)}
                   style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'none', border: `1px solid ${C.coral}60`, color: C.coral, borderRadius: 10, padding: '10px 18px', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
@@ -587,14 +583,15 @@ export default function Org() {
                 </p>
                 <input value={dissolveConfirm} onChange={e => setDissolveConfirm(e.target.value)} placeholder={org.name}
                   style={{ width: '100%', background: '#fff', border: `1px solid ${C.border}`, borderRadius: 10, padding: '11px 14px', fontSize: 14, color: C.text, outline: 'none', marginBottom: 12, boxSizing: 'border-box' }} />
-                <div style={{ display: 'flex', gap: 10 }}>
+                {dissolveError && <p role="alert" style={{ fontSize: 13, color: ERROR_RED, marginBottom: 12 }}>{dissolveError}</p>}
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                   <button onClick={() => { setShowDissolve(false); setDissolveConfirm(''); }}
                     style={{ background: 'none', border: `1px solid ${C.border}`, borderRadius: 10, padding: '10px 18px', fontSize: 13, fontWeight: 600, color: C.muted, cursor: 'pointer' }}>
                     Cancel
                   </button>
                   <button onClick={dissolveOrg} disabled={dissolveConfirm !== org.name || dissolving}
                     style={{ background: dissolveConfirm === org.name ? C.coral : C.border, color: '#fff', border: 'none', borderRadius: 10, padding: '10px 18px', fontSize: 13, fontWeight: 700, cursor: dissolveConfirm === org.name ? 'pointer' : 'default', transition: 'background 0.2s' }}>
-                    {dissolving ? 'Dissolving…' : 'Confirm'}
+                    {dissolving ? 'Deleting everything…' : 'Dissolve and delete everything'}
                   </button>
                 </div>
               </>
