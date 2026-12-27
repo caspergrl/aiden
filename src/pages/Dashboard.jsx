@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   collection, doc, getDocs, getDoc, addDoc, updateDoc,
-  deleteDoc, setDoc, writeBatch, serverTimestamp, deleteField, runTransaction,
+  deleteDoc, setDoc, writeBatch, serverTimestamp, deleteField, runTransaction, query, where,
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import DashboardLayout from './dashboard/DashboardLayout';
@@ -10,8 +10,9 @@ import Home        from './dashboard/Home';
 import Care        from './dashboard/Care';
 import FamilyCare        from './dashboard/FamilyCare';
 import HelpCard          from '../HelpCard';
-import { inSpace, spaceMark } from '../space';
+import { spaceCol, spaceDoc, authorMark, isPersonal } from '../space';
 import CalendarView from './dashboard/CalendarView';
+import StaffChats from './dashboard/StaffChats';
 import MyList      from './dashboard/MyList';
 import Insurance   from './dashboard/Insurance';
 import HandoffNotes   from './dashboard/HandoffNotes';
@@ -50,20 +51,16 @@ function AccountDashboard() {
   const initialRecipientId = searchParams.get('r') || null;
   const [dataLoading, setDataLoading] = useState(true);
 
-  // Care data (recipients, appointments, doctors, changes, handoff notes) lives
-  // under the org when the user is part of one, so all team members share it.
-  // To-dos, resources, insurance and refills stay under the person, marked with
-  // the side they belong to (see space.js).
-  function sharedCol(col) {
-    return org?.id
-      ? collection(db, 'organizations', org.id, col)
-      : collection(db, 'users', user.uid, col);
-  }
-  function sharedDoc(col, id) {
-    return org?.id
-      ? doc(db, 'organizations', org.id, col, id)
-      : doc(db, 'users', user.uid, col, id);
-  }
+  // Everything lives under the org when the user is part of one, so it belongs
+  // to the business (see space.js). To-dos there are only visible to the person
+  // who made them and the owner; the rest is shared with the team.
+  const sharedCol = col => spaceCol(db, user.uid, org?.id, col);
+  const sharedDoc = (col, id) => spaceDoc(db, user.uid, org?.id, col, id);
+  const author = () => authorMark(user, profile, org?.id);
+  const isOrgOwner = !!org && orgRole === 'owner';
+  const todoQuery = () => (org && !isOrgOwner
+    ? query(sharedCol('logistics'), where('createdBy', '==', user.uid))
+    : sharedCol('logistics'));
 
   function logActivity(action, entityType, entityName, recipientName = null, details = null) {
     if (!org?.id || !user) return;
@@ -136,8 +133,8 @@ function AccountDashboard() {
       batch.set(ref, SAMPLE_RECIPIENT);
     }
     if (needTodo) {
-      const ref = doc(collection(db, 'users', uid, 'logistics'));
-      batch.set(ref, { ...SAMPLE_TODO, recipientId: sampleRecipId, ...spaceMark(org?.id) });
+      const ref = doc(sharedCol('logistics'));
+      batch.set(ref, { ...SAMPLE_TODO, recipientId: sampleRecipId, ...author() });
     }
     await batch.commit();
   }
@@ -164,18 +161,18 @@ function AccountDashboard() {
   }
 
   async function loadData(uid) {
-    const mine = inSpace(org?.id); // person-level records from the other side stay out
+    const mine = r => !!org || isPersonal(r);
     setDataLoading(true);
     try {
       const [userSnap, checkRecSnap, checkLogSnap] = await Promise.all([
         getDoc(doc(db, 'users', uid)),
         getDocs(sharedCol('recipients')),
-        getDocs(collection(db, 'users', uid, 'logistics')),
+        getDocs(todoQuery()),
       ]);
       const userData = userSnap.data() || {};
       if (!userData.seeded) {
         const needRecipient = checkRecSnap.empty;
-        const needTodo      = !checkLogSnap.docs.some(d => mine(d.data()));
+        const needTodo      = !checkLogSnap.docs.some(d => (org ? d.data().createdBy === uid : isPersonal(d.data())));
         if (userData.orgId && (needRecipient || needTodo)) {
           await seedBusinessSamples(uid, { needRecipient, needTodo });
         } else {
@@ -186,14 +183,14 @@ function AccountDashboard() {
       const [recSnap, apptSnap, logSnap, docSnap, resSnap, chgSnap, claimSnap, paSnap, legalSnap, refillSnap, handoffSnap, medSnap] = await Promise.all([
         getDocs(sharedCol('recipients')),
         getDocs(sharedCol('appointments')),
-        getDocs(collection(db, 'users', uid, 'logistics')),
+        getDocs(todoQuery()),
         getDocs(sharedCol('doctors')),
-        getDocs(collection(db, 'users', uid, 'resources')),
+        getDocs(sharedCol('resources')),
         getDocs(sharedCol('careChanges')),
-        getDocs(collection(db, 'users', uid, 'claims')),
-        getDocs(collection(db, 'users', uid, 'priorAuths')),
-        getDocs(collection(db, 'users', uid, 'legalDocs')),
-        getDocs(collection(db, 'users', uid, 'refills')),
+        getDocs(sharedCol('claims')),
+        getDocs(sharedCol('priorAuths')),
+        getDocs(sharedCol('legalDocs')),
+        getDocs(sharedCol('refills')),
         getDocs(sharedCol('handoffNotes')),
         getDocs(sharedCol('medications')),
       ]);
@@ -247,9 +244,8 @@ function AccountDashboard() {
 
   // Sample records are removed once the user adds their first real one.
   function removeSamples(col, items) {
-    const isShared = ['recipients', 'appointments', 'doctors', 'careChanges', 'handoffNotes'].includes(col);
     items.forEach(item => {
-      const ref = isShared ? sharedDoc(col, item.id) : doc(db, 'users', user.uid, col, item.id);
+      const ref = sharedDoc(col, item.id);
       deleteDoc(ref).catch(e => console.error(`Failed to remove sample ${col}:`, e));
     });
   }
@@ -493,9 +489,9 @@ function AccountDashboard() {
   // ── Refills ───────────────────────────────────────────────────────────────────
   async function addRefill(data) {
     const tempId = `temp_${Date.now()}`;
-    setRefills(prev => [{ ...data, id: tempId }, ...prev]);
+    setRefills(prev => [{ ...data, ...author(), id: tempId }, ...prev]);
     try {
-      const ref = await addDoc(collection(db, 'users', user.uid, 'refills'), { ...data, ...spaceMark(org?.id) });
+      const ref = await addDoc(sharedCol('refills'), { ...data, ...author() });
       setRefills(prev => prev.map(r => r.id === tempId ? { ...r, id: ref.id } : r));
     } catch (e) {
       fsError('addRefill', e);
@@ -505,22 +501,22 @@ function AccountDashboard() {
   async function updateRefill(id, data) {
     setRefills(prev => prev.map(r => r.id === id ? { ...r, ...data } : r));
     try {
-      await updateDoc(doc(db, 'users', user.uid, 'refills', id), data);
+      await updateDoc(sharedDoc('refills', id), data);
     } catch (e) { fsError('updateRefill', e); }
   }
   async function deleteRefill(id) {
     setRefills(prev => prev.filter(r => r.id !== id));
     try {
-      await deleteDoc(doc(db, 'users', user.uid, 'refills', id));
+      await deleteDoc(sharedDoc('refills', id));
     } catch (e) { fsError('deleteRefill', e); }
   }
 
   // ── Legal docs ────────────────────────────────────────────────────────────────
   async function addLegalDoc(data) {
     const tempId = `temp_${Date.now()}`;
-    setLegalDocs(prev => [{ ...data, id: tempId }, ...prev]);
+    setLegalDocs(prev => [{ ...data, ...author(), id: tempId }, ...prev]);
     try {
-      const ref = await addDoc(collection(db, 'users', user.uid, 'legalDocs'), { ...data, ...spaceMark(org?.id) });
+      const ref = await addDoc(sharedCol('legalDocs'), { ...data, ...author() });
       setLegalDocs(prev => prev.map(d => d.id === tempId ? { ...d, id: ref.id } : d));
     } catch (e) {
       fsError('addLegalDoc', e);
@@ -530,22 +526,22 @@ function AccountDashboard() {
   async function updateLegalDoc(id, data) {
     setLegalDocs(prev => prev.map(d => d.id === id ? { ...d, ...data } : d));
     try {
-      await updateDoc(doc(db, 'users', user.uid, 'legalDocs', id), data);
+      await updateDoc(sharedDoc('legalDocs', id), data);
     } catch (e) { fsError('updateLegalDoc', e); }
   }
   async function deleteLegalDoc(id) {
     setLegalDocs(prev => prev.filter(d => d.id !== id));
     try {
-      await deleteDoc(doc(db, 'users', user.uid, 'legalDocs', id));
+      await deleteDoc(sharedDoc('legalDocs', id));
     } catch (e) { fsError('deleteLegalDoc', e); }
   }
 
   // ── Prior auths ───────────────────────────────────────────────────────────────
   async function addPriorAuth(data) {
     const tempId = `temp_${Date.now()}`;
-    setPriorAuths(prev => [{ ...data, id: tempId }, ...prev]);
+    setPriorAuths(prev => [{ ...data, ...author(), id: tempId }, ...prev]);
     try {
-      const ref = await addDoc(collection(db, 'users', user.uid, 'priorAuths'), { ...data, ...spaceMark(org?.id) });
+      const ref = await addDoc(sharedCol('priorAuths'), { ...data, ...author() });
       setPriorAuths(prev => prev.map(p => p.id === tempId ? { ...p, id: ref.id } : p));
     } catch (e) {
       fsError('addPriorAuth', e);
@@ -555,22 +551,22 @@ function AccountDashboard() {
   async function updatePriorAuth(id, data) {
     setPriorAuths(prev => prev.map(p => p.id === id ? { ...p, ...data } : p));
     try {
-      await updateDoc(doc(db, 'users', user.uid, 'priorAuths', id), data);
+      await updateDoc(sharedDoc('priorAuths', id), data);
     } catch (e) { fsError('updatePriorAuth', e); }
   }
   async function deletePriorAuth(id) {
     setPriorAuths(prev => prev.filter(p => p.id !== id));
     try {
-      await deleteDoc(doc(db, 'users', user.uid, 'priorAuths', id));
+      await deleteDoc(sharedDoc('priorAuths', id));
     } catch (e) { fsError('deletePriorAuth', e); }
   }
 
   // ── Claims ────────────────────────────────────────────────────────────────────
   async function addClaim(data) {
     const tempId = `temp_${Date.now()}`;
-    setClaims(prev => [{ ...data, id: tempId }, ...prev]);
+    setClaims(prev => [{ ...data, ...author(), id: tempId }, ...prev]);
     try {
-      const ref = await addDoc(collection(db, 'users', user.uid, 'claims'), { ...data, ...spaceMark(org?.id) });
+      const ref = await addDoc(sharedCol('claims'), { ...data, ...author() });
       setClaims(prev => prev.map(c => c.id === tempId ? { ...c, id: ref.id } : c));
     } catch (e) {
       fsError('addClaim', e);
@@ -580,13 +576,13 @@ function AccountDashboard() {
   async function updateClaim(id, data) {
     setClaims(prev => prev.map(c => c.id === id ? { ...c, ...data } : c));
     try {
-      await updateDoc(doc(db, 'users', user.uid, 'claims', id), data);
+      await updateDoc(sharedDoc('claims', id), data);
     } catch (e) { fsError('updateClaim', e); }
   }
   async function deleteClaim(id) {
     setClaims(prev => prev.filter(c => c.id !== id));
     try {
-      await deleteDoc(doc(db, 'users', user.uid, 'claims', id));
+      await deleteDoc(sharedDoc('claims', id));
     } catch (e) { fsError('deleteClaim', e); }
   }
 
@@ -622,17 +618,17 @@ function AccountDashboard() {
   // ── Logistics ─────────────────────────────────────────────────────────────────
   async function addLogistic(data) {
     const tempId = `temp_${Date.now()}`;
-    const samples = logistics.filter(l => l.isSample);
+    const samples = myTodos.filter(l => l.isSample);
     removeSamples('logistics', samples);
     setLogistics(prev => {
-      const real       = prev.filter(l => !l.isSample);
+      const real       = prev.filter(l => !samples.includes(l));
       const incomplete = real.filter(l => !l.completed);
       const complete   = real.filter(l => l.completed);
-      return [...incomplete, { ...data, id: tempId }, ...complete];
+      return [...incomplete, { ...data, ...author(), id: tempId }, ...complete];
     });
     try {
       const { id: _localId, ...firestoreData } = data;
-      const ref = await addDoc(collection(db, 'users', user.uid, 'logistics'), { ...firestoreData, ...spaceMark(org?.id) });
+      const ref = await addDoc(sharedCol('logistics'), { ...firestoreData, ...author() });
       setLogistics(prev => prev.map(l => l.id === tempId ? { ...l, id: ref.id } : l));
     } catch (e) {
       fsError('addLogistic', e);
@@ -642,16 +638,16 @@ function AccountDashboard() {
   async function updateLogistic(id, changes) {
     setLogistics(prev => prev.map(l => l.id === id ? { ...l, ...changes } : l));
     try {
-      await updateDoc(doc(db, 'users', user.uid, 'logistics', id), changes);
+      await updateDoc(sharedDoc('logistics', id), changes);
     } catch (e) { fsError('updateLogistic', e); }
   }
 
   // ── Resources ──────────────────────────────────────────────────────────────────
   async function addResource(data) {
     const tempId = `temp_${Date.now()}`;
-    setResources(prev => [...prev, { ...data, id: tempId }]);
+    setResources(prev => [...prev, { ...data, ...author(), id: tempId }]);
     try {
-      const ref = await addDoc(collection(db, 'users', user.uid, 'resources'), { ...data, ...spaceMark(org?.id) });
+      const ref = await addDoc(sharedCol('resources'), { ...data, ...author() });
       setResources(prev => prev.map(r => r.id === tempId ? { ...r, id: ref.id } : r));
     } catch (e) {
       fsError('addResource', e);
@@ -661,15 +657,18 @@ function AccountDashboard() {
   async function updateResource(id, data) {
     setResources(prev => prev.map(r => r.id === id ? { ...r, ...data } : r));
     try {
-      await updateDoc(doc(db, 'users', user.uid, 'resources', id), data);
+      await updateDoc(sharedDoc('resources', id), data);
     } catch (e) { fsError('updateResource', e); }
   }
   async function deleteResource(id) {
     setResources(prev => prev.filter(r => r.id !== id));
     try {
-      await deleteDoc(doc(db, 'users', user.uid, 'resources', id));
+      await deleteDoc(sharedDoc('resources', id));
     } catch (e) { fsError('deleteResource', e); }
   }
+
+  // Owners load the whole team's to-dos; only their own count on Home and in chat
+  const myTodos = org ? logistics.filter(l => l.createdBy === user.uid) : logistics;
 
   if (dataLoading) {
     return (
@@ -685,7 +684,7 @@ function AccountDashboard() {
   function renderContent() {
     switch (active) {
       case 'home':
-        return <Home recipients={recipientsView} appointments={appointments} logistics={logistics} onNavigate={(section, recipientId) => navigate('/' + section + (recipientId ? `?r=${recipientId}` : ''))} onAddRecipient={addRecipient} onAddAppointment={addAppointment} onUpdateAppointment={updateAppointment} onDeleteAppointment={deleteAppointment} onUpdateRecipient={updateRecipient} onAddChange={addChange} onAddDoctor={addDoctor} doctors={doctors} changes={changes} orgMembers={orgMembers} orgRole={orgRole} />;
+        return <Home recipients={recipientsView} appointments={appointments} logistics={myTodos} onNavigate={(section, recipientId) => navigate('/' + section + (recipientId ? `?r=${recipientId}` : ''))} onAddRecipient={addRecipient} onAddAppointment={addAppointment} onUpdateAppointment={updateAppointment} onDeleteAppointment={deleteAppointment} onUpdateRecipient={updateRecipient} onAddChange={addChange} onAddDoctor={addDoctor} doctors={doctors} changes={changes} orgMembers={orgMembers} orgRole={orgRole} />;
       case 'care':
         return (
           <Care
@@ -752,7 +751,9 @@ function AccountDashboard() {
       case 'todo':
         return (
           <MyList
-            logistics={logistics}
+            logistics={myTodos}
+            teamLogistics={isOrgOwner ? logistics.filter(l => l.createdBy !== user.uid) : null}
+            ownerCanSee={!!org && !isOrgOwner}
             setLogistics={setLogistics}
             onUpdateLogistic={updateLogistic}
             onAddLogistic={addLogistic}
@@ -787,6 +788,8 @@ function AccountDashboard() {
           />
         );
       }
+      case 'staffchats':
+        return <StaffChats />;
       case 'activity':
         return <TeamActivity orgMembers={orgMembers} />;
       case 'overview':

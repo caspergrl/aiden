@@ -1,5 +1,7 @@
 import { useState, useMemo } from 'react';
 import { Plus, X, ShieldCheck, Clock, CheckCircle, Ban, RotateCcw, AlertTriangle } from 'lucide-react';
+import useReadOnly from '../../useReadOnly';
+import AddedBy from '../../components/AddedBy';
 import { C, serif, sans, card, cardOutline } from '../../theme';
 import EmptyState from '../../components/EmptyState';
 
@@ -202,6 +204,7 @@ function PriorAuthModal({ initial, recipients, onSave, onDelete, onClose }) {
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 export default function PriorAuth({ priorAuths = [], recipients = [], onAdd, onUpdate, onDelete, embedded = false }) {
+  const readOnly = useReadOnly();
   const [modal, setModal] = useState(null);
   const [filterRecip, setFilterRecip] = useState('all');
   const [filterStatus, setFilterStatus] = useState('all');
@@ -242,17 +245,17 @@ export default function PriorAuth({ priorAuths = [], recipients = [], onAdd, onU
             <h1 style={{ fontFamily: serif, fontSize: 30, color: C.text, letterSpacing: -0.5 }}>Prior auth log</h1>
             <p style={{ fontSize: 14, color: C.muted, marginTop: 6 }}>Track prior authorization requests and decisions</p>
           </div>
-          <button onClick={() => setModal('new')}
+          {!readOnly && <button onClick={() => setModal('new')}
             style={{ display: 'flex', alignItems: 'center', gap: 7, background: C.roseDark, border: 'none', borderRadius: 12, padding: '10px 20px', fontSize: 14, fontWeight: 700, color: '#fff', cursor: 'pointer', fontFamily: sans, flexShrink: 0 }}>
             <Plus size={15} /> Log a prior auth
-          </button>
+          </button>}
         </div>
       ) : (
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 20 }}>
-          <button onClick={() => setModal('new')}
+          {!readOnly && <button onClick={() => setModal('new')}
             style={{ display: 'flex', alignItems: 'center', gap: 7, background: C.roseDark, border: 'none', borderRadius: 12, padding: '10px 20px', fontSize: 14, fontWeight: 700, color: '#fff', cursor: 'pointer', fontFamily: sans }}>
             <Plus size={15} /> Log a prior auth
-          </button>
+          </button>}
         </div>
       )}
 
@@ -308,7 +311,7 @@ export default function PriorAuth({ priorAuths = [], recipients = [], onAdd, onU
           title="No prior auths yet"
           body="Log prior authorization requests to track what's been submitted, approved, or denied — and get a heads-up when approvals are about to expire."
           actionLabel="Log a prior auth"
-          onAction={() => setModal('new')}
+          onAction={readOnly ? null : () => setModal('new')}
         />
       ) : filtered.length === 0 ? (
         <p style={{ fontSize: 14, color: C.muted, fontFamily: sans, padding: '32px 0', textAlign: 'center' }}>No prior auths match your filters.</p>
@@ -319,7 +322,7 @@ export default function PriorAuth({ priorAuths = [], recipients = [], onAdd, onU
             const expDays = daysUntil(pa.expiresDate);
             const expWarn = pa.status === 'approved' && expDays != null && expDays >= 0 && expDays <= 30;
             return (
-              <button key={pa.id} onClick={() => setModal(pa)}
+              <button key={pa.id} onClick={() => !readOnly && setModal(pa)}
                 className="card-link" style={{ ...card, width: '100%', border: 'none', textAlign: 'left', cursor: 'pointer', display: 'flex', gap: 16, alignItems: 'flex-start', boxShadow: cardOutline(expWarn ? '#fcd34d' : undefined) }}>
 
                 <div style={{ width: 10, height: 10, borderRadius: '50%', background: statusFor(pa.status).color, flexShrink: 0, marginTop: 5 }} />
@@ -342,6 +345,8 @@ export default function PriorAuth({ priorAuths = [], recipients = [], onAdd, onU
                       {pa.authNumber && <span style={{ fontSize: 11, color: C.muted, fontFamily: sans }}>Auth #{pa.authNumber}</span>}
                     </div>
                   </div>
+
+                  <AddedBy item={pa} />
 
                   {/* Date row */}
                   <div style={{ display: 'flex', gap: 20, marginTop: 10, flexWrap: 'wrap' }}>

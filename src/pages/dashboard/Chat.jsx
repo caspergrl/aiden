@@ -2,12 +2,12 @@ import { useState, useRef, useEffect } from 'react';
 import { Send, Heart, Plus, ThumbsUp, ThumbsDown, Paperclip, X } from 'lucide-react';
 import { ScrollArea } from '@base-ui-components/react/scroll-area';
 import { getFunctions, httpsCallable } from 'firebase/functions';
-import { getFirestore, doc, getDoc, setDoc } from 'firebase/firestore';
+import { getFirestore, getDoc, setDoc } from 'firebase/firestore';
 import { ref as storageRef, uploadBytes } from 'firebase/storage';
 import { storage } from '../../firebase';
 import { C, serif } from '../../theme';
 import { SUGGESTIONS } from '../../data';
-import { inSpace, spaceMark } from '../../space';
+import { spaceDoc, spacePath, authorMark, chatDocId, isPersonal } from '../../space';
 import { useAuth } from '../../App';
 import { checkEmergency } from '../../lib/emergencyCheck';
 import EmergencyBanner from '../../components/chat/EmergencyBanner';
@@ -135,7 +135,7 @@ function makeConvId() {
 }
 
 export default function Chat({ conversationId: propConvId, onNewChat, services }) {
-  const { user, profile, org } = useAuth();
+  const { user, profile, org, orgRole } = useAuth();
   const [convId, setConvId] = useState(() => propConvId || makeConvId());
   const [messages, setMessages] = useState(null);
   const [input, setInput]       = useState('');
@@ -174,16 +174,17 @@ export default function Chat({ conversationId: propConvId, onNewChat, services }
   } : {};
 
   const firstName = profile?.name?.split(' ')[0] || '';
+  const chatRef = db => spaceDoc(db, user.uid, org?.id, 'conversations', chatDocId(user.uid, org?.id, convId));
 
   useEffect(() => {
     if (!user) return;
     titledRef.current = false;
     hasMessagedRef.current = false;
     const db = getFirestore();
-    getDoc(doc(db, 'users', user.uid, 'conversations', convId))
+    getDoc(chatRef(db))
       .then(snap => {
         // A chat from this login's other side (personal or business): start a new one
-        if (snap.exists() && !inSpace(org?.id)(snap.data())) { setConvId(makeConvId()); return; }
+        if (snap.exists() && !org && !isPersonal(snap.data())) { setConvId(makeConvId()); return; }
         if (snap.exists() && snap.data().messages?.length) {
           if (snap.data().title) titledRef.current = true;
           if (snap.data().recipientId) {
@@ -212,7 +213,7 @@ export default function Chat({ conversationId: propConvId, onNewChat, services }
     const next = { ...feedback, [idx]: feedback[idx] === dir ? null : dir };
     setFeedback(next);
     const db = getFirestore();
-    setDoc(doc(db, 'users', user.uid, 'conversations', convId), { feedback: next }, { merge: true }).catch(() => {});
+    setDoc(chatRef(db), { feedback: next }, { merge: true }).catch(() => {});
   }
 
   function handleFileSelect(e) {
@@ -253,11 +254,11 @@ export default function Chat({ conversationId: propConvId, onNewChat, services }
       } else {
         setUploading(true);
         try {
-          const path = `users/${user.uid}/documents/${Date.now()}_${currentAttachment.name}`;
+          const path = `${spacePath(user.uid, org?.id)}/documents/${Date.now()}_${currentAttachment.name}`;
           const sRef = storageRef(storage, path);
           await uploadBytes(sRef, currentAttachment, {
             contentType: currentAttachment.type || 'application/octet-stream',
-            customMetadata: { originalName: currentAttachment.name, recipientId: recipientId || '', docType: 'Other', ...spaceMark(org?.id) },
+            customMetadata: { originalName: currentAttachment.name, recipientId: recipientId || '', docType: 'Other', ...authorMark(user, profile, org?.id) },
           });
           const mention = `I've uploaded **${currentAttachment.name}** as a reference document.`;
           text = text ? `${text}\n\n${mention}` : mention;
@@ -295,10 +296,10 @@ export default function Chat({ conversationId: propConvId, onNewChat, services }
       hasMessagedRef.current = true;
       const title = text.trim().slice(0, 60) + (text.trim().length > 60 ? '…' : '');
       const db = getFirestore();
-      setDoc(doc(db, 'users', user.uid, 'conversations', convId), {
+      setDoc(chatRef(db), {
         title,
         ...(recipientId ? { recipientId } : {}),
-        ...spaceMark(org?.id),
+        ...authorMark(user, profile, org?.id),
       }, { merge: true }).catch(() => {});
     }
 
@@ -411,6 +412,9 @@ export default function Chat({ conversationId: propConvId, onNewChat, services }
         <div style={{ flex: 1, minWidth: 0 }}>
           <h2 style={{ fontFamily: serif, fontSize: 18, fontWeight: 600, color: C.text }}>Ask Aiden</h2>
           <p style={{ fontSize: 12, color: C.muted }}>Your AI caregiving assistant</p>
+          {org && orgRole !== 'owner' && (
+            <p style={{ fontSize: 13, color: C.text, marginTop: 4 }}>Your organization's owner can see this chat.</p>
+          )}
         </div>
         {services?.recipients?.length > 0 && (
           <RecipientPill

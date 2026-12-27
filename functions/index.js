@@ -151,6 +151,7 @@ async function deleteUserEverything(uid) {
         await batch.commit();
       }
       await fs.recursiveDelete(orgRef);
+      await admin.storage().bucket().deleteFiles({ prefix: `organizations/${orgId}/` });
     } else if (me) {
       await me.ref.delete();
     }
@@ -475,10 +476,20 @@ exports.askAiden = functions
     // records aren't shared with the AI either.
     const userDoc = await admin.firestore().doc(`users/${uid}`).get();
     const orgId   = await currentOrgId(uid, userDoc.data());
-    const convRef = admin.firestore().doc(`users/${uid}/conversations/${conversationId}`);
+    if (typeof conversationId !== 'string' || !conversationId || conversationId.includes('/') || conversationId.length > 200) {
+      throw new functions.https.HttpsError('invalid-argument', 'Invalid chat');
+    }
+    // A work chat belongs to the organization, where its owner can read it (the
+    // app says so). Ids match chatDocId in the apps' space.js.
+    const convRef = admin.firestore().doc(orgId
+      ? `organizations/${orgId}/conversations/${uid}_${conversationId}`
+      : `users/${uid}/conversations/${conversationId}`);
+    const convAuthor = orgId
+      ? { createdBy: uid, createdByName: userDoc.get('name') || context.auth.token.email || '' }
+      : {};
     if (!skipSave) {
       const conv = await convRef.get();
-      if (conv.exists && (conv.data().orgId || null) !== orgId) {
+      if (conv.exists && (orgId ? conv.get('createdBy') !== uid : !!conv.get('orgId'))) {
         throw new functions.https.HttpsError('failed-precondition', 'This chat belongs to your other account. Please start a new one.');
       }
     }
@@ -779,7 +790,7 @@ For aging adults, this means being familiar with:
         await convRef.set({
           messages: [...messages, { role: 'assistant', text: confirmMsg, ts: Date.now() }, { role: 'assistant', text: ackText, ts: Date.now() }],
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-          ...(orgId ? { orgId } : {}),
+          ...convAuthor,
         }, { merge: true });
       }
 
@@ -829,7 +840,7 @@ For aging adults, this means being familiar with:
         await convRef.set({
           messages,
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-          ...(orgId ? { orgId } : {}),
+          ...convAuthor,
         }, { merge: true });
       }
 
@@ -856,7 +867,7 @@ For aging adults, this means being familiar with:
       await convRef.set({
         messages: updatedMessages,
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-        ...(orgId ? { orgId } : {}),
+        ...convAuthor,
       }, { merge: true });
     }
 
@@ -1394,6 +1405,48 @@ exports.deleteAccount = functions
     console.log(`deleteAccount: removed ${uid}`);
     return { deleted: true };
   });
+
+// ── Hand an organization over to another member ────────────────────────────────
+// The new owner must already be on the team with a working account. The previous
+// owner becomes an admin. Everything changes in one transaction, so there is
+// always exactly one owner; the security rules refuse any other way to do this.
+exports.transferOrgOwnership = functions.https.onCall(async (data, context) => {
+  await requireVerifiedUser(context);
+  const uid = context.auth.uid;
+  const { orgId, newOwnerId } = data || {};
+  const validId = v => typeof v === 'string' && v && !v.includes('/') && v.length <= 128;
+  if (!validId(orgId) || !validId(newOwnerId) || newOwnerId === uid) {
+    throw new functions.https.HttpsError('invalid-argument', 'Choose another team member');
+  }
+  const newOwnerAuth = await admin.auth().getUser(newOwnerId).catch(() => null);
+  const fs     = admin.firestore();
+  const orgRef = fs.doc(`organizations/${orgId}`);
+  const meRef  = orgRef.collection('members').doc(uid);
+  const newRef = orgRef.collection('members').doc(newOwnerId);
+  await fs.runTransaction(async tx => {
+    const [org, me, next, meUser, nextUser] = await Promise.all(
+      [orgRef, meRef, newRef, fs.doc(`users/${uid}`), fs.doc(`users/${newOwnerId}`)].map(r => tx.get(r)));
+    if (!org.exists || org.get('ownerId') !== uid || me.get('role') !== 'owner') {
+      throw new functions.https.HttpsError('permission-denied', 'Only the owner can do this');
+    }
+    if (!next.exists || nextUser.get('orgId') !== orgId || nextUser.get('status') === 'disabled'
+        || !newOwnerAuth || newOwnerAuth.disabled || !newOwnerAuth.emailVerified) {
+      throw new functions.https.HttpsError('failed-precondition', 'new-owner-not-active');
+    }
+    tx.update(orgRef, { ownerId: newOwnerId });
+    tx.update(newRef, { role: 'owner' });
+    tx.update(meRef, { role: 'admin' });
+    tx.update(nextUser.ref, { orgRole: 'owner' });
+    if (meUser.exists) tx.update(meUser.ref, { orgRole: 'admin' });
+    tx.set(orgRef.collection('activity').doc(), {
+      uid, userName: me.get('name') || me.get('email') || 'Owner', action: 'updated', entityType: 'organization',
+      entityName: `Owner is now ${next.get('name') || next.get('email') || 'another member'}`,
+      recipientName: null, details: null, createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+  });
+  console.log(`transferOrgOwnership: ${orgId} from ${uid} to ${newOwnerId}`);
+  return { transferred: true };
+});
 
 // ── Admin: delete another account (everything) ────────────────────────────────
 // Same full removal as deleteAccount, for Aiden admins acting on someone else.

@@ -5,6 +5,7 @@ import {
   RotateCcw, Pencil, ClipboardList,
 } from 'lucide-react';
 import EmptyState from '../../components/EmptyState';
+import AddedBy from '../../components/AddedBy';
 import { Confetti, TodoDone } from '../../components/Celebration';
 import { SAMPLE_BADGE_STYLE } from '../../sampleData';
 import { FieldError, ERROR_RED, requiredError } from '../../validation';
@@ -73,7 +74,9 @@ function RecipSelect({ recipients, value, onChange, label = 'For (optional)' }) 
 }
 
 // ─── Component ──────────────────────────────────────────────────────────────────
-export default function MyList({ logistics, setLogistics, onUpdateLogistic, onAddLogistic, recipients = [] }) {
+export default function MyList({ logistics: myItems, teamLogistics = null, ownerCanSee = false, setLogistics, onUpdateLogistic, onAddLogistic, recipients = [] }) {
+  const [showTeam, setShowTeam] = useState(false); // owners only
+  const logistics = showTeam ? teamLogistics : myItems;
   const [adding, setAdding]   = useState(false);
   const [confettiKey, setConfettiKey] = useState(0);
   const [newItem, setNewItem] = useState('');
@@ -185,6 +188,15 @@ export default function MyList({ logistics, setLogistics, onUpdateLogistic, onAd
       {confettiKey > 0 && <Confetti key={confettiKey} />}
       <div style={{ marginBottom: 28 }}>
         <h1 style={{ fontFamily: serif, fontSize: 32, fontWeight: 600, color: C.text, letterSpacing: -0.5 }}>To Dos</h1>
+        {ownerCanSee && <p style={{ fontSize: 13, color: C.muted, marginTop: 6 }}>Your organization's owner can also see this list.</p>}
+        {teamLogistics && (
+          <div style={{ display: 'flex', gap: 6, marginTop: 12 }}>
+            {[[false, 'My to-dos'], [true, `Team to-dos (${teamLogistics.length})`]].map(([team, label]) => (
+              <button key={label} aria-pressed={showTeam === team} onClick={() => { setShowTeam(team); setAdding(false); cancelEdit(); }}
+                style={{ fontSize: 13, fontWeight: 600, minHeight: 36, padding: '4px 14px', borderRadius: 20, border: 'none', cursor: 'pointer', background: showTeam === team ? C.text : C.bgWarm, color: showTeam === team ? '#fff' : C.muted }}>{label}</button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* ── Checklist ─────────────────────────────────────────────────────────── */}
@@ -210,6 +222,8 @@ export default function MyList({ logistics, setLogistics, onUpdateLogistic, onAd
               <p style={{ fontSize: 14, color: C.mutedLight, textAlign: 'center', padding: '20px 0' }}>
                 {filteredLogistics.length === 0 ? 'No items for this person.' : 'Everything for this person is done.'}
               </p>
+            ) : showTeam ? (
+              <p style={{ fontSize: 14, color: C.muted, textAlign: 'center', padding: '20px 0' }}>{logistics.length ? 'Your team has finished everything.' : 'Your team has no to-dos yet.'}</p>
             ) : !adding && (logistics.length === 0 ? (
               <EmptyState
                 icon={ClipboardList}
@@ -269,6 +283,7 @@ export default function MyList({ logistics, setLogistics, onUpdateLogistic, onAd
                     <div style={{ flex: 1 }}>
                       <p style={{ fontSize: 14, fontWeight: 600, color: C.text, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>{item.title}{item.isSample && <span style={SAMPLE_BADGE_STYLE}>Sample</span>}</p>
                       {item.note && <p style={{ fontSize: 12, color: C.muted, marginTop: 3 }}>{item.note}</p>}
+                      {showTeam && <AddedBy item={item} />}
                     </div>
                   )}
                   {!isEditing && (
@@ -301,7 +316,7 @@ export default function MyList({ logistics, setLogistics, onUpdateLogistic, onAd
                   </div>
                 </div>
               </div>
-            ) : (filterRecipId || incomplete.length > 0) && (
+            ) : !showTeam && (filterRecipId || incomplete.length > 0) && (
               <button onClick={() => setAdding(true)} style={{ width: '100%', border: `1px solid ${C.rose}30`, borderRadius: 12, padding: '10px 18px', background: C.roseLight, color: C.roseDark, fontSize: 13, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
                 <Plus size={14} /> Add item to checklist
               </button>
@@ -342,6 +357,7 @@ export default function MyList({ logistics, setLogistics, onUpdateLogistic, onAd
                             <div style={{ flex: 1 }}>
                               <p style={{ fontSize: 14, fontWeight: 500, color: C.mutedLight, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}><span style={{ textDecoration: 'line-through' }}>{item.title}</span>{item.isSample && <span style={SAMPLE_BADGE_STYLE}>Sample</span>}</p>
                               {item.note && <p style={{ fontSize: 12, color: C.mutedLight, marginTop: 2 }}>{item.note}</p>}
+                              {showTeam && <AddedBy item={item} />}
                             </div>
                             {isMe && <span style={{ fontSize: 11, fontWeight: 700, color: C.roseDark, background: C.roseLight, borderRadius: 10, padding: '2px 8px', flexShrink: 0 }}>Me</span>}
                             {recip && <RecipAvatar r={recip} size={22} />}

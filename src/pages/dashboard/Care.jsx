@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import ImportRecipientsModal from './ImportRecipientsModal';
 import NoResidents from '../../components/NoResidents';
+import AddedBy from '../../components/AddedBy';
 import { Dialog } from '@base-ui-components/react/dialog';
 import { Popover } from '@base-ui-components/react/popover';
 import { Tabs } from '@base-ui-components/react/tabs';
@@ -26,7 +27,7 @@ import PriorAuth from './PriorAuth';
 import AppealBuilder from './AppealBuilder';
 import RefillTracker from './RefillTracker';
 import { useAuth } from '../../App';
-import { spaceMark } from '../../space';
+import { authorMark, spacePath } from '../../space';
 import { db } from '../../firebase';
 import { doc, getDoc, updateDoc, collection, addDoc, deleteDoc, setDoc, Timestamp } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
@@ -650,7 +651,7 @@ export function AddRecipientModal({ onClose, onAdd }) {
 
 // ─── Edit Recipient Modal ───────────────────────────────────────────────────────
 function EditRecipientModal({ recipient, onClose, onSave, onDelete }) {
-  const { user } = useAuth();
+  const { user, org } = useAuth();
   const photoInputRef = useRef(null);
   const [form, setForm] = useState({
     name: recipient.name, nickname: recipient.nickname, birthdate: recipient.birthdate || '',
@@ -689,7 +690,7 @@ function EditRecipientModal({ recipient, onClose, onSave, onDelete }) {
     try {
       const blob = await resizeImage(file, 600, 0.85);
       const isResized = blob !== file;
-      const path = `users/${user.uid}/photos/${recipient.id}`;
+      const path = `${spacePath(user.uid, org?.id)}/photos/${recipient.id}`;
       const ref = storageRef(storage, path);
       await uploadBytes(ref, blob, { contentType: isResized ? 'image/jpeg' : file.type });
       const url = await getDownloadURL(ref);
@@ -1587,7 +1588,7 @@ function InsuranceCardModal({ recipient, onClose }) {
 
 // ─── Recipient detail view ──────────────────────────────────────────────────────
 function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, onUpdateDoctor, onDeleteDoctor, appointments, onAddAppointment, onDeleteAppointment, onUpdateAppointment, recipients, changes = [], onAddChange, onDeleteChange, resources = [], onAddResource, onUpdateResource, onDeleteResource, claims = [], onAddClaim, onUpdateClaim, onDeleteClaim, priorAuths = [], onAddPriorAuth, onUpdatePriorAuth, onDeletePriorAuth, refills = [], onAddRefill, onUpdateRefill, onDeleteRefill, orgMembers = [], orgRole = null, medications = [], onAddMedication, onUpdateMedication, onDeleteMedication }) {
-  const { user, org } = useAuth();
+  const { user, profile, org } = useAuth();
   const [tab, setTab]               = useState('overview');
   const [insuranceTab, setInsuranceTab] = useState('refills');
   const [showEdit, setShowEdit]     = useState(false);
@@ -1638,7 +1639,7 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
     if (!user?.uid) return;
     setRdocsLoading(true); setRdocError('');
     try {
-      const folder = storageRef(storage, `users/${user.uid}/documents`);
+      const folder = storageRef(storage, `${spacePath(user.uid, org?.id)}/documents`);
       const result = await listAll(folder);
       const items = await Promise.all(result.items.map(async itemRef => {
         const [meta, url] = await Promise.all([getMetadata(itemRef), getDownloadURL(itemRef)]);
@@ -1648,11 +1649,13 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
           size: meta.size, uploadedAt: meta.timeCreated, contentType: meta.contentType,
           recipientId: meta.customMetadata?.recipientId || null,
           docType: meta.customMetadata?.docType || '',
+          createdBy: meta.customMetadata?.createdBy, createdByName: meta.customMetadata?.createdByName,
+          leftover: !org && !!meta.customMetadata?.orgId, // a business file, saved here by an older version
           url,
         };
       }));
       items.sort((a, b) => new Date(b.uploadedAt) - new Date(a.uploadedAt));
-      setRdocs(items.filter(d => String(d.recipientId) === String(r.id)));
+      setRdocs(items.filter(d => !d.leftover && String(d.recipientId) === String(r.id)));
     } catch(e) { console.error('loadRdocs:', e); setRdocError('Could not load documents.'); }
     setRdocsLoading(false);
   }
@@ -1663,9 +1666,9 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
     if (!file || !user?.uid) return;
     setRuploading(true); setRdocError('');
     try {
-      const path = `users/${user.uid}/documents/${Date.now()}_${file.name}`;
+      const path = `${spacePath(user.uid, org?.id)}/documents/${Date.now()}_${file.name}`;
       const fRef = storageRef(storage, path);
-      await uploadBytes(fRef, file, { customMetadata: { originalName: file.name, recipientId: String(r.id), docType: pendingDocType, ...spaceMark(org?.id) } });
+      await uploadBytes(fRef, file, { customMetadata: { originalName: file.name, recipientId: String(r.id), docType: pendingDocType, ...authorMark(user, profile, org?.id) } });
       setPendingDocType('');
       await loadRdocs();
     } catch { setRdocError('Upload failed — please try again.'); }
@@ -2334,6 +2337,7 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
                       )}
                       <p style={{ fontSize: 14, fontWeight: 600, color: C.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.name}</p>
                       <p style={{ fontSize: 12, color: C.mutedLight }}>{meta.label}{d.size ? ` · ${fmtDocSize(d.size)}` : ''}{d.uploadedAt ? ` · ${fmtDocDate(d.uploadedAt)}` : ''}</p>
+                      <AddedBy item={d} />
                     </div>
                     <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
                       <button onClick={() => handleRdocDownload(d)} style={{ width: 34, height: 34, background: col + '18', border: 'none', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
