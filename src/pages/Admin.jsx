@@ -6,6 +6,7 @@ import {
   ChevronDown, AlertCircle, RefreshCw,
 } from 'lucide-react';
 import { db } from '../firebase';
+import PasswordInput from '../components/PasswordInput';
 import { useAuth } from '../App';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
@@ -131,7 +132,7 @@ function UserModal({ user: u, onClose, onSave }) {
           {isNew && (
             <div>
               <label style={labelStyle}>Password</label>
-              <input type="password" value={password} onChange={e => { setPassword(e.target.value); setServerErr({ field: null, msg: '' }); }} placeholder="Min 6 characters" style={{ ...inputStyle, ...errBorder(errors.password) }} />
+              <PasswordInput autoComplete="new-password" value={password} onChange={e => { setPassword(e.target.value); setServerErr({ field: null, msg: '' }); }} placeholder="Min 6 characters" style={{ ...inputStyle, ...errBorder(errors.password) }} />
               <FieldError msg={errors.password} />
             </div>
           )}
