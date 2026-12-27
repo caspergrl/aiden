@@ -70,7 +70,7 @@ function ClaimModal({ initial, recipients, onSave, onDelete, onClose }) {
 
   const LBL = { fontSize: 11, fontWeight: 700, color: C.mutedLight, letterSpacing: 0.6, textTransform: 'uppercase', fontFamily: sans, marginBottom: 5 };
   const INP = { width: '100%', border: `1px solid ${C.border}`, borderRadius: 8, padding: '8px 11px', fontSize: 13, fontFamily: sans, color: C.text, background: '#fff', outline: 'none', boxSizing: 'border-box' };
-  const ROW = { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 };
+  const ROW = { display: 'grid', gridTemplateColumns: 'var(--form-cols)', gap: 14 };
 
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.35)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}

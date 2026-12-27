@@ -83,7 +83,7 @@ function LegalDocModal({ initial, recipients, onSave, onDelete, onClose }) {
 
   const LBL = { fontSize: 11, fontWeight: 700, color: C.mutedLight, letterSpacing: 0.6, textTransform: 'uppercase', fontFamily: sans, marginBottom: 5 };
   const INP = { width: '100%', border: `1px solid ${C.border}`, borderRadius: 8, padding: '8px 11px', fontSize: 13, fontFamily: sans, color: C.text, background: '#fff', outline: 'none', boxSizing: 'border-box' };
-  const ROW2 = { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 };
+  const ROW2 = { display: 'grid', gridTemplateColumns: 'var(--form-cols)', gap: 14 };
 
   const selectedType = DOC_TYPES.find(d => d.id === form.docType);
   const needsExpiry = ['poa_financial', 'poa_healthcare', 'hipaa_auth', 'guardianship'].includes(form.docType);

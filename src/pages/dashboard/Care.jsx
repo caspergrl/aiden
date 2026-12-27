@@ -334,7 +334,7 @@ function AllergiesPicker({ selected, onChange }) {
       <div style={{ display: 'flex', alignItems: 'stretch', border: `1px solid ${C.border}`, borderRadius: 8, background: '#f7f7f7', overflow: 'hidden' }}>
         <input value={input} onChange={e => setInput(e.target.value)} aria-label="Allergy to add"
           onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add(); } }}
-          placeholder="Type an allergy, e.g. Penicillin" style={{ ...inp, flex: 1, border: 'none', borderRadius: 0, background: 'transparent' }} />
+          placeholder="e.g. Penicillin" style={{ ...inp, flex: 1, border: 'none', borderRadius: 0, background: 'transparent' }} />
         <button type="button" onClick={add} disabled={!input.trim()}
           style={{ display: 'flex', alignItems: 'center', gap: 5, border: 'none', borderLeft: `1px solid ${C.border}`, padding: '0 14px', fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap',
             background: input.trim() ? C.roseDark : '#efeae6', color: input.trim() ? '#fff' : C.mutedLight, cursor: input.trim() ? 'pointer' : 'default', transition: 'background 0.15s' }}>
@@ -585,11 +585,11 @@ const pair = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(11
 function RecipientForm({ values, onChange, errors = {} }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'var(--form-cols)', gap: 12 }}>
         <div>{lbl('Full name *')}<input value={values.name} onChange={e => onChange('name', e.target.value)} placeholder="Margaret Chen" style={{ ...inp, ...errBorder(errors.name) }} /><FieldError msg={errors.name} /></div>
         <div>{lbl('Nickname')}<input value={values.nickname} onChange={e => onChange('nickname', e.target.value)} placeholder="Mom" style={inp} /></div>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'var(--form-cols)', gap: 12 }}>
         <div>{lbl('Date of birth')}<input type="date" value={values.birthdate} onChange={e => onChange('birthdate', e.target.value)} max={new Date().toISOString().slice(0, 10)} style={inp} /></div>
         <div>{lbl('Relationship')}<input value={values.relationship} onChange={e => onChange('relationship', e.target.value)} placeholder="Parent, Sibling…" style={inp} /></div>
       </div>
@@ -598,12 +598,12 @@ function RecipientForm({ values, onChange, errors = {} }) {
           <h3 id="recipient-info-title" style={{ fontSize: 14, fontWeight: 700, color: C.text, margin: 0 }}>Recipient information</h3>
           <WhyWeAsk />
         </div>
-        <div style={pair}>
+        <div style={{ ...pair, gridTemplateColumns: 'var(--form-cols)' }}>
           <div>{lbl('Email')}<input type="email" aria-label="Email" value={values.email} onChange={e => onChange('email', e.target.value)} placeholder="email@example.com" style={{ ...inp, ...errBorder(errors.email) }} /><FieldError msg={errors.email} /></div>
           <div>{lbl('Phone')}<input type="tel" aria-label="Phone" value={values.phone} onChange={e => onChange('phone', e.target.value)} placeholder="(555) 123-4567" style={{ ...inp, ...errBorder(errors.phone) }} /><FieldError msg={errors.phone} /></div>
         </div>
         <div>{lbl('Street address')}<input aria-label="Street address" value={values.street} onChange={e => onChange('street', e.target.value)} placeholder="123 Main St, Apt 4" style={inp} /></div>
-        <div style={pair}>
+        <div className="form-city" style={pair}>
           <div>{lbl('City')}<input aria-label="City" value={values.city} onChange={e => onChange('city', e.target.value)} placeholder="Salt Lake City" style={inp} /></div>
           <div>{lbl('State')}
             <select aria-label="State" value={values.state} onChange={e => onChange('state', e.target.value)} style={{ ...inp, color: values.state ? C.text : C.mutedLight, cursor: 'pointer' }}>
@@ -1002,7 +1002,7 @@ export function CareTeamMemberModal({ recipient, recipients = [], initial, onClo
     <ModalWrap onClose={onClose} maxWidth={520}>
       <ModalHeader title={initial ? 'Edit care team member' : 'Add care team member'} onClose={onClose} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'var(--form-cols)', gap: 12 }}>
           <div>{lbl('Name *')}<input value={form.name} onChange={e => set('name', e.target.value)} placeholder="Dr. Sarah Kim" style={{ ...inp, ...errBorder(errors.name) }} /><FieldError msg={errors.name} /></div>
           <div>{lbl('Role')}
             <select value={form.role} onChange={e => set('role', e.target.value)} style={{ ...inp, cursor: 'pointer' }}>
@@ -1010,11 +1010,11 @@ export function CareTeamMemberModal({ recipient, recipients = [], initial, onClo
             </select>
           </div>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'var(--form-cols)', gap: 12 }}>
           <div>{lbl('Specialty')}<input value={form.specialty} onChange={e => set('specialty', e.target.value)} placeholder="Primary Care" style={inp} /></div>
           <div>{lbl('Practice / agency')}<input value={form.practiceName} onChange={e => set('practiceName', e.target.value)} placeholder="Riverside Medical Group" style={inp} /></div>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'var(--form-cols)', gap: 12 }}>
           <div>{lbl('Phone')}<input type="tel" value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="(555) 200-1000" style={{ ...inp, ...errBorder(errors.phone) }} /><FieldError msg={errors.phone} /></div>
           <div>{lbl('Address / Location')}<input value={form.address} onChange={e => set('address', e.target.value)} placeholder="123 Main St, Suite 1" style={inp} /></div>
         </div>

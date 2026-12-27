@@ -5,7 +5,14 @@ import { isSharedWithAll, memberRecipientIds } from './careTeam';
 // A copy of this file lives in each app (aiden-project / aiden-web); keep them
 // in sync.
 
-const MAPS_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
+// Google ties each key to one kind of app. The website's key is refused in the
+// iPhone app, which has its own and must say which app it is on every request.
+const inIosApp = globalThis.Capacitor?.getPlatform?.() === 'ios';
+const MAPS_KEY = inIosApp ? import.meta.env.VITE_GOOGLE_MAPS_IOS_KEY : import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
+const KEY_HEADERS = {
+  'X-Goog-Api-Key': MAPS_KEY,
+  ...(inIosApp ? { 'X-Ios-Bundle-Identifier': 'com.aiden.caregiverapp' } : {}),
+};
 const API = 'https://places.googleapis.com/v1/';
 const fullAddresses = new Map(); // place id → full address, so nothing is looked up twice
 
@@ -22,7 +29,7 @@ function join(name, address) {
 async function fullAddress(id) {
   if (!fullAddresses.has(id)) {
     const res = await fetch(`${API}places/${encodeURIComponent(id)}`, {
-      headers: { 'X-Goog-Api-Key': MAPS_KEY, 'X-Goog-FieldMask': 'formattedAddress' },
+      headers: { ...KEY_HEADERS, 'X-Goog-FieldMask': 'formattedAddress' },
     });
     if (!res.ok) return '';
     fullAddresses.set(id, tidy((await res.json()).formattedAddress));
@@ -39,7 +46,7 @@ export async function searchPlaces(input, near) {
   }
   const res = await fetch(`${API}places:autocomplete`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': MAPS_KEY },
+    headers: { 'Content-Type': 'application/json', ...KEY_HEADERS },
     body: JSON.stringify(body),
   });
   if (!res.ok) return [];

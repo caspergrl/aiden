@@ -10,6 +10,21 @@
   input::-webkit-date-and-time-value { text-align: left; min-height: 1.5em; }
 }
 
+/* iPhone zooms the page in when a field's text is under 16px, which pushes forms
+   off the screen. Inline styles set smaller sizes, hence !important. */
+@supports (-webkit-touch-callout: none) {
+  input, select, textarea { font-size: 16px !important; }
+}
+
+/* Form rows of two text fields: side by side, stacked on phones so what's typed
+   stays readable. Inline styles use it as gridTemplateColumns. */
+:root { --form-cols: 1fr 1fr; }
+@media (max-width: 640px) {
+  :root { --form-cols: minmax(0, 1fr); }
+  .form-city { grid-template-columns: 1fr 1fr !important; }
+  .form-city > :first-child { grid-column: 1 / -1; }
+}
+
 /* Cards that open something when clicked (inline styles, hence !important) */
 .card-link:hover { background: #fafafa !important; }
 
