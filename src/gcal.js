@@ -26,10 +26,11 @@ export function gcalRedirectUri() {
   return window.location.origin + '/account';
 }
 
-export async function startGoogleCalendarOAuth() {
+export async function startGoogleCalendarOAuth(uid) {
   const verifier  = pkceGenerateVerifier();
   const challenge = await pkceChallenge(verifier);
   sessionStorage.setItem('gcal_verifier', verifier);
+  sessionStorage.setItem('gcal_uid', uid);
   const params = new URLSearchParams({
     client_id:             gcalClientId(),
     redirect_uri:          gcalRedirectUri(),
@@ -44,9 +45,13 @@ export async function startGoogleCalendarOAuth() {
   window.location.href = `https://accounts.google.com/o/oauth2/v2/auth?${params}`;
 }
 
-export async function exchangeGCalCode(code) {
+export async function exchangeGCalCode(code, uid) {
+  const startedBy = sessionStorage.getItem('gcal_uid');
+  sessionStorage.removeItem('gcal_uid');
   const verifier = sessionStorage.getItem('gcal_verifier') || '';
   sessionStorage.removeItem('gcal_verifier');
+  // Someone else signed in while the first person was connecting
+  if (startedBy !== uid) throw new Error('This connection was started by a different login');
   const body = new URLSearchParams({
     code,
     client_id:     gcalClientId(),

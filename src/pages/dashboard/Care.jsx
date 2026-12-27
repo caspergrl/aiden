@@ -25,6 +25,7 @@ import PriorAuth from './PriorAuth';
 import AppealBuilder from './AppealBuilder';
 import RefillTracker from './RefillTracker';
 import { useAuth } from '../../App';
+import { spaceMark } from '../../space';
 import { db } from '../../firebase';
 import { doc, getDoc, updateDoc, collection, addDoc, deleteDoc, setDoc, Timestamp } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
@@ -1584,7 +1585,7 @@ function InsuranceCardModal({ recipient, onClose }) {
 
 // ─── Recipient detail view ──────────────────────────────────────────────────────
 function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, onUpdateDoctor, onDeleteDoctor, appointments, onAddAppointment, onDeleteAppointment, onUpdateAppointment, recipients, changes = [], onAddChange, onDeleteChange, resources = [], onAddResource, onUpdateResource, onDeleteResource, claims = [], onAddClaim, onUpdateClaim, onDeleteClaim, priorAuths = [], onAddPriorAuth, onUpdatePriorAuth, onDeletePriorAuth, refills = [], onAddRefill, onUpdateRefill, onDeleteRefill, orgMembers = [], orgRole = null, medications = [], onAddMedication, onUpdateMedication, onDeleteMedication }) {
-  const { user } = useAuth();
+  const { user, org } = useAuth();
   const [tab, setTab]               = useState('overview');
   const [insuranceTab, setInsuranceTab] = useState('refills');
   const [showEdit, setShowEdit]     = useState(false);
@@ -1662,7 +1663,7 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
     try {
       const path = `users/${user.uid}/documents/${Date.now()}_${file.name}`;
       const fRef = storageRef(storage, path);
-      await uploadBytes(fRef, file, { customMetadata: { originalName: file.name, recipientId: String(r.id), docType: pendingDocType } });
+      await uploadBytes(fRef, file, { customMetadata: { originalName: file.name, recipientId: String(r.id), docType: pendingDocType, ...spaceMark(org?.id) } });
       setPendingDocType('');
       await loadRdocs();
     } catch { setRdocError('Upload failed — please try again.'); }

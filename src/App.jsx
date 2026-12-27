@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, createContext, useContext } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AccessibilityProvider } from './contexts/AccessibilityContext';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
-import { doc, getDoc, getDocFromServer, onSnapshot, updateDoc, collection, query, where, getDocs, writeBatch, serverTimestamp } from 'firebase/firestore';
+import { doc, getDocFromServer, onSnapshot, updateDoc, collection, query, where, getDocs, writeBatch, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from './firebase';
 
 import Landing         from './pages/Landing';
@@ -32,11 +32,86 @@ export const DISABLED_NOTE = 'aiden_account_disabled';
 
 const IDLE_TIMEOUT_MS = 30 * 60 * 1000; // 30-minute inactivity logout
 
+// The profile and organization for a login. Throws when either can't be read, so
+// the caller can ask to try again instead of assuming a personal account.
+async function resolveAccount(u, current) {
+  const userRef = doc(db, 'users', u.uid);
+  let snap = await getDocFromServer(userRef);
+  // A missing or partial profile is completed on the server, which only
+  // adds missing fields and never changes role or status. Done before
+  // any other write here, so those merge writes find a whole profile.
+  if (current() && profileIncomplete(snap.exists() ? snap.data() : null)) {
+    try {
+      await completeProfileOnServer();
+      snap = await getDocFromServer(userRef);
+    } catch (e) {
+      console.warn('Could not complete the profile:', e?.code, e?.message);
+    }
+  }
+  const profile = snap.exists() ? snap.data() : null;
+  const personal = { profile, org: null, orgRole: null };
+
+  // Unverified accounts only see the verify screen (the page reloads after), and
+  // disabled ones are being signed out
+  if (!current() || !u.emailVerified || profile?.status === 'disabled') return personal;
+
+  if (profile?.orgId) {
+    // Verify membership is still active (handles removed members)
+    const memSnap = await getDocFromServer(doc(db, 'organizations', profile.orgId, 'members', u.uid)).catch(e => {
+      // The rules only let members look, so a removed member is refused
+      if (e?.code === 'permission-denied') return null;
+      throw e;
+    });
+    if (!memSnap?.exists()) {
+      // Not caught: if this is refused too, the refusal wasn't about membership
+      await updateDoc(userRef, { orgId: null, orgRole: null });
+      return { ...personal, profile: { ...profile, orgId: null, orgRole: null } };
+    }
+    const orgSnap = await getDocFromServer(doc(db, 'organizations', profile.orgId));
+    if (!orgSnap.exists()) return personal;
+    return { profile, org: { id: orgSnap.id, ...orgSnap.data() }, orgRole: memSnap.data().role || null };
+  }
+
+  // Check for a pending invite matching this email
+  let joined = null;
+  try {
+    const inviteSnap = await getDocs(query(
+      collection(db, 'orgInvites'),
+      where('email', '==', (u.email || '').toLowerCase()), // invites are stored lowercase
+      where('status', '==', 'pending'),
+    ));
+    if (!inviteSnap.empty && current()) {
+      const inviteDoc = inviteSnap.docs[0];
+      const invite    = inviteDoc.data();
+      const batch     = writeBatch(db);
+      batch.set(doc(db, 'organizations', invite.orgId, 'members', u.uid), {
+        uid: u.uid, email: u.email, name: profile?.name || '',
+        role: invite.role, addedAt: serverTimestamp(), addedBy: invite.invitedBy,
+        inviteId: inviteDoc.id, // security rules check this pending invite
+      });
+      batch.set(userRef, { orgId: invite.orgId, orgRole: invite.role }, { merge: true });
+      batch.update(inviteDoc.ref, { status: 'accepted', acceptedAt: serverTimestamp() });
+      await batch.commit();
+      joined = invite;
+    }
+  } catch (e) {
+    console.warn('No usable invite:', e?.code);
+  }
+  if (!joined) return personal;
+  // They belong to the organization now, so failing to read it must not fall back to personal
+  const orgSnap = await getDocFromServer(doc(db, 'organizations', joined.orgId));
+  return {
+    profile: { ...profile, orgId: joined.orgId, orgRole: joined.role },
+    org: { id: joined.orgId, ...orgSnap.data() }, orgRole: joined.role,
+  };
+}
+
 function AuthProvider({ children }) {
   const [user,    setUser]    = useState(undefined); // undefined = loading
   const [profile, setProfile] = useState(null);
   const [org,     setOrg]     = useState(null);
   const [orgRole, setOrgRole] = useState(null);
+  const [accountError, setAccountError] = useState(false);
   const idleTimer = useRef(null);
 
   // ── Session timeout: sign out after 30 min of inactivity ─────────────────
@@ -55,78 +130,36 @@ function AuthProvider({ children }) {
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Nothing is shown or loaded until we know which side of Aiden this login is
+  // on. Guessing "personal" while the organization loads would put someone's
+  // family records inside their employer's account.
   useEffect(() => {
-    return onAuthStateChanged(auth, async (u) => {
+    let run = 0;
+    const stop = onAuthStateChanged(auth, async (u) => {
+      const mine = ++run;
+      const current = () => mine === run;
+      setAccountError(false);
+      setProfile(null); setOrg(null); setOrgRole(null);
+      setUser(u ? undefined : null); // undefined clears every page of the last account
+      if (!u) return;
       await ensureVerifiedToken(u);
-      setUser(u);
-      if (u) {
-        let snap = await getDocFromServer(doc(db, 'users', u.uid));
-        // A missing or partial profile is completed on the server, which only
-        // adds missing fields and never changes role or status. Done before
-        // any other write here, so those merge writes find a whole profile.
-        if (profileIncomplete(snap.exists() ? snap.data() : null)) {
-          try {
-            await completeProfileOnServer();
-            snap = await getDocFromServer(doc(db, 'users', u.uid));
-          } catch (e) {
-            console.warn('Could not complete the profile:', e?.code, e?.message);
-          }
-        }
-        const userProfile = snap.exists() ? snap.data() : null;
-        setProfile(userProfile);
-
-        // Unverified accounts only see the verify screen; the page reloads after
-        if (!u.emailVerified) { setOrg(null); setOrgRole(null); return; }
-
-        if (userProfile?.orgId) {
-          // Verify membership is still active (handles removed members)
-          const memSnap = await getDocFromServer(doc(db, 'organizations', userProfile.orgId, 'members', u.uid));
-          if (!memSnap.exists()) {
-            // Removed from org — clean up user doc
-            await updateDoc(doc(db, 'users', u.uid), { orgId: null, orgRole: null }).catch(() => {});
-            setOrg(null); setOrgRole(null);
-          } else {
-            const orgSnap = await getDocFromServer(doc(db, 'organizations', userProfile.orgId));
-            setOrg(orgSnap.exists() ? { id: orgSnap.id, ...orgSnap.data() } : null);
-            setOrgRole(memSnap.data().role || null);
-          }
-        } else {
-          // Check for a pending invite matching this email
-          try {
-            const q = query(
-              collection(db, 'orgInvites'),
-              where('email', '==', (u.email || '').toLowerCase()), // invites are stored lowercase
-              where('status', '==', 'pending'),
-            );
-            const inviteSnap = await getDocs(q);
-            if (!inviteSnap.empty) {
-              const inviteDoc = inviteSnap.docs[0];
-              const invite    = inviteDoc.data();
-              const batch     = writeBatch(db);
-              batch.set(doc(db, 'organizations', invite.orgId, 'members', u.uid), {
-                uid: u.uid, email: u.email, name: userProfile?.name || '',
-                role: invite.role, addedAt: serverTimestamp(), addedBy: invite.invitedBy,
-                inviteId: inviteDoc.id, // security rules check this pending invite
-              });
-              batch.set(doc(db, 'users', u.uid), { orgId: invite.orgId, orgRole: invite.role }, { merge: true });
-              batch.update(inviteDoc.ref, { status: 'accepted', acceptedAt: serverTimestamp() });
-              await batch.commit();
-              const orgSnap = await getDoc(doc(db, 'organizations', invite.orgId));
-              setOrg(orgSnap.exists() ? { id: orgSnap.id, ...orgSnap.data() } : null);
-              setOrgRole(invite.role);
-            } else {
-              setOrg(null); setOrgRole(null);
-            }
-          } catch {
-            setOrg(null); setOrgRole(null);
-          }
-        }
-      } else {
-        setProfile(null);
-        setOrg(null);
-        setOrgRole(null);
+      let account;
+      try {
+        account = await resolveAccount(u, current);
+      } catch (e) {
+        console.error('Could not load the account:', e?.code, e?.message);
+        if (!current()) return;
+        // Unverified accounts only see the verify screen, which needs no profile
+        if (u.emailVerified) { setAccountError(true); return; }
+        account = { profile: null, org: null, orgRole: null };
       }
+      if (!current()) return;
+      setProfile(account.profile);
+      setOrg(account.org);
+      setOrgRole(account.orgRole);
+      setUser(u);
     });
+    return () => { run++; stop(); };
   }, []);
 
   // Sign out as soon as an Aiden admin disables this account, even mid-session.
@@ -144,7 +177,7 @@ function AuthProvider({ children }) {
   }, [user]);
 
   return (
-    <AuthCtx.Provider value={{ user, profile, setProfile, org, setOrg, orgRole, setOrgRole, loading: user === undefined }}>
+    <AuthCtx.Provider value={{ user, profile, setProfile, org, setOrg, orgRole, setOrgRole, loading: user === undefined, accountError }}>
       {children}
     </AuthCtx.Provider>
   );
@@ -260,7 +293,8 @@ function VerifyEmailWall({ user }) {
 
 // ─── Route guards ──────────────────────────────────────────────────────────────
 function ProtectedRoute({ children }) {
-  const { user, profile, loading } = useAuth();
+  const { user, profile, loading, accountError } = useAuth();
+  if (accountError) return <AccountRetry />;
   if (loading) return <Spinner />;
   if (!user) return <Navigate to="/login" replace />;
   // Disabled by an admin: AuthProvider is signing them out
@@ -271,7 +305,8 @@ function ProtectedRoute({ children }) {
 }
 
 function AdminRoute({ children }) {
-  const { user, profile, loading } = useAuth();
+  const { user, profile, loading, accountError } = useAuth();
+  if (accountError) return <AccountRetry />;
   if (loading) return <Spinner />;
   if (!user) return <Navigate to="/login" replace />;
   if (!user.emailVerified) return <VerifyEmailWall user={user} />;
@@ -282,9 +317,31 @@ function AdminRoute({ children }) {
 
 // Invites can be viewed signed out, but accepting one needs a verified email
 function InviteRoute({ children }) {
-  const { user } = useAuth();
+  const { user, accountError } = useAuth();
+  if (accountError) return <AccountRetry />;
   if (user && !user.emailVerified) return <VerifyEmailWall user={user} />;
   return children;
+}
+
+function AccountRetry() {
+  return (
+    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+      <div role="alert" style={{ maxWidth: 360, textAlign: 'center' }}>
+        <h2 style={{ fontFamily: '"Lora", Georgia, serif', fontSize: 22, color: '#26201a', marginBottom: 10 }}>We couldn't load your account</h2>
+        <p style={{ fontSize: 14, color: '#6b5c52', lineHeight: 1.65, marginBottom: 24 }}>
+          Your records are safe. We're not showing them yet so nothing gets saved to the wrong place. Check your internet connection and try again.
+        </p>
+        <button onClick={() => window.location.reload()}
+          style={{ width: '100%', background: '#904848', color: '#fff', border: 'none', borderRadius: 12, padding: '13px 0', fontSize: 15, fontWeight: 700, cursor: 'pointer', marginBottom: 6 }}>
+          Try again
+        </button>
+        <button onClick={() => signOut(auth)}
+          style={{ background: 'none', border: 'none', fontSize: 14, color: '#6b5c52', cursor: 'pointer', padding: '10px 0' }}>
+          Sign out
+        </button>
+      </div>
+    </div>
+  );
 }
 
 function Spinner() {

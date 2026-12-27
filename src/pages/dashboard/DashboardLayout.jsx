@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { signOut } from 'firebase/auth';
+import { inSpace, spaceMark } from '../../space';
 import { collection, doc, getDoc, setDoc, addDoc, deleteDoc, onSnapshot, orderBy, query, limit, serverTimestamp } from 'firebase/firestore';
 import { Home, CalendarDays, ClipboardList, Shield, MessageCircle, Users, Settings, Power, Menu, X, BookMarked, Plus, MoreHorizontal, ChevronDown, ChevronLeft, ChevronRight, SlidersHorizontal, ClipboardCheck, Activity, LayoutDashboard, BarChart2, Sunrise } from 'lucide-react';
 import { auth, db } from '../../firebase';
@@ -134,6 +135,7 @@ export default function DashboardLayout({ active, children, fullWidth = false })
         messages: data.messages || [],
         updatedAt: serverTimestamp(),
         ...(data.recipientId ? { recipientId: data.recipientId } : {}),
+        ...spaceMark(org?.id),
       });
       navigate(`/chat?c=${newRef.id}`);
     } catch (e) { console.error(e); }
@@ -154,10 +156,10 @@ export default function DashboardLayout({ active, children, fullWidth = false })
 
     const q = query(collection(db, 'users', user.uid, 'conversations'), orderBy('updatedAt', 'desc'), limit(50));
     const unsub = onSnapshot(q, snap => {
-      setConversations(snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(c => c.title && !c.id.startsWith('_guidance')));
+      setConversations(snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(c => c.title && !c.id.startsWith('_guidance') && inSpace(org?.id)(c)));
     }, err => { console.error('conversations onSnapshot error:', err); });
     return unsub;
-  }, [user]);
+  }, [user, org?.id]);
 
   const isChatActive = active === 'chat';
   const isNewOrUnknownChat = !activeConvId || activeConvId.startsWith('new_') || !conversations.some(c => c.id === activeConvId);

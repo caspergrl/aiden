@@ -26,7 +26,7 @@ function RoleBadge({ role }) {
 export default function JoinOrg() {
   const [params]   = useSearchParams();
   const navigate   = useNavigate();
-  const { user, profile, setOrg, setOrgRole, setProfile } = useAuth();
+  const { user, profile, org, loading: accountLoading, setOrg, setOrgRole, setProfile } = useAuth();
 
   const inviteId = params.get('invite');
 
@@ -35,6 +35,7 @@ export default function JoinOrg() {
   const [error,    setError]    = useState('');
   const [accepting, setAccepting] = useState(false);
   const [accepted, setAccepted]  = useState(false);
+  const [acceptedOrgId, setAcceptedOrgId] = useState(null);
 
   useEffect(() => {
     if (!inviteId) { setError('Invalid invite link.'); setLoading(false); return; }
@@ -42,7 +43,7 @@ export default function JoinOrg() {
       if (!snap.exists()) { setError('This invite link is invalid or has expired.'); }
       else {
         const d = snap.data();
-        if (d.status === 'accepted') { setError('This invitation has already been accepted.'); }
+        if (d.status === 'accepted') { setAcceptedOrgId(d.orgId); setError('This invitation has already been accepted.'); }
         else if (d.status === 'cancelled') { setError('This invitation has been cancelled.'); }
         else setInvite({ id: snap.id, ...d });
       }
@@ -52,12 +53,17 @@ export default function JoinOrg() {
 
   // If the user is already logged in with the right email, auto-accept
   useEffect(() => {
+    // Signing in accepts a waiting invite by itself, so they may already be in
+    if (org && org.id === (invite?.orgId || acceptedOrgId)) {
+      if (!accepting && !accepted) navigate('/home', { replace: true });
+      return;
+    }
     if (!invite || !user || accepting || accepted) return;
     if (user.email?.toLowerCase() === invite.email?.toLowerCase()) {
       acceptInvite();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [invite, user]);
+  }, [invite, user, org, acceptedOrgId]);
 
   async function acceptInvite() {
     if (!user || !invite) return;
@@ -97,11 +103,11 @@ export default function JoinOrg() {
           <Link to="/"><Logo width={80} /></Link>
         </div>
 
-        {loading && (
+        {(loading || accountLoading) && (
           <p style={{ fontSize: 14, color: C.muted }}>Loading invitation…</p>
         )}
 
-        {!loading && error && (
+        {!loading && !accountLoading && error && (
           <>
             <p style={{ fontFamily: serif, fontSize: 22, color: C.text, marginBottom: 10 }}>Invitation unavailable</p>
             <p style={{ fontSize: 14, color: C.muted, lineHeight: 1.65, marginBottom: 24 }}>{error}</p>
@@ -111,7 +117,7 @@ export default function JoinOrg() {
           </>
         )}
 
-        {!loading && !error && invite && (
+        {!loading && !accountLoading && !error && invite && (
           <>
             {accepted ? (
               <>

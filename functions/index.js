@@ -451,6 +451,15 @@ exports.businessBetaAccess = functions.https.onCall(async (data, context) => {
   return { allowed: allowed.includes(String(context.auth.token.email || '').toLowerCase()) };
 });
 
+// The organization this person is working in, or null for a personal account.
+// Decided by the member document, never by the (user-writable) profile alone.
+async function currentOrgId(uid, profile) {
+  const orgId = profile?.orgId;
+  if (typeof orgId !== 'string' || !orgId || orgId.includes('/')) return null;
+  const member = await admin.firestore().doc(`organizations/${orgId}/members/${uid}`).get();
+  return member.exists ? orgId : null;
+}
+
 // ── Ask Aiden (Claude-powered chat) ───────────────────────────────────────────
 exports.askAiden = functions
   .runWith({ secrets: ['ANTHROPIC_API_KEY'] })
@@ -461,14 +470,27 @@ exports.askAiden = functions
     const { messages = [], conversationId = 'askaiden', skipSave = false, toolConfirmation = null, scopedRecipientId = null } = data;
 
     // Load user context from Firestore
-    const [userDoc, recSnap, apptSnap, docSnap, chgSnap, logSnap, medSnap] = await Promise.all([
-      admin.firestore().doc(`users/${uid}`).get(),
-      admin.firestore().collection(`users/${uid}/recipients`).get(),
-      admin.firestore().collection(`users/${uid}/appointments`).get(),
-      admin.firestore().collection(`users/${uid}/doctors`).get(),
-      admin.firestore().collection(`users/${uid}/careChanges`).limit(50).get(),
-      admin.firestore().collection(`users/${uid}/logistics`).get(),
-      admin.firestore().collection(`users/${uid}/medications`).get(),
+    // Someone using a business account must never have their own family's records
+    // brought into it, so nothing personal is read for them. The organization's
+    // records aren't shared with the AI either.
+    const userDoc = await admin.firestore().doc(`users/${uid}`).get();
+    const orgId   = await currentOrgId(uid, userDoc.data());
+    const convRef = admin.firestore().doc(`users/${uid}/conversations/${conversationId}`);
+    if (!skipSave) {
+      const conv = await convRef.get();
+      if (conv.exists && (conv.data().orgId || null) !== orgId) {
+        throw new functions.https.HttpsError('failed-precondition', 'This chat belongs to your other account. Please start a new one.');
+      }
+    }
+    const read = async ref => (orgId ? { docs: [] } : ref.get());
+    const mine = name => admin.firestore().collection(`users/${uid}/${name}`);
+    const [recSnap, apptSnap, docSnap, chgSnap, logSnap, medSnap] = await Promise.all([
+      read(mine('recipients')),
+      read(mine('appointments')),
+      read(mine('doctors')),
+      read(mine('careChanges').limit(50)),
+      read(mine('logistics')),
+      read(mine('medications')),
     ]);
 
     const userProfile  = userDoc.data() || {};
@@ -476,15 +498,15 @@ exports.askAiden = functions
     const appointments = apptSnap.docs.map(d => ({ id: d.id, ...d.data() }));
     const doctors      = docSnap.docs.map(d => ({ id: d.id, ...d.data() }));
     const careChanges  = chgSnap.docs.map(d => ({ id: d.id, ...d.data() }));
-    const logistics    = logSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+    const logistics    = logSnap.docs.map(d => ({ id: d.id, ...d.data() })).filter(l => !l.orgId); // not ones from a past business
     const medications  = medSnap.docs.map(d => ({ id: d.id, ...d.data() }));
 
     // Load uploaded document metadata from Storage (non-blocking)
     let uploadedDocs = [];
-    try {
+    if (!orgId) try {
       const bucket = admin.storage().bucket();
       const [files] = await bucket.getFiles({ prefix: `users/${uid}/documents/` });
-      uploadedDocs = files.map(f => ({
+      uploadedDocs = files.filter(f => !f.metadata.metadata?.orgId).map(f => ({
         originalName: f.metadata.metadata?.originalName || f.name.split('/').pop(),
         recipientId: f.metadata.metadata?.recipientId || null,
         docType: f.metadata.metadata?.docType || null,
@@ -509,7 +531,9 @@ exports.askAiden = functions
     const scopedRecipient = scopedRecipientId ? recipients.find(r => r.id === scopedRecipientId) : null;
     const profileRecipients = scopedRecipient ? [scopedRecipient] : recipients;
 
-    const recipientContext = recipients.length === 0
+    const recipientContext = orgId
+      ? 'This person is using a business account. You cannot see any resident or client records here. If a question depends on someone\'s details, say so and ask for what you need.'
+      : recipients.length === 0
       ? 'No care recipients have been added yet.'
       : profileRecipients.map(r => {
           // Care team members can be shared: recipientIds[] / sharedWithAll, with
@@ -748,7 +772,6 @@ For aging adults, this means being familiar with:
       const ackText = ackResponse.content.find(b => b.type === 'text')?.text || (cancelled ? 'Got it, cancelled.' : 'Done!');
 
       if (!skipSave) {
-        const convRef = admin.firestore().doc(`users/${uid}/conversations/${conversationId}`);
         const summary = toolConfirmation.summary || toolUseBlock.name.replace(/_/g, ' ');
         const confirmMsg = cancelled
           ? `↩ Cancelled: ${summary}`
@@ -756,6 +779,7 @@ For aging adults, this means being familiar with:
         await convRef.set({
           messages: [...messages, { role: 'assistant', text: confirmMsg, ts: Date.now() }, { role: 'assistant', text: ackText, ts: Date.now() }],
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          ...(orgId ? { orgId } : {}),
         }, { merge: true });
       }
 
@@ -790,7 +814,8 @@ For aging adults, this means being familiar with:
       max_tokens: 2048,
       system: activeSystemPrompt,
       messages: claudeMessages,
-      tools: CHAT_TOOLS,
+      // The others need a care recipient, and none are known in a business account
+      tools: orgId ? CHAT_TOOLS.filter(t => t.name === 'create_logistic_item') : CHAT_TOOLS,
     });
 
     // ── Tool call requested ───────────────────────────────────────────────────
@@ -801,10 +826,10 @@ For aging adults, this means being familiar with:
 
       // Save conversation up to the user message (tool call completes on confirm)
       if (!skipSave) {
-        const convRef = admin.firestore().doc(`users/${uid}/conversations/${conversationId}`);
         await convRef.set({
           messages,
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          ...(orgId ? { orgId } : {}),
         }, { merge: true });
       }
 
@@ -824,7 +849,6 @@ For aging adults, this means being familiar with:
 
     // Save conversation to Firestore unless caller opts out (e.g. one-off guidance calls)
     if (!skipSave) {
-      const convRef = admin.firestore().doc(`users/${uid}/conversations/${conversationId}`);
       const updatedMessages = [
         ...messages,
         { role: 'assistant', text: assistantText, ts: Date.now() },
@@ -832,6 +856,7 @@ For aging adults, this means being familiar with:
       await convRef.set({
         messages: updatedMessages,
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        ...(orgId ? { orgId } : {}),
       }, { merge: true });
     }
 

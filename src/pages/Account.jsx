@@ -114,11 +114,11 @@ export default function Account() {
     window.history.replaceState({}, '', window.location.pathname);
     (async () => {
       try {
-        const tokens = await exchangeGCalCode(code);
+        const tokens = await exchangeGCalCode(code, user.uid);
         if (tokens.access_token) {
           const email = await fetchGCalUserEmail(tokens.access_token);
           const key   = email ? gcalTokenKey(email) : 'gcal_unknown';
-          await saveTokens(key, { accessToken: tokens.access_token, refreshToken: tokens.refresh_token || null, expiresAt: Date.now() + (tokens.expires_in || 3600) * 1000 });
+          await saveTokens(user.uid, key, { accessToken: tokens.access_token, refreshToken: tokens.refresh_token || null, expiresAt: Date.now() + (tokens.expires_in || 3600) * 1000 });
           await setDoc(doc(db, 'users', user.uid, 'connections', 'status'), { googleCalendars: { [key]: { email: email || '', connectedAt: Date.now() } } }, { merge: true });
         }
       } catch (e) { console.error('GCal exchange error:', e); }
@@ -134,11 +134,11 @@ export default function Account() {
     window.history.replaceState({}, '', window.location.pathname);
     (async () => {
       try {
-        const tokens = await exchangeEpicCode(code);
+        const tokens = await exchangeEpicCode(code, user.uid);
         if (tokens.access_token) {
           const patientId = tokens.patient || '';
           const key       = epicAccountKey(patientId);
-          await saveTokens(key, { accessToken: tokens.access_token, refreshToken: tokens.refresh_token || null, expiresAt: Date.now() + (tokens.expires_in || 3600) * 1000, patientId });
+          await saveTokens(user.uid, key, { accessToken: tokens.access_token, refreshToken: tokens.refresh_token || null, expiresAt: Date.now() + (tokens.expires_in || 3600) * 1000, patientId });
           const profile   = await fetchEpicPatientProfile(EPIC_FHIR_R4, tokens.access_token, patientId);
           await setDoc(doc(db, 'users', user.uid, 'connections', 'status'), { epicAccounts: { [key]: { connectedAt: Date.now(), patientId, ...profile } } }, { merge: true });
         }

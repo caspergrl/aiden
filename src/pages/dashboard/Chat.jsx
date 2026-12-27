@@ -7,6 +7,7 @@ import { ref as storageRef, uploadBytes } from 'firebase/storage';
 import { storage } from '../../firebase';
 import { C, serif } from '../../theme';
 import { SUGGESTIONS } from '../../data';
+import { inSpace, spaceMark } from '../../space';
 import { useAuth } from '../../App';
 import { checkEmergency } from '../../lib/emergencyCheck';
 import EmergencyBanner from '../../components/chat/EmergencyBanner';
@@ -134,8 +135,8 @@ function makeConvId() {
 }
 
 export default function Chat({ conversationId: propConvId, onNewChat, services }) {
-  const { user, profile } = useAuth();
-  const [convId]          = useState(() => propConvId || makeConvId());
+  const { user, profile, org } = useAuth();
+  const [convId, setConvId] = useState(() => propConvId || makeConvId());
   const [messages, setMessages] = useState(null);
   const [input, setInput]       = useState('');
   const [waiting, setWaiting]   = useState(false);
@@ -153,14 +154,23 @@ export default function Chat({ conversationId: propConvId, onNewChat, services }
   // Whether the conversation has had its first user message (locks recipient)
   const hasMessagedRef = useRef(false);
 
+  // Aiden's suggestions may only be saved about someone in this account
+  function checkRecipient(args) {
+    if (services.recipients.some(r => r.id === args.recipientId)) return args;
+    throw new Error('Suggested record names nobody in this account');
+  }
+
   // Maps tool names to service functions
   const serviceMap = services ? {
-    create_appointment:     (args) => services.addAppointment(args),
+    create_appointment:     async (args) => services.addAppointment(checkRecipient(args)),
     update_appointment:     ({ appointmentId, ...rest }) => services.updateAppointment(appointmentId, rest),
-    create_logistic_item:   (args) => services.addLogistic({ ...args, completed: false }),
+    create_logistic_item:   async ({ recipientId, ...args }) => services.addLogistic({
+      ...args, completed: false,
+      ...(services.recipients.some(r => r.id === recipientId) ? { recipientId } : {}),
+    }),
     complete_logistic_item: ({ logisticId }) => services.updateLogistic(logisticId, { completed: true }),
-    create_care_change:     (args) => services.addChange(args),
-    add_doctor:             ({ recipientId, ...rest }) => services.addDoctor({ role: 'Doctor', ...rest, ...sharingFields(false, [recipientId]) }),
+    create_care_change:     async (args) => services.addChange(checkRecipient(args)),
+    add_doctor:             async ({ recipientId, ...rest }) => checkRecipient({ recipientId }) && services.addDoctor({ role: 'Doctor', ...rest, ...sharingFields(false, [recipientId]) }),
   } : {};
 
   const firstName = profile?.name?.split(' ')[0] || '';
@@ -172,6 +182,8 @@ export default function Chat({ conversationId: propConvId, onNewChat, services }
     const db = getFirestore();
     getDoc(doc(db, 'users', user.uid, 'conversations', convId))
       .then(snap => {
+        // A chat from this login's other side (personal or business): start a new one
+        if (snap.exists() && !inSpace(org?.id)(snap.data())) { setConvId(makeConvId()); return; }
         if (snap.exists() && snap.data().messages?.length) {
           if (snap.data().title) titledRef.current = true;
           if (snap.data().recipientId) {
@@ -245,7 +257,7 @@ export default function Chat({ conversationId: propConvId, onNewChat, services }
           const sRef = storageRef(storage, path);
           await uploadBytes(sRef, currentAttachment, {
             contentType: currentAttachment.type || 'application/octet-stream',
-            customMetadata: { originalName: currentAttachment.name, recipientId: recipientId || '', docType: 'Other' },
+            customMetadata: { originalName: currentAttachment.name, recipientId: recipientId || '', docType: 'Other', ...spaceMark(org?.id) },
           });
           const mention = `I've uploaded **${currentAttachment.name}** as a reference document.`;
           text = text ? `${text}\n\n${mention}` : mention;
@@ -286,6 +298,7 @@ export default function Chat({ conversationId: propConvId, onNewChat, services }
       setDoc(doc(db, 'users', user.uid, 'conversations', convId), {
         title,
         ...(recipientId ? { recipientId } : {}),
+        ...spaceMark(org?.id),
       }, { merge: true }).catch(() => {});
     }
 

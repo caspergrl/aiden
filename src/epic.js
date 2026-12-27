@@ -47,10 +47,11 @@ async function pkceChallenge(verifier) {
     .replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
 }
 
-export async function startEpicOAuth() {
+export async function startEpicOAuth(uid) {
   const verifier  = pkceGenerateVerifier();
   const challenge = await pkceChallenge(verifier);
   sessionStorage.setItem('epic_verifier', verifier);
+  sessionStorage.setItem('epic_uid', uid);
   // Build the query string manually so forward slashes in scope values are not percent-encoded
   const params = new URLSearchParams({
     client_id:             epicClientId(),
@@ -65,9 +66,13 @@ export async function startEpicOAuth() {
   window.location.href = `${EPIC_AUTH_URL}?${params}&scope=${scopeParam}`;
 }
 
-export async function exchangeEpicCode(code) {
+export async function exchangeEpicCode(code, uid) {
+  const startedBy = sessionStorage.getItem('epic_uid');
+  sessionStorage.removeItem('epic_uid');
   const verifier = sessionStorage.getItem('epic_verifier') || '';
   sessionStorage.removeItem('epic_verifier');
+  // Someone else signed in while the first person was connecting
+  if (startedBy !== uid) throw new Error('This connection was started by a different login');
   const resp = await fetch(EPIC_TOKEN_URL, {
     method:  'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
