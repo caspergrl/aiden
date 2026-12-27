@@ -89,7 +89,9 @@ service cloud.firestore {
       // Ownership can't be reassigned through a plain update
       allow update: if isOrgAdminOf(orgId)
         && request.resource.data.ownerId == resource.data.ownerId;
-      allow delete: if isMember() && get(memberDoc(orgId)).data.role == 'owner';
+      // Only the server dissolves an organization (dissolveOrganization), because
+      // it must delete every record and file inside too
+      allow delete: if false;
 
       // Shared care data: recipients, appointments, doctors, careChanges,
       // handoffNotes, shiftCompletions. All members can read; viewers cannot write.
@@ -175,10 +177,9 @@ service cloud.firestore {
           && resource.data.role != 'owner'
           && request.resource.data.role != 'owner';
         // Admins remove non-owner members; a member can remove themselves (leave
-        // org). The owner only goes when the whole organization is dissolved.
-        allow delete: if (resource.data.role != 'owner' && (isOrgAdminOf(orgId) || (isSelf() && active())))
-          || (isOrgOwnerOf(orgId)
-              && !existsAfter(/databases/$(database)/documents/organizations/$(orgId)));
+        // org). The owner can only hand over or dissolve, both done on the server.
+        allow delete: if resource.data.role != 'owner'
+          && (isOrgAdminOf(orgId) || (isSelf() && active()));
       }
     }
 
