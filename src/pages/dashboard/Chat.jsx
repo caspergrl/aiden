@@ -320,7 +320,7 @@ export default function Chat({ conversationId: propConvId, onNewChat, services }
       }
     } catch (e) {
       console.error('askAiden error:', e);
-      setError('Something went wrong. Please try again.');
+      setError(e?.code === 'functions/failed-precondition' ? e.message : 'Something went wrong. Please try again.');
       setMessages(prev => prev.filter(m => m !== userMsg));
       setInput(text);
     } finally {
@@ -413,7 +413,7 @@ export default function Chat({ conversationId: propConvId, onNewChat, services }
           <h2 style={{ fontFamily: serif, fontSize: 18, fontWeight: 600, color: C.text }}>Ask Aiden</h2>
           <p style={{ fontSize: 12, color: C.muted }}>Your AI caregiving assistant</p>
           {org && orgRole !== 'owner' && (
-            <p style={{ fontSize: 13, color: C.text, marginTop: 4 }}>Your organization's owner can see this chat.</p>
+            <p style={{ fontSize: 13, color: C.text, marginTop: 4 }}>Your organization's owner can see this chat, and it can't be deleted.</p>
           )}
         </div>
         {services?.recipients?.length > 0 && (

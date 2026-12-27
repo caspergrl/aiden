@@ -126,8 +126,12 @@ service cloud.firestore {
         allow list: if isMember() && (isMine() || isOrgOwnerOf(orgId));
         allow create: if isMember() && request.resource.data.createdBy == request.auth.uid;
         // Owners can read a chat but never change what was said
-        allow update: if isMember() && isMine() && staysTheirs();
-        allow delete: if isMember() && isMine();
+        // and staff can only change labels: messages are written by the server.
+        allow update: if isMember() && isMine() && staysTheirs()
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['title', 'feedback', 'recipientId', 'createdByName', 'updatedAt']);
+        // Work chats are kept: only the owner can delete one, and only their own
+        allow delete: if isMine() && isOrgOwnerOf(orgId);
       }
 
       // Activity log: all members can read; any member can append their own events.

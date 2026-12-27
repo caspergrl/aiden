@@ -492,6 +492,15 @@ exports.askAiden = functions
       if (conv.exists && (orgId ? conv.get('createdBy') !== uid : !!conv.get('orgId'))) {
         throw new functions.https.HttpsError('failed-precondition', 'This chat belongs to your other account. Please start a new one.');
       }
+      // Work chats are a record the owner can rely on: what someone already
+      // asked can be added to, never dropped or reworded.
+      if (orgId && conv.exists) {
+        const asked = list => (Array.isArray(list) ? list : []).filter(m => m?.role === 'user').map(m => m.text);
+        const now = asked(messages);
+        if (asked(conv.get('messages')).some((text, i) => text !== now[i])) {
+          throw new functions.https.HttpsError('failed-precondition', 'This chat has changed since you opened it. Please refresh the page and try again.');
+        }
+      }
     }
     const read = async ref => (orgId ? { docs: [] } : ref.get());
     const mine = name => admin.firestore().collection(`users/${uid}/${name}`);
