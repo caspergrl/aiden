@@ -11,6 +11,8 @@ import { AddRecipientModal } from './Care';
 import NoResidents from '../../components/NoResidents';
 import ImportRecipientsModal from './ImportRecipientsModal';
 import { RecipientSearch, NoSearchResults, matchesRecipient } from '../../components/RecipientSearch';
+import { CareLevelFilter } from '../../components/CareLevels';
+import { hasCareLevel } from '../../careLevels';
 import { useAuth } from '../../App';
 
 function todayStr() {
@@ -179,8 +181,9 @@ export default function Home({ recipients, appointments, logistics, onNavigate, 
   // Fall back to all if none are assigned yet
   const displayRecipients = (myRecipients.length > 0 || !isCaregiverOrBelow) ? myRecipients : recipients;
   const [searchQuery, setSearchQuery] = useState('');
+  const [careLevels, setCareLevels] = useState([]);
   const shownRecipients = noResidents ? displayRecipients
-    : displayRecipients.filter(r => matchesRecipient(r, searchQuery, org ? doctors : []));
+    : displayRecipients.filter(r => hasCareLevel(r, careLevels) && matchesRecipient(r, searchQuery, org ? doctors : []));
 
   function handleAction(type, recipient) {
     if (type === 'guidance') { onNavigate('chat'); return; }
@@ -239,7 +242,8 @@ export default function Home({ recipients, appointments, logistics, onNavigate, 
           /></div>
         )}
         {!noResidents && <RecipientSearch value={searchQuery} onChange={setSearchQuery} business={!!org} />}
-        {searchQuery.trim() && shownRecipients.length === 0 && <NoSearchResults query={searchQuery} business={!!org} />}
+        {org && !noResidents && <CareLevelFilter residents={displayRecipients} selected={careLevels} onChange={setCareLevels} />}
+        {(searchQuery.trim() || careLevels.length > 0) && shownRecipients.length === 0 && <NoSearchResults query={searchQuery} business={!!org} careLevels={careLevels} />}
         {shownRecipients.length > 0 && (
           <div style={{ display: 'grid', gridTemplateColumns: shownRecipients.length === 1 && displayRecipients.length === 1 ? '1fr' : 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))', gap: 16 }}>
             {shownRecipients.map(r => (

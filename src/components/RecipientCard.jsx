@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { CalendarDays, Plus, Pencil, Pill, FileText, CalendarPlus, UserPlus, Activity, MessageSquare, Users } from 'lucide-react';
 import { C, card } from '../theme';
+import { CareLevelTags } from './CareLevels';
 import { SAMPLE_BADGE_STYLE } from '../sampleData';
 
 export function rColor(id, recipients) {
@@ -91,6 +92,7 @@ export default function RecipientCard({ r, recipients, appointments, logistics, 
           </div>
           <p style={{ fontSize: 13, color: C.muted, marginTop: 2 }}>{r.name}</p>
           {(calcAge(r.birthdate) ?? r.age) ? <p style={{ fontSize: 12, color: col, fontWeight: 600, marginTop: 2 }}>Age {calcAge(r.birthdate) ?? r.age}</p> : null}
+          {r.careLevels?.length > 0 && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}><CareLevelTags levels={r.careLevels} /></div>}
           {/* Assigned caregivers */}
           {assignedMembers.length > 0 && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 6, flexWrap: 'wrap' }}>

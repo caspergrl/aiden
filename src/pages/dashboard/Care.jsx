@@ -2,6 +2,9 @@ import { useState, useRef, useEffect, useId } from 'react';
 import { Link } from 'react-router-dom';
 import ImportRecipientsModal from './ImportRecipientsModal';
 import { RecipientSearch, NoSearchResults, matchesRecipient } from '../../components/RecipientSearch';
+import ChoiceChips from '../../components/ChoiceChips';
+import { CareLevelFilter, CareLevelTags } from '../../components/CareLevels';
+import { CARE_LEVELS, hasCareLevel } from '../../careLevels';
 import NoResidents from '../../components/NoResidents';
 import AddedBy from '../../components/AddedBy';
 import { Dialog } from '@base-ui-components/react/dialog';
@@ -616,22 +619,6 @@ function EmergencyContactFields({ contacts, onChange, errors }) {
 }
 const textButton = { alignSelf: 'flex-start', display: 'flex', alignItems: 'center', gap: 6, background: 'none', border: 'none', padding: '4px 0', fontSize: 13, fontWeight: 600, color: C.roseDark, cursor: 'pointer' };
 
-function ChoiceChips({ label, options, selected, onChange }) {
-  return (
-    <div role="group" aria-label={label} style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-      {options.map(([value, text]) => {
-        const on = selected.includes(value);
-        return (
-          <button key={value} type="button" aria-pressed={on} onClick={() => onChange(on ? selected.filter(x => x !== value) : [...selected, value])}
-            style={{ display: 'flex', alignItems: 'center', gap: 6, background: on ? C.roseLight : '#fff', border: `1px solid ${on ? C.roseDark : C.border}`, borderRadius: 20, padding: '7px 14px', fontSize: 13, fontWeight: 600, color: on ? C.roseDark : C.text, cursor: 'pointer' }}>
-            {on && <Check size={13} />}{text}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
 function InsurancePicker({ selected, onChange }) {
   const [custom, setCustom] = useState('');
   const other = selected.filter(p => !INSURANCE_INFO[p]);
@@ -682,6 +669,11 @@ function RecipientForm({ values, onChange, errors = {}, adding = null }) {
           )}
         </div>
       )}
+      {org && (
+        <div>{lbl('Care level (choose all that apply)')}
+          <ChoiceChips label="Care level" selected={values.careLevels} onChange={v => onChange('careLevels', v)} options={CARE_LEVELS.map(l => [l.id, l.label])} />
+        </div>
+      )}
       <section aria-labelledby="recipient-info-title" style={{ borderRadius: 14, padding: 16, boxShadow: cardOutline(), display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
           <h3 id="recipient-info-title" style={{ fontSize: 14, fontWeight: 700, color: C.text, margin: 0 }}>Recipient information</h3>
@@ -722,7 +714,7 @@ function RecipientForm({ values, onChange, errors = {}, adding = null }) {
 // onAdd(record, { physician, photo }) resolves to the new id, or false if it wasn't saved
 export function AddRecipientModal({ onClose, onAdd, doctors = [], orgMembers = [], orgRole = null }) {
   const { org } = useAuth();
-  const [form, setForm] = useState({ name: '', nickname: '', birthdate: '', relationship: '', room: '', physician: '', email: '', phone: '', street: '', city: '', state: '', zip: '', emergencyContacts: [{ ...BLANK_CONTACT }], conditions: [], allergies: [], insurancePlans: [], assignedTo: [], notes: '' });
+  const [form, setForm] = useState({ name: '', nickname: '', birthdate: '', relationship: '', room: '', careLevels: [], physician: '', email: '', phone: '', street: '', city: '', state: '', zip: '', emergencyContacts: [{ ...BLANK_CONTACT }], conditions: [], allergies: [], insurancePlans: [], assignedTo: [], notes: '' });
   const [photo, setPhoto] = useState(null); // { file, preview }
   const [photoProblem, setPhotoProblem] = useState('');
   const [saving, setSaving] = useState(false);
@@ -752,7 +744,7 @@ export function AddRecipientModal({ onClose, onAdd, doctors = [], orgMembers = [
       name: form.name.trim(), nickname: form.nickname.trim() || form.name.trim().split(' ')[0], birthdate: form.birthdate,
       relationship: form.relationship.trim() || (org ? 'Resident' : 'Family'), email: form.email.trim(), phone: form.phone.trim(), ...addressRecord(form),
       photo: null, conditions: form.conditions, allergies: form.allergies, insurancePlans: form.insurancePlans, notes: form.notes.trim(), importantNumbers: [],
-      ...(room && { room }), ...(contacts.length && { emergencyContacts: contacts }), ...(form.assignedTo.length && { assignedTo: form.assignedTo }),
+      ...(room && { room }), ...(form.careLevels.length && { careLevels: form.careLevels }), ...(contacts.length && { emergencyContacts: contacts }), ...(form.assignedTo.length && { assignedTo: form.assignedTo }),
     }, { physician: form.physician, photo: photo?.file || null });
     if (saved) { onClose(); return; }
     setSaving(false);
@@ -777,6 +769,7 @@ function EditRecipientModal({ recipient, onClose, onSave, onDelete }) {
     relationship: recipient.relationship, email: recipient.email || '', phone: recipient.phone || '',
     ...addressParts(recipient),
     room: recipient.room || '',
+    careLevels: recipient.careLevels || [],
     emergencyContacts: recipient.emergencyContacts?.length ? recipient.emergencyContacts : [{ ...BLANK_CONTACT }],
     conditions: [...recipient.conditions],
     allergies: [...(recipient.allergies || [])],
@@ -810,7 +803,7 @@ function EditRecipientModal({ recipient, onClose, onSave, onDelete }) {
 
   function handleSave() {
     if (!check()) return;
-    onSave({ ...recipient, name: form.name.trim(), nickname: form.nickname.trim() || form.name.split(' ')[0], birthdate: form.birthdate, relationship: form.relationship.trim() || (org ? 'Resident' : 'Family'), email: form.email.trim(), phone: form.phone.trim(), ...addressRecord(form), conditions: form.conditions, allergies: form.allergies, notes: form.notes.trim(), photo: form.photo, room: form.room.trim(), emergencyContacts: cleanContacts(form.emergencyContacts) });
+    onSave({ ...recipient, name: form.name.trim(), nickname: form.nickname.trim() || form.name.split(' ')[0], birthdate: form.birthdate, relationship: form.relationship.trim() || (org ? 'Resident' : 'Family'), email: form.email.trim(), phone: form.phone.trim(), ...addressRecord(form), conditions: form.conditions, allergies: form.allergies, notes: form.notes.trim(), photo: form.photo, room: form.room.trim(), ...(org && { careLevels: form.careLevels }), emergencyContacts: cleanContacts(form.emergencyContacts) });
     onClose();
   }
   return (
@@ -1905,6 +1898,7 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
               </p>
             )}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+              {orgRole && <CareLevelTags levels={r.careLevels} />}
               {(r.insurancePlans || []).map(p => {
                 const info = INSURANCE_INFO[p];
                 return info
@@ -2567,8 +2561,10 @@ export default function Care({
   // A new facility may only have the sample person: still offer the upload first
   const noResidents = !!org && recipients.every(r => r.isSample);
   const showSearch = org ? !noResidents : recipients.length >= 2;
-  const shownRecipients = recipients
-    .filter(r => !myRecipientsOnly || (r.assignedTo || []).includes(user?.uid))
+  const [careLevels, setCareLevels] = useState([]);
+  const listRecipients = recipients.filter(r => !myRecipientsOnly || (r.assignedTo || []).includes(user?.uid));
+  const shownRecipients = listRecipients
+    .filter(r => !org || !showSearch || hasCareLevel(r, careLevels))
     .filter(r => !showSearch || matchesRecipient(r, searchQuery, org ? doctors : []));
 
   const currentSelected = selected ? recipients.find(r => r.id === selected.id) ?? null : null;
@@ -2774,7 +2770,8 @@ export default function Care({
       )) : (
         <>
           {showSearch && <RecipientSearch value={searchQuery} onChange={setSearchQuery} business={!!org} />}
-          {searchQuery.trim() && shownRecipients.length === 0 && <NoSearchResults query={searchQuery} business={!!org} />}
+          {org && showSearch && <CareLevelFilter residents={listRecipients} selected={careLevels} onChange={setCareLevels} />}
+          {(searchQuery.trim() || careLevels.length > 0) && shownRecipients.length === 0 && <NoSearchResults query={searchQuery} business={!!org} careLevels={careLevels} />}
           {viewMode === 'list' ? (
             /* ── List view ── */
             shownRecipients.map(r => {
@@ -2790,6 +2787,7 @@ export default function Care({
                       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 10px', marginBottom: 4 }}>
                         <span style={{ fontSize: 17, fontWeight: 800, color: C.text }}>{r.name}</span>
                         <span style={{ fontSize: 11, color: C.muted, background: C.bgWarm, borderRadius: 10, padding: '2px 8px', fontWeight: 600 }}>{r.relationship}</span>
+                        {org && <CareLevelTags levels={r.careLevels} />}
                         {r.isSample && <span style={SAMPLE_BADGE_STYLE}>Sample</span>}
                       </div>
                       <p style={{ fontSize: 13, color: C.muted, marginBottom: 10 }}>
@@ -2833,9 +2831,10 @@ export default function Care({
                           <span style={{ fontSize: 15, fontWeight: 800, color: C.text }}>{r.name}</span>
                           {r.isSample && <span style={SAMPLE_BADGE_STYLE}>Sample</span>}
                         </div>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, marginBottom: 8 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
                           <span style={{ fontSize: 11, color: C.muted, background: C.bgWarm, borderRadius: 10, padding: '2px 8px', fontWeight: 600 }}>{r.relationship}</span>
                           {age != null && <span style={{ fontSize: 11, color: C.muted }}>Age {age}</span>}
+                          {org && <CareLevelTags levels={r.careLevels} />}
                         </div>
                         {r.conditions.length > 0 && (
                           <p style={{ fontSize: 12, color: C.muted, marginBottom: 10, lineHeight: 1.4 }}>

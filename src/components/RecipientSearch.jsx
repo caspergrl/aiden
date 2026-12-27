@@ -1,6 +1,7 @@
 import { Search, X } from 'lucide-react';
 import { C } from '../theme';
 import { memberAppliesTo } from '../careTeam';
+import { careLevelLabels } from '../careLevels';
 
 /**
  * True when every word typed is found somewhere in the person's details, so
@@ -12,7 +13,7 @@ export function matchesRecipient(r, query, doctors = []) {
   if (!words.length) return true;
   const text = [
     r.name, r.nickname, r.relationship === 'Resident' ? '' : r.relationship,
-    r.room && `room ${r.room}`, r.city, r.state, ...(r.conditions || []),
+    r.room && `room ${r.room}`, r.city, r.state, ...(r.conditions || []), ...careLevelLabels(r.careLevels),
     ...doctors.filter(d => memberAppliesTo(d, r.id)).map(d => d.name),
   ].filter(Boolean).join('\n').toLowerCase();
   return words.every(w => text.includes(w));
@@ -36,12 +37,18 @@ export function RecipientSearch({ value, onChange, business }) {
   );
 }
 
-export function NoSearchResults({ query, business }) {
+export function NoSearchResults({ query, business, careLevels = [] }) {
+  const q = query.trim();
+  const levels = careLevelLabels(careLevels).join(' or ');
+  const title = !q ? `No residents marked ${levels}` : `No results for "${q}"${levels ? ` in ${levels}` : ''}`;
+  const hint = !q ? 'To set a care level, open a resident and choose Edit profile.'
+    : levels ? 'Try clearing the care level filter.'
+    : business ? 'Try a name, room, condition, or physician.' : 'Try a name, condition, or relationship.';
   return (
     <div role="status" style={{ textAlign: 'center', padding: '48px 0', color: C.muted }}>
       <Search size={28} color={C.border} style={{ marginBottom: 12 }} />
-      <p style={{ fontSize: 15, fontWeight: 700, color: C.text, marginBottom: 6 }}>No results for "{query.trim()}"</p>
-      <p style={{ fontSize: 13 }}>{business ? 'Try a name, room, condition, or physician.' : 'Try a name, condition, or relationship.'}</p>
+      <p style={{ fontSize: 15, fontWeight: 700, color: C.text, marginBottom: 6 }}>{title}</p>
+      <p style={{ fontSize: 13 }}>{hint}</p>
     </div>
   );
 }

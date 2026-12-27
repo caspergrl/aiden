@@ -2,6 +2,7 @@ import { useState, useRef, useCallback } from 'react';
 import Papa from 'papaparse';
 import { X, Upload, ChevronRight, ChevronLeft, Check, AlertCircle, Users, RefreshCw } from 'lucide-react';
 import { C, serif } from '../../theme';
+import { careLevelLabels, parseCareLevels } from '../../careLevels';
 import { physicianName, hasPhysician } from '../../physicians';
 
 // ── Our target fields ─────────────────────────────────────────────────────────
@@ -10,6 +11,7 @@ const FIELDS = [
   { key: 'nickname',      label: 'Preferred name / nickname' },
   { key: 'dob',           label: 'Date of birth (used to tell same-name residents apart)' },
   { key: 'room',          label: 'Room / unit number' },
+  { key: 'careLevels',    label: 'Care level (Independent, Assisted, Memory, Skilled Nursing)' },
   { key: 'conditions',    label: 'Conditions (comma-separated)' },
   { key: 'allergies',     label: 'Allergies (comma-separated)' },
   { key: 'physician',     label: 'Primary physician (added to the care team)' },
@@ -25,6 +27,7 @@ const ALIASES = {
   nickname:       ['nickname','preferred name','preferred','goes by','known as'],
   dob:            ['dob','date of birth','birth date','birthday','born'],
   room:           ['room','room number','unit','room/unit','room no','bed','room #'],
+  careLevels:     ['care level','care levels','level of care','levels of care','care type','type of care','level','service level','care setting','living type'],
   conditions:     ['conditions','diagnosis','diagnoses','medical conditions','health conditions','dx'],
   allergies:      ['allergies','allergy','allergies/intolerances'],
   physician:      ['primary physician','primary care physician','primary care provider','primary care doctor','primary doctor','pcp','pcp name','physician','physician name','attending physician','attending','doctor','doctor name'],
@@ -35,7 +38,7 @@ const ALIASES = {
 };
 
 // A blank spreadsheet with our column names, so every column is recognised
-const TEMPLATE_CSV = 'Full name,Nickname,Date of birth,Room number,Conditions,Allergies,Primary physician,Care notes,Emergency contact name,Emergency contact phone,Emergency contact relationship\r\n';
+const TEMPLATE_CSV = 'Full name,Nickname,Date of birth,Room number,Care level,Conditions,Allergies,Primary physician,Care notes,Emergency contact name,Emergency contact phone,Emergency contact relationship\r\n';
 
 function autoDetect(headers) {
   const mapping = {};
@@ -94,6 +97,11 @@ function parseRow(row, mapping) {
   if (get('nickname')) r.nickname = get('nickname');
   if (get('room'))     r.room     = get('room');
   if (get('notes'))    r.notes    = get('notes');
+  if (get('careLevels')) {
+    const { levels, unknown } = parseCareLevels(get('careLevels'));
+    if (levels.length) r.careLevels = levels;
+    if (unknown.length) r.warnings.push(`Care level "${unknown.join(', ')}" not recognised — imported without it`);
+  }
   if (get('conditions')) r.conditions = splitList(get('conditions'));
   if (get('allergies'))  r.allergies  = splitList(get('allergies'));
 
@@ -143,6 +151,9 @@ function buildUpdate(r, existing, doctors) {
   if (r.birthdate && !existing.birthdate) u.birthdate = r.birthdate;
   if (r.room && r.room !== existing.room) u.room = r.room;
 
+  if (r.careLevels?.some(l => !(existing.careLevels || []).includes(l))) {
+    u.careLevels = unionList(existing.careLevels, r.careLevels);
+  }
   if (r.conditions) {
     const merged = unionList(existing.conditions, r.conditions);
     if (merged.length !== (existing.conditions || []).length) u.conditions = merged;
@@ -163,7 +174,7 @@ function buildUpdate(r, existing, doctors) {
 }
 
 const UPDATE_LABELS = {
-  nickname: 'preferred name', birthdate: 'date of birth', room: 'room', conditions: 'conditions',
+  nickname: 'preferred name', birthdate: 'date of birth', room: 'room', careLevels: 'care level', conditions: 'conditions',
   allergies: 'allergies', physician: 'primary physician', notes: 'notes', emergencyContacts: 'emergency contact',
 };
 
@@ -374,7 +385,7 @@ function ResidentRow({ item, action, onToggleAction }) {
       <div style={{ flex: 1, minWidth: 0 }}>
         <p style={{ fontSize: 13, fontWeight: 700, color: C.text }}>{r.name}</p>
         <p style={{ fontSize: 11, color: C.muted }}>
-          {[r.room && `Room ${r.room}`, r.birthdate, r.conditions?.slice(0,2).join(', '), r.physician && `Physician: ${r.physician}`].filter(Boolean).join(' · ')}
+          {[r.room && `Room ${r.room}`, careLevelLabels(r.careLevels).join(' + '), r.birthdate, r.conditions?.slice(0,2).join(', '), r.physician && `Physician: ${r.physician}`].filter(Boolean).join(' · ')}
         </p>
         {status === 'match' && (
           <p style={{ fontSize: 11, color: '#92400e', marginTop: 1 }}>Already in Aiden · same name and date of birth</p>
