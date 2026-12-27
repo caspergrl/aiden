@@ -2,6 +2,14 @@
 @tailwind components;
 @tailwind utilities;
 
+/* iPhone and iPad give date and time fields their own width, so they spilled over
+   the field beside them. Without the native look they keep to their box; the
+   value's height keeps an empty one as tall as other fields. */
+@supports (-webkit-touch-callout: none) {
+  input[type="date"], input[type="time"] { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; }
+  input::-webkit-date-and-time-value { text-align: left; min-height: 1.5em; }
+}
+
 /* Cards that open something when clicked (inline styles, hence !important) */
 .card-link:hover { background: #fafafa !important; }
 
