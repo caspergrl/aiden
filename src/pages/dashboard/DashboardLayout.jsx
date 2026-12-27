@@ -409,7 +409,8 @@ export default function DashboardLayout({ active, children, fullWidth = false })
                               {[
                                 { label: 'Rename',    action: () => startRename(c.id, c.title) },
                                 { label: 'Duplicate', action: () => duplicateConv(c.id) },
-                                { label: 'Delete',    action: () => deleteConv(c.id), danger: true },
+                                // Work chats are kept for the owner, so staff can't delete them
+                                ...(!org || orgRole === 'owner' ? [{ label: 'Delete', action: () => deleteConv(c.id), danger: true }] : []),
                               ].map(item => (
                                 <button key={item.label} onClick={item.action} style={{
                                   width: '100%', padding: '9px 14px', border: 'none', background: '#fff',
