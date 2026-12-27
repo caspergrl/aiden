@@ -10,6 +10,7 @@ import Home        from './dashboard/Home';
 import Care        from './dashboard/Care';
 import FamilyCare        from './dashboard/FamilyCare';
 import HelpCard          from '../HelpCard';
+import { inSpace, spaceMark } from '../space';
 import CalendarView from './dashboard/CalendarView';
 import MyList      from './dashboard/MyList';
 import Insurance   from './dashboard/Insurance';
@@ -26,11 +27,18 @@ import { useAuth } from '../App';
 import { SAMPLE_RECIPIENT, SAMPLE_TODO } from '../sampleData';
 import { legacyMedsOf, toLegacyShape } from '../medications';
 
-// Module-level lock — prevents duplicate seeding from React StrictMode's
-// double-invocation of effects in development.
-let _seedLock = false;
+// Prevents duplicate seeding from React StrictMode's double-invocation of
+// effects in development.
+const _seeding = new Set();
 
+// A fresh dashboard for every login and organization: no record, open page or
+// late-arriving answer from one can carry over into another.
 export default function Dashboard() {
+  const { user, org } = useAuth();
+  return <AccountDashboard key={`${user.uid}/${org?.id || 'personal'}`} />;
+}
+
+function AccountDashboard() {
   const { user, profile, org, orgRole } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -44,7 +52,8 @@ export default function Dashboard() {
 
   // Care data (recipients, appointments, doctors, changes, handoff notes) lives
   // under the org when the user is part of one, so all team members share it.
-  // Personal data (todos, resources, insurance, refills) stays user-scoped.
+  // To-dos, resources, insurance and refills stay under the person, marked with
+  // the side they belong to (see space.js).
   function sharedCol(col) {
     return org?.id
       ? collection(db, 'organizations', org.id, col)
@@ -116,8 +125,8 @@ export default function Dashboard() {
   // Business accounts with nothing of their own get one sample recipient and/or
   // one sample to-do (flagged isSample). Existing data is never touched.
   async function seedBusinessSamples(uid, { needRecipient, needTodo }) {
-    if (_seedLock) return;
-    _seedLock = true;
+    if (_seeding.has(uid)) return;
+    _seeding.add(uid);
     await setDoc(doc(db, 'users', uid), { seeded: true, createdAt: new Date().toISOString() }, { merge: true });
     const batch = writeBatch(db);
     let sampleRecipId = null;
@@ -128,7 +137,7 @@ export default function Dashboard() {
     }
     if (needTodo) {
       const ref = doc(collection(db, 'users', uid, 'logistics'));
-      batch.set(ref, { ...SAMPLE_TODO, recipientId: sampleRecipId });
+      batch.set(ref, { ...SAMPLE_TODO, recipientId: sampleRecipId, ...spaceMark(org?.id) });
     }
     await batch.commit();
   }
@@ -155,6 +164,7 @@ export default function Dashboard() {
   }
 
   async function loadData(uid) {
+    const mine = inSpace(org?.id); // person-level records from the other side stay out
     setDataLoading(true);
     try {
       const [userSnap, checkRecSnap, checkLogSnap] = await Promise.all([
@@ -165,7 +175,7 @@ export default function Dashboard() {
       const userData = userSnap.data() || {};
       if (!userData.seeded) {
         const needRecipient = checkRecSnap.empty;
-        const needTodo      = checkLogSnap.empty;
+        const needTodo      = !checkLogSnap.docs.some(d => mine(d.data()));
         if (userData.orgId && (needRecipient || needTodo)) {
           await seedBusinessSamples(uid, { needRecipient, needTodo });
         } else {
@@ -209,14 +219,14 @@ export default function Dashboard() {
       setMedications(medList);
       setRecipients(recipientList);
       setAppointments(apptSnap.docs.map(d => ({ ...d.data(), id: d.id })));
-      setLogistics(logSnap.docs.map(d => ({ ...d.data(), id: d.id })));
+      setLogistics(logSnap.docs.map(d => ({ ...d.data(), id: d.id })).filter(mine));
       setDoctors(docSnap.docs.map(d => ({ ...d.data(), id: d.id })));
-      setResources(resSnap.docs.map(d => ({ ...d.data(), id: d.id })));
+      setResources(resSnap.docs.map(d => ({ ...d.data(), id: d.id })).filter(mine));
       setChanges(chgSnap.docs.map(d => ({ ...d.data(), id: d.id })));
-      setClaims(claimSnap.docs.map(d => ({ ...d.data(), id: d.id })));
-      setPriorAuths(paSnap.docs.map(d => ({ ...d.data(), id: d.id })));
-      setLegalDocs(legalSnap.docs.map(d => ({ ...d.data(), id: d.id })));
-      setRefills(refillSnap.docs.map(d => ({ ...d.data(), id: d.id })));
+      setClaims(claimSnap.docs.map(d => ({ ...d.data(), id: d.id })).filter(mine));
+      setPriorAuths(paSnap.docs.map(d => ({ ...d.data(), id: d.id })).filter(mine));
+      setLegalDocs(legalSnap.docs.map(d => ({ ...d.data(), id: d.id })).filter(mine));
+      setRefills(refillSnap.docs.map(d => ({ ...d.data(), id: d.id })).filter(mine));
       setHandoffNotes(handoffSnap.docs.map(d => ({ ...d.data(), id: d.id })));
     } catch (e) {
       console.error('Failed to load data:', e);
@@ -485,7 +495,7 @@ export default function Dashboard() {
     const tempId = `temp_${Date.now()}`;
     setRefills(prev => [{ ...data, id: tempId }, ...prev]);
     try {
-      const ref = await addDoc(collection(db, 'users', user.uid, 'refills'), data);
+      const ref = await addDoc(collection(db, 'users', user.uid, 'refills'), { ...data, ...spaceMark(org?.id) });
       setRefills(prev => prev.map(r => r.id === tempId ? { ...r, id: ref.id } : r));
     } catch (e) {
       fsError('addRefill', e);
@@ -510,7 +520,7 @@ export default function Dashboard() {
     const tempId = `temp_${Date.now()}`;
     setLegalDocs(prev => [{ ...data, id: tempId }, ...prev]);
     try {
-      const ref = await addDoc(collection(db, 'users', user.uid, 'legalDocs'), data);
+      const ref = await addDoc(collection(db, 'users', user.uid, 'legalDocs'), { ...data, ...spaceMark(org?.id) });
       setLegalDocs(prev => prev.map(d => d.id === tempId ? { ...d, id: ref.id } : d));
     } catch (e) {
       fsError('addLegalDoc', e);
@@ -535,7 +545,7 @@ export default function Dashboard() {
     const tempId = `temp_${Date.now()}`;
     setPriorAuths(prev => [{ ...data, id: tempId }, ...prev]);
     try {
-      const ref = await addDoc(collection(db, 'users', user.uid, 'priorAuths'), data);
+      const ref = await addDoc(collection(db, 'users', user.uid, 'priorAuths'), { ...data, ...spaceMark(org?.id) });
       setPriorAuths(prev => prev.map(p => p.id === tempId ? { ...p, id: ref.id } : p));
     } catch (e) {
       fsError('addPriorAuth', e);
@@ -560,7 +570,7 @@ export default function Dashboard() {
     const tempId = `temp_${Date.now()}`;
     setClaims(prev => [{ ...data, id: tempId }, ...prev]);
     try {
-      const ref = await addDoc(collection(db, 'users', user.uid, 'claims'), data);
+      const ref = await addDoc(collection(db, 'users', user.uid, 'claims'), { ...data, ...spaceMark(org?.id) });
       setClaims(prev => prev.map(c => c.id === tempId ? { ...c, id: ref.id } : c));
     } catch (e) {
       fsError('addClaim', e);
@@ -622,7 +632,7 @@ export default function Dashboard() {
     });
     try {
       const { id: _localId, ...firestoreData } = data;
-      const ref = await addDoc(collection(db, 'users', user.uid, 'logistics'), firestoreData);
+      const ref = await addDoc(collection(db, 'users', user.uid, 'logistics'), { ...firestoreData, ...spaceMark(org?.id) });
       setLogistics(prev => prev.map(l => l.id === tempId ? { ...l, id: ref.id } : l));
     } catch (e) {
       fsError('addLogistic', e);
@@ -641,7 +651,7 @@ export default function Dashboard() {
     const tempId = `temp_${Date.now()}`;
     setResources(prev => [...prev, { ...data, id: tempId }]);
     try {
-      const ref = await addDoc(collection(db, 'users', user.uid, 'resources'), data);
+      const ref = await addDoc(collection(db, 'users', user.uid, 'resources'), { ...data, ...spaceMark(org?.id) });
       setResources(prev => prev.map(r => r.id === tempId ? { ...r, id: ref.id } : r));
     } catch (e) {
       fsError('addResource', e);

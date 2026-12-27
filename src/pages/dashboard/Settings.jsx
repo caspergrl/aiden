@@ -89,13 +89,13 @@ function IntegrationsTab() {
       return;
     }
     setGcalError('');
-    await startGoogleCalendarOAuth();
+    await startGoogleCalendarOAuth(user.uid);
   }
 
   async function handleDisconnectGoogleCalendar(key) {
     setConnLoading(true);
     try {
-      await clearTokens(key);
+      await clearTokens(user.uid, key);
       const updated = { ...(connStatus.googleCalendars || {}) };
       delete updated[key];
       await setDoc(doc(db, 'users', user.uid, 'connections', 'status'), { googleCalendars: updated }, { merge: true });
@@ -111,7 +111,7 @@ function IntegrationsTab() {
   async function handleSyncGoogleCalendar(key, email) {
     setGcalSyncing(p => ({ ...p, [key]: true })); setGcalError('');
     try {
-      const stored = await loadTokens(key);
+      const stored = await loadTokens(user.uid, key);
       if (!stored?.accessToken) throw new Error('Not connected — please reconnect Google Calendar.');
       let { accessToken, refreshToken, expiresAt } = stored;
       if (Date.now() > (expiresAt || 0) - 60_000) {
@@ -119,7 +119,7 @@ function IntegrationsTab() {
         if (!refreshed.access_token) throw new Error('Session expired — please reconnect Google Calendar.');
         accessToken = refreshed.access_token;
         expiresAt   = Date.now() + (refreshed.expires_in || 3600) * 1000;
-        await saveTokens(key, { accessToken, refreshToken, expiresAt });
+        await saveTokens(user.uid, key, { accessToken, refreshToken, expiresAt });
       }
       const events = await fetchGCalEvents(accessToken, email);
       const meta = { email, connectedAt: connStatus.googleCalendars?.[key]?.connectedAt || Date.now(), lastSync: Date.now(), eventCount: events.length };
@@ -135,13 +135,13 @@ function IntegrationsTab() {
       return;
     }
     setEpicError('');
-    await startEpicOAuth();
+    await startEpicOAuth(user.uid);
   }
 
   async function handleDisconnectEpic(key) {
     setConnLoading(true);
     try {
-      await clearTokens(key);
+      await clearTokens(user.uid, key);
       const snap  = await getDocs(query(collection(db, 'users', user.uid, 'appointments'), where('epicKey', '==', key)));
       const batch = writeBatch(db);
       snap.docs.forEach(d => batch.delete(d.ref));
@@ -161,7 +161,7 @@ function IntegrationsTab() {
   async function handleSyncEpic(key, patientId) {
     setEpicSyncing(p => ({ ...p, [key]: true })); setEpicError('');
     try {
-      const stored = await loadTokens(key);
+      const stored = await loadTokens(user.uid, key);
       if (!stored?.accessToken) throw new Error('Not connected — please reconnect Epic.');
       let { accessToken, refreshToken, expiresAt } = stored;
       if (Date.now() > (expiresAt || 0) - 60_000) {
@@ -169,7 +169,7 @@ function IntegrationsTab() {
         if (!refreshed.access_token) throw new Error('Session expired — please reconnect Epic.');
         accessToken = refreshed.access_token;
         expiresAt   = Date.now() + (refreshed.expires_in || 3600) * 1000;
-        await saveTokens(key, { accessToken, refreshToken, expiresAt, patientId });
+        await saveTokens(user.uid, key, { accessToken, refreshToken, expiresAt, patientId });
       }
       const resources = await fetchEpicAppointments(accessToken, patientId);
       const aidenAppts = resources
