@@ -160,7 +160,7 @@ function RecentActivity({ org, orgMembers, onNavigate }) {
 }
 
 // Business accounts only. Personal accounts get the merged Care page (FamilyCare).
-export default function Home({ recipients, appointments, logistics, onNavigate, onAddRecipient, onAddAppointment, onUpdateAppointment, onDeleteAppointment, onUpdateRecipient, onAddChange, onAddDoctor, doctors, changes = [], orgMembers = [], orgRole = null }) {
+export default function Home({ recipients, appointments, logistics, onNavigate, onAddRecipient, onAddAppointment, onUpdateAppointment, onDeleteAppointment, onUpdateRecipient, onAddChange, onAddDoctor, onLinkPhysicians, doctors, changes = [], orgMembers = [], orgRole = null }) {
   const { org, profile } = useAuth();
   const [activeAppt, setActiveAppt] = useState(null);
   const [showAddRecipient, setShowAddRecipient] = useState(false);
@@ -199,6 +199,8 @@ export default function Home({ recipients, appointments, logistics, onNavigate, 
           onImport={r => onAddRecipient(r)}
           onUpdate={(id, data) => onUpdateRecipient(id, data)}
           existingRecipients={recipients.filter(r => !r.isSample)}
+          doctors={doctors}
+          onLinkPhysicians={onLinkPhysicians}
         />
       )}
 

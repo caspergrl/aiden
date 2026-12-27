@@ -2442,7 +2442,7 @@ export default function Care({
   recipients,
   canAddRecipient = true,
   onAddRecipient, onUpdateRecipient, onDeleteRecipient,
-  doctors, onAddDoctor, onUpdateDoctor, onDeleteDoctor,
+  doctors, onAddDoctor, onUpdateDoctor, onDeleteDoctor, onLinkPhysicians,
   appointments, onAddAppointment, onDeleteAppointment, onUpdateAppointment,
   changes = [], onAddChange, onDeleteChange,
   resources = [], onAddResource, onUpdateResource, onDeleteResource,
@@ -2624,6 +2624,8 @@ export default function Care({
           onImport={r => onAddRecipient(r)}
           onUpdate={(id, data) => onUpdateRecipient(id, data)}
           existingRecipients={recipients.filter(r => !r.isSample)}
+          doctors={doctors}
+          onLinkPhysicians={onLinkPhysicians}
         />
       )}
 
