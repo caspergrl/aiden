@@ -4,6 +4,7 @@ import { getFunctions, httpsCallable } from 'firebase/functions';
 import { C, serif, sans, card, cardOutline } from '../../theme';
 import EmptyState from '../../components/EmptyState';
 import { useAuth } from '../../App';
+import { serverMessage } from '../../serverMessage';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function todayISO() { return new Date().toISOString().slice(0, 10); }
@@ -41,7 +42,7 @@ function SendEmailModal({ noteText, recipientName, onClose }) {
       const fn = httpsCallable(getFunctions(), 'sendEventEmail');
       await fn({ to, notificationType: 'handoff_note' });
       setSent(true);
-    } catch (e) { setErr(e.message || 'Could not send. Please try again.'); }
+    } catch (e) { setErr(serverMessage(e) || 'Could not send. Please try again.'); }
     setSending(false);
   }
 

@@ -4,6 +4,7 @@ import { Newspaper, Wand2, Copy, Printer, Check, AlertCircle, ChevronLeft, Mail,
 import { C, serif, sans, card } from '../../theme';
 import { useAuth } from '../../App';
 import EmptyState from '../../components/EmptyState';
+import { serverMessage } from '../../serverMessage';
 
 function fmtShortDate(ds) {
   if (!ds) return '';
@@ -49,7 +50,7 @@ function SendEmailModal({ digestText, recipientName, onClose }) {
       await fn({ to, notificationType: 'digest_ready' });
       setSent(true);
     } catch (e) {
-      setErr(e.message || 'Could not send the email. Please try again.');
+      setErr(serverMessage(e) || 'Could not send the email. Please try again.');
     }
     setSending(false);
   }
@@ -285,7 +286,7 @@ export default function FamilyDigest({ recipients = [], appointments = [], chang
       setStep('digest');
     } catch (e) {
       console.error('buildDigest error:', e);
-      setErrMsg(e.message || 'Something went wrong generating the digest.');
+      setErrMsg(serverMessage(e) || 'Something went wrong generating the digest.');
       setStep('error');
     }
   }

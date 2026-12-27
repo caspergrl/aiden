@@ -3,6 +3,7 @@ import { getFunctions, httpsCallable } from 'firebase/functions';
 import { ChevronLeft, Wand2, Copy, Printer, Check, AlertCircle, FileEdit } from 'lucide-react';
 import { C, serif, sans, card } from '../../theme';
 import { useAuth } from '../../App';
+import { serverMessage } from '../../serverMessage';
 
 function fmtDate(ds) {
   if (!ds) return '';
@@ -245,7 +246,7 @@ export default function AppealBuilder({ recipients = [], claims = [], priorAuths
       setStep('letter');
     } catch (e) {
       console.error('buildAppeal error:', e);
-      setErrMsg(e.message || 'Something went wrong generating the letter.');
+      setErrMsg(serverMessage(e) || 'Something went wrong generating the letter.');
       setStep('error');
     }
   }

@@ -6,6 +6,7 @@ import {
   MAX_HELPERS, closeRequest, createRequest, fmtDay, helpMessage, openRequests, removeHelper,
   requestState, taskTitle, taskWhen, todayISO, useHelp,
 } from './helpRequests';
+import { serverMessage } from './serverMessage';
 
 // "Need a hand?" on the Care page. Personal accounts only: businesses have
 // teams. Kept identical in the web and mobile apps.
@@ -176,7 +177,7 @@ function Ask({ uid, userName, recipients, appointments, helpers, from, onClose, 
     } catch (err) {
       console.error('Creating the request failed:', err.code);
       const explained = ['functions/invalid-argument', 'functions/failed-precondition', 'functions/resource-exhausted'].includes(err.code);
-      setError(explained ? err.message : "That didn't go through. Check your connection and try again.");
+      setError(explained ? serverMessage(err) : "That didn't go through. Check your connection and try again.");
       setBusy(false);
     }
   }
