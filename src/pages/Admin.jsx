@@ -14,6 +14,7 @@ import { C, serif, shadow } from '../theme';
 import ModalFooter from '../components/ModalFooter';
 import EmptyState from '../components/EmptyState';
 import { useFieldErrors, FieldError, errBorder, requiredError, emailError, firstError } from '../validation';
+import { serverMessage } from '../serverMessage';
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 const ROLES    = ['user', 'admin'];
@@ -98,10 +99,10 @@ function UserModal({ user: u, onClose, onSave }) {
         'invalid-email':        ['email', 'Invalid email address.'],
         'weak-password':        ['password', 'Password must be at least 6 characters.'],
       };
-      const hit = fieldMsgs[e?.message];
+      const hit = fieldMsgs[serverMessage(e)];
       if (hit) setServerErr({ field: hit[0], msg: hit[1] });
-      else if (e?.message === 'cannot-disable-self') setError("You can't disable your own account.");
-      else setError(e?.code === 'functions/permission-denied' ? 'Only Aiden admins can do this.' : (e?.message || 'Something went wrong.'));
+      else if (serverMessage(e) === 'cannot-disable-self') setError("You can't disable your own account.");
+      else setError(e?.code === 'functions/permission-denied' ? 'Only Aiden admins can do this.' : (serverMessage(e) || 'Something went wrong.'));
     }
     setSaving(false);
   }
@@ -197,7 +198,7 @@ function DeleteModal({ user: u, onClose, onDelete }) {
       onDelete(u.uid);
       onClose();
     } catch (e) {
-      const reason = e?.message || '';
+      const reason = serverMessage(e);
       if (reason.includes('org-owner-with-members')) {
         setError('This person owns a Business organization that still has other members. Transfer ownership or remove the other members first. Nothing was deleted.');
       } else if (e?.code === 'functions/permission-denied') {
@@ -264,7 +265,7 @@ function DemoDataCleanup() {
       setState(dryRun ? 'scanned' : 'done');
       setConfirm('');
     } catch (e) {
-      setError(e?.message || 'Something went wrong.');
+      setError(serverMessage(e) || 'Something went wrong.');
       setState('error');
     }
   }

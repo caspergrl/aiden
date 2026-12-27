@@ -17,6 +17,7 @@ import { epicAccountKey, exchangeEpicCode, EPIC_FHIR_R4 } from '../epic';
 import { fetchEpicPatientProfile } from '../epicProfile';
 import { UpgradeModal, RoleBadge, ORG_TYPES } from './Org';
 import { useBusinessAllowed } from '../businessBeta';
+import { serverMessage } from '../serverMessage';
 
 function Card({ children, style }) {
   return (
@@ -225,7 +226,7 @@ export default function Account() {
       await signOut(auth).catch(() => {});
       navigate('/');
     } catch (e) {
-      const reason = e?.message || '';
+      const reason = serverMessage(e);
       if (reason.includes('recent-login-required')) {
         setDelError('For security, please sign out and sign in again, then delete your account within 10 minutes.');
       } else if (reason.includes('org-owner-with-members')) {
