@@ -18,6 +18,7 @@ import Dashboard     from './pages/Dashboard';
 import PrivacyPolicy from './pages/PrivacyPolicy';
 import Terms         from './pages/Terms';
 import PublicMeds    from './pages/PublicMeds';
+import HelpPage from './pages/HelpPage';
 import VerifyEmail   from './pages/VerifyEmail';
 import JoinOrg       from './pages/JoinOrg';
 import { sendBrandedVerification, ensureVerifiedToken } from './sendVerification';
@@ -325,6 +326,7 @@ export default function App() {
             <Route path="/privacy"   element={<PrivacyPolicy />} />
             <Route path="/terms"     element={<Terms />} />
             <Route path="/meds/:token"   element={<PublicMeds />} />
+            <Route path="/help/:token"   element={<HelpPage />} />
             <Route path="/verify-email"  element={<VerifyEmail />} />
             <Route path="/join"          element={<InviteRoute><JoinOrg /></InviteRoute>} />
             <Route path="*"              element={<Navigate to="/" replace />} />

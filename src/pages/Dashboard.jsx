@@ -9,6 +9,7 @@ import DashboardLayout from './dashboard/DashboardLayout';
 import Home        from './dashboard/Home';
 import Care        from './dashboard/Care';
 import FamilyCare        from './dashboard/FamilyCare';
+import HelpCard          from '../HelpCard';
 import CalendarView from './dashboard/CalendarView';
 import MyList      from './dashboard/MyList';
 import Insurance   from './dashboard/Insurance';
@@ -691,6 +692,7 @@ export default function Dashboard() {
                 onAddAppointment={addAppointment}
                 onAddDoctor={addDoctor}
                 onAddChange={addChange}
+                helpCard={<HelpCard uid={user.uid} userName={profile?.name || user.displayName || ''} recipients={recipientsView} appointments={appointments} />}
               />
             )}
             recipients={recipientsView}

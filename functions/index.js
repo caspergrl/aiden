@@ -27,7 +27,7 @@ function normalizePhone(phone) {
 
 // Per-user send throttle. State lives in _rateLimits/{uid} (Admin SDK only;
 // no client rule matches it, so clients can't read or reset it).
-async function checkRateLimit(uid, key, max, windowMs) {
+async function checkRateLimit(uid, key, max, windowMs, message = 'Too many emails sent recently. Please try again later.') {
   const ref = admin.firestore().doc(`_rateLimits/${uid}`);
   const now = Date.now();
   const allowed = await admin.firestore().runTransaction(async tx => {
@@ -38,7 +38,7 @@ async function checkRateLimit(uid, key, max, windowMs) {
     return true;
   });
   if (!allowed) {
-    throw new functions.https.HttpsError('resource-exhausted', 'Too many emails sent recently. Please try again later.');
+    throw new functions.https.HttpsError('resource-exhausted', message);
   }
 }
 // Every account needs a verified email. Only sendVerificationEmail and
@@ -156,12 +156,14 @@ async function deleteUserEverything(uid) {
     }
   }
 
-  // Medication share links they created
-  const links = await fs.collection('shareLinks').where('ownerUid', '==', uid).get();
-  for (let i = 0; i < links.docs.length; i += 400) {
-    const batch = fs.batch();
-    links.docs.slice(i, i + 400).forEach(d => batch.delete(d.ref));
-    await batch.commit();
+  // Medication share links and helper links they created
+  for (const name of ['shareLinks', 'helpLinks']) {
+    const links = await fs.collection(name).where('ownerUid', '==', uid).get();
+    for (let i = 0; i < links.docs.length; i += 400) {
+      const batch = fs.batch();
+      links.docs.slice(i, i + 400).forEach(d => batch.delete(d.ref));
+      await batch.commit();
+    }
   }
 
   // Profile + every subcollection (also when the profile document itself is
@@ -422,6 +424,21 @@ function buildToolSummary(toolName, args, recipients) {
       return toolName.replace(/_/g, ' ');
   }
 }
+
+// ── Helpers: ask family or friends for a hand (see helpRequests.js) ───────────
+const help = require('./helpRequests')({
+  fs: admin.firestore(),
+  serverTimestamp: () => admin.firestore.FieldValue.serverTimestamp(),
+  fail: (code, message) => { throw new functions.https.HttpsError(code, message); },
+});
+exports.createHelpRequest = functions.https.onCall(async (data, context) => {
+  await requireVerifiedUser(context);
+  await checkRateLimit(context.auth.uid, 'helpRequests', 30, 24 * 60 * 60 * 1000, 'You’ve sent a lot of requests today. Please try again tomorrow.');
+  return help.create(context.auth.uid, data);
+});
+// No sign-in for these two: the link's random token is what grants access
+exports.openHelpRequest   = functions.https.onCall(data => help.open(data));
+exports.answerHelpRequest = functions.https.onCall(data => help.answer(data));
 
 // ── Ask Aiden (Claude-powered chat) ───────────────────────────────────────────
 exports.askAiden = functions

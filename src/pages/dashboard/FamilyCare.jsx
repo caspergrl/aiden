@@ -22,7 +22,7 @@ const addBtn = { display: 'flex', alignItems: 'center', gap: 6, border: 'none', 
 export default function FamilyCare({
   recipients, appointments, logistics, doctors, notices, canAddRecipient,
   viewMode, onViewMode, searchQuery, onSearch, onOpenRecipient, onAddRecipient, onNavigate,
-  onUpdateRecipient, onAddAppointment, onAddDoctor, onAddChange,
+  onUpdateRecipient, onAddAppointment, onAddDoctor, onAddChange, helpCard,
 }) {
   const [action, setAction] = useState(null);
   const pending = logistics.filter(l => !l.completed).length;
@@ -108,6 +108,7 @@ export default function FamilyCare({
               {visible.map(r => <PersonRow key={r.id} r={r} recipients={recipients} appointments={appointments} onOpen={() => onOpenRecipient(r.id)} />)}
             </div>
           )}
+          {helpCard}
         </>
       )}
     </div>
