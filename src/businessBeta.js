@@ -1,13 +1,19 @@
-// Gate the Business upgrade feature to a comma-separated allowlist of emails.
-// Set VITE_BUSINESS_BETA_EMAILS in production to restrict access.
-// If the var is not set (e.g. local dev), the feature is open to everyone.
-const raw = import.meta.env.VITE_BUSINESS_BETA_EMAILS;
+import { useEffect, useState } from 'react';
+import { getFunctions, httpsCallable } from 'firebase/functions';
 
-const allowedEmails = raw
-  ? raw.split(',').map(e => e.trim().toLowerCase()).filter(Boolean)
-  : null; // null = open to all
-
-export function isBusinessAllowed(email) {
-  if (!allowedEmails) return true; // no restriction set
-  return allowedEmails.includes((email || '').toLowerCase());
+// Whether this person sees the Business upgrade. The list of allowed emails
+// lives on the server (BUSINESS_BETA_EMAILS in functions/.env), never in the
+// site's public files. Hidden until the server says yes. Local dev is open to
+// everyone, because the test project has no server functions.
+export function useBusinessAllowed(uid, needed = true) {
+  const [allowedUid, setAllowedUid] = useState(null);
+  useEffect(() => {
+    if (import.meta.env.DEV || !uid || !needed) return;
+    let live = true;
+    httpsCallable(getFunctions(), 'businessBetaAccess')()
+      .then(res => { if (live) setAllowedUid(res.data?.allowed === true ? uid : null); })
+      .catch(e => console.warn('Business beta check failed:', e.code || e.message));
+    return () => { live = false; };
+  }, [uid, needed]);
+  return import.meta.env.DEV || (!!uid && allowedUid === uid);
 }

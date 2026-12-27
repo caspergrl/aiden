@@ -16,7 +16,7 @@ import { gcalTokenKey, exchangeGCalCode, fetchGCalUserEmail } from '../gcal';
 import { epicAccountKey, exchangeEpicCode, EPIC_FHIR_R4 } from '../epic';
 import { fetchEpicPatientProfile } from '../epicProfile';
 import { UpgradeModal, RoleBadge, ORG_TYPES } from './Org';
-import { isBusinessAllowed } from '../businessBeta';
+import { useBusinessAllowed } from '../businessBeta';
 
 function Card({ children, style }) {
   return (
@@ -30,6 +30,7 @@ export default function Account() {
   const { user, profile, setProfile, org, orgRole } = useAuth();
   const navigate = useNavigate();
   const [showUpgrade, setShowUpgrade] = useState(false);
+  const businessAllowed = useBusinessAllowed(user?.uid, !org);
 
   const origName  = profile?.name || '';
   const origEmail = user?.email || '';
@@ -501,7 +502,7 @@ export default function Account() {
                 <p style={{ fontSize: 13, color: C.muted, marginTop: 2 }}>Up to 3 care recipients</p>
               </div>
             </div>
-            {isBusinessAllowed(user?.email) && (
+            {businessAllowed && (
               <button onClick={() => setShowUpgrade(true)}
                 style={{ display: 'flex', alignItems: 'center', gap: 7, background: 'none', border: `1px solid ${C.border}`, borderRadius: 10, padding: '9px 16px', fontSize: 13, fontWeight: 700, color: C.text, cursor: 'pointer' }}>
                 <Building2 size={14} color={C.muted} /> Upgrade to Business

@@ -440,6 +440,17 @@ exports.createHelpRequest = functions.https.onCall(async (data, context) => {
 exports.openHelpRequest   = functions.https.onCall(data => help.open(data));
 exports.answerHelpRequest = functions.https.onCall(data => help.answer(data));
 
+// ── Business beta ─────────────────────────────────────────────────────────────
+// Tells the signed-in person whether they may see the Business upgrade. The list
+// is BUSINESS_BETA_EMAILS in functions/.env (comma-separated, not in git). It is
+// never returned or logged, and a missing list means nobody.
+exports.businessBetaAccess = functions.https.onCall(async (data, context) => {
+  await requireVerifiedUser(context);
+  const allowed = (process.env.BUSINESS_BETA_EMAILS || '')
+    .split(',').map(e => e.trim().toLowerCase()).filter(Boolean);
+  return { allowed: allowed.includes(String(context.auth.token.email || '').toLowerCase()) };
+});
+
 // ── Ask Aiden (Claude-powered chat) ───────────────────────────────────────────
 exports.askAiden = functions
   .runWith({ secrets: ['ANTHROPIC_API_KEY'] })
