@@ -13,6 +13,7 @@ import HelpCard          from '../HelpCard';
 import { spaceCol, spaceDoc, authorMark, isPersonal } from '../space';
 import CalendarView from './dashboard/CalendarView';
 import StaffChats from './dashboard/StaffChats';
+import { physicianPlan } from '../physicians';
 import MyList      from './dashboard/MyList';
 import Insurance   from './dashboard/Insurance';
 import HandoffNotes   from './dashboard/HandoffNotes';
@@ -280,7 +281,7 @@ function AccountDashboard() {
         .filter(r => !removable.some(s => s.id === r.id)));
       removeSamples('recipients', removable);
       logActivity('added', 'recipient', data.name);
-      return true;
+      return ref.id;
     } catch (e) {
       fsError('addRecipient', e);
       setRecipients(prev => prev.filter(r => r.id !== tempId));
@@ -425,6 +426,28 @@ function AccountDashboard() {
       await updateDoc(sharedDoc('doctors', id), changes);
       logActivity('updated', 'doctor', d?.name || changes.name || '');
     } catch (e) { fsError('updateDoctor', e); }
+  }
+
+  // Physicians from an uploaded resident list: [{ name, recipientId }]. Returns the
+  // names that couldn't be saved.
+  async function linkPhysicians(links) {
+    const failed = [];
+    for (const p of physicianPlan(doctors, links)) {
+      try {
+        if (p.id) {
+          await updateDoc(sharedDoc('doctors', p.id), p.changes);
+          setDoctors(prev => prev.map(d => d.id === p.id ? { ...d, ...p.changes } : d));
+        } else {
+          const ref = await addDoc(sharedCol('doctors'), p.data);
+          setDoctors(prev => [...prev, { ...p.data, id: ref.id }]);
+        }
+        logActivity(p.id ? 'updated' : 'added', 'doctor', p.name);
+      } catch (e) {
+        console.error('linkPhysicians:', e?.code);
+        failed.push(p.name);
+      }
+    }
+    return failed;
   }
 
   // ── Appointments ──────────────────────────────────────────────────────────────
@@ -684,7 +707,7 @@ function AccountDashboard() {
   function renderContent() {
     switch (active) {
       case 'home':
-        return <Home recipients={recipientsView} appointments={appointments} logistics={myTodos} onNavigate={(section, recipientId) => navigate('/' + section + (recipientId ? `?r=${recipientId}` : ''))} onAddRecipient={addRecipient} onAddAppointment={addAppointment} onUpdateAppointment={updateAppointment} onDeleteAppointment={deleteAppointment} onUpdateRecipient={updateRecipient} onAddChange={addChange} onAddDoctor={addDoctor} doctors={doctors} changes={changes} orgMembers={orgMembers} orgRole={orgRole} />;
+        return <Home recipients={recipientsView} appointments={appointments} logistics={myTodos} onNavigate={(section, recipientId) => navigate('/' + section + (recipientId ? `?r=${recipientId}` : ''))} onAddRecipient={addRecipient} onAddAppointment={addAppointment} onUpdateAppointment={updateAppointment} onDeleteAppointment={deleteAppointment} onUpdateRecipient={updateRecipient} onAddChange={addChange} onAddDoctor={addDoctor} onLinkPhysicians={linkPhysicians} doctors={doctors} changes={changes} orgMembers={orgMembers} orgRole={orgRole} />;
       case 'care':
         return (
           <Care
@@ -714,6 +737,7 @@ function AccountDashboard() {
             onDeleteRecipient={deleteRecipient}
             doctors={doctors}
             onAddDoctor={addDoctor}
+            onLinkPhysicians={linkPhysicians}
             onUpdateDoctor={updateDoctor}
             onDeleteDoctor={deleteDoctor}
             appointments={appointments}

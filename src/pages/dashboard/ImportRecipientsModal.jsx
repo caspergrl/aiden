@@ -2,6 +2,7 @@ import { useState, useRef, useCallback } from 'react';
 import Papa from 'papaparse';
 import { X, Upload, ChevronRight, ChevronLeft, Check, AlertCircle, Users, RefreshCw } from 'lucide-react';
 import { C, serif } from '../../theme';
+import { physicianName, hasPhysician } from '../../physicians';
 
 // ── Our target fields ─────────────────────────────────────────────────────────
 const FIELDS = [
@@ -11,6 +12,7 @@ const FIELDS = [
   { key: 'room',          label: 'Room / unit number' },
   { key: 'conditions',    label: 'Conditions (comma-separated)' },
   { key: 'allergies',     label: 'Allergies (comma-separated)' },
+  { key: 'physician',     label: 'Primary physician (added to the care team)' },
   { key: 'notes',         label: 'Care notes' },
   { key: 'ecName',        label: 'Emergency contact name' },
   { key: 'ecPhone',       label: 'Emergency contact phone' },
@@ -25,6 +27,7 @@ const ALIASES = {
   room:           ['room','room number','unit','room/unit','room no','bed','room #'],
   conditions:     ['conditions','diagnosis','diagnoses','medical conditions','health conditions','dx'],
   allergies:      ['allergies','allergy','allergies/intolerances'],
+  physician:      ['primary physician','primary care physician','primary care provider','primary care doctor','primary doctor','pcp','pcp name','physician','physician name','attending physician','attending','doctor','doctor name'],
   notes:          ['notes','care notes','comments','memo','special notes','additional notes'],
   ecName:         ['emergency contact','ec name','emergency contact name','contact name','emergency name'],
   ecPhone:        ['emergency phone','ec phone','emergency contact phone','contact phone','emergency number'],
@@ -32,7 +35,7 @@ const ALIASES = {
 };
 
 // A blank spreadsheet with our column names, so every column is recognised
-const TEMPLATE_CSV = 'Full name,Nickname,Date of birth,Room number,Conditions,Allergies,Care notes,Emergency contact name,Emergency contact phone,Emergency contact relationship\r\n';
+const TEMPLATE_CSV = 'Full name,Nickname,Date of birth,Room number,Conditions,Allergies,Primary physician,Care notes,Emergency contact name,Emergency contact phone,Emergency contact relationship\r\n';
 
 function autoDetect(headers) {
   const mapping = {};
@@ -94,6 +97,8 @@ function parseRow(row, mapping) {
   if (get('conditions')) r.conditions = splitList(get('conditions'));
   if (get('allergies'))  r.allergies  = splitList(get('allergies'));
 
+  if (physicianName(get('physician'))) r.physician = physicianName(get('physician'));
+
   const dob = parseDob(get('dob'));
   if (dob.value) r.birthdate = dob.value;
   if (dob.invalid) r.warnings.push(`Date of birth "${get('dob')}" not recognised — imported without it`);
@@ -110,7 +115,7 @@ function parseRow(row, mapping) {
 
 // Residents the app has never seen need every field the UI reads to exist.
 function toNewRecord(r) {
-  const { warnings: _w, ...fields } = r;
+  const { warnings: _w, physician: _p, ...fields } = r; // physicians are saved to the care team
   return {
     relationship: 'Resident',
     nickname: r.name.split(' ')[0],
@@ -131,8 +136,9 @@ function unionList(existing = [], incoming = []) {
 
 // What an update would change. Never removes anything and never overwrites an
 // existing date of birth; lists are merged, notes are appended.
-function buildUpdate(r, existing) {
+function buildUpdate(r, existing, doctors) {
   const u = {};
+  if (r.physician && !hasPhysician(doctors, r.physician, existing.id)) u.physician = r.physician;
   if (r.nickname && !sameText(r.nickname, existing.nickname)) u.nickname = r.nickname;
   if (r.birthdate && !existing.birthdate) u.birthdate = r.birthdate;
   if (r.room && r.room !== existing.room) u.room = r.room;
@@ -158,7 +164,7 @@ function buildUpdate(r, existing) {
 
 const UPDATE_LABELS = {
   nickname: 'preferred name', birthdate: 'date of birth', room: 'room', conditions: 'conditions',
-  allergies: 'allergies', notes: 'notes', emergencyContacts: 'emergency contact',
+  allergies: 'allergies', physician: 'primary physician', notes: 'notes', emergencyContacts: 'emergency contact',
 };
 
 // One shared plan used by the preview and the import, so they can never disagree.
@@ -166,7 +172,7 @@ const UPDATE_LABELS = {
 //   match    - same name AND same date of birth
 //   possible - same name, but a date of birth is missing on one side, so we can't be sure
 //   infile   - repeated earlier in this same file
-function buildPlan(rows, mapping, existingRecipients) {
+function buildPlan(rows, mapping, existingRecipients, doctors = []) {
   const byName = new Map();
   existingRecipients.forEach(e => {
     const k = normalizeName(e.name);
@@ -190,7 +196,7 @@ function buildPlan(rows, mapping, existingRecipients) {
       if (exact)       { status = 'match';    existing = exact; }
       else if (unsure) { status = 'possible'; existing = unsure; }
     }
-    const changes = existing ? buildUpdate(r, existing) : null;
+    const changes = existing ? buildUpdate(r, existing, doctors) : null;
     items.push({ id: items.length, r, status, existing, changes });
   });
   return { items, noName };
@@ -368,7 +374,7 @@ function ResidentRow({ item, action, onToggleAction }) {
       <div style={{ flex: 1, minWidth: 0 }}>
         <p style={{ fontSize: 13, fontWeight: 700, color: C.text }}>{r.name}</p>
         <p style={{ fontSize: 11, color: C.muted }}>
-          {[r.room && `Room ${r.room}`, r.birthdate, r.conditions?.slice(0,2).join(', ')].filter(Boolean).join(' · ')}
+          {[r.room && `Room ${r.room}`, r.birthdate, r.conditions?.slice(0,2).join(', '), r.physician && `Physician: ${r.physician}`].filter(Boolean).join(' · ')}
         </p>
         {status === 'match' && (
           <p style={{ fontSize: 11, color: '#92400e', marginTop: 1 }}>Already in Aiden · same name and date of birth</p>
@@ -421,13 +427,14 @@ function StepPreview({ plan, importing, result, duplicateActions, onToggleDuplic
   const toSkip    = dupItems.length - toUpdate.length;
 
   if (result) {
+    const problems = result.failed.length > 0 || result.physiciansFailed.length > 0;
     return (
       <div style={{ textAlign: 'center', padding: '32px 0' }}>
-        <div style={{ width: 56, height: 56, borderRadius: '50%', background: result.failed.length ? '#fef3c7' : '#dcfce7', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
-          {result.failed.length ? <AlertCircle size={26} color="#b45309" /> : <Check size={26} color="#16a34a" />}
+        <div style={{ width: 56, height: 56, borderRadius: '50%', background: problems ? '#fef3c7' : '#dcfce7', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
+          {problems ? <AlertCircle size={26} color="#b45309" /> : <Check size={26} color="#16a34a" />}
         </div>
         <p style={{ fontSize: 20, fontWeight: 800, color: C.text, fontFamily: serif }}>
-          {result.failed.length ? 'Import finished with problems' : 'Import complete'}
+          {problems ? 'Import finished with problems' : 'Import complete'}
         </p>
         <p style={{ fontSize: 14, color: C.muted, marginTop: 8, lineHeight: 1.6 }}>
           {result.added > 0 && <>{result.added} new resident{result.added !== 1 ? 's' : ''} added.<br /></>}
@@ -441,6 +448,13 @@ function StepPreview({ plan, importing, result, duplicateActions, onToggleDuplic
             </p>
             <p style={{ fontSize: 12, color: '#7f1d1d', lineHeight: 1.6 }}>{result.failed.join(', ')}</p>
             <p style={{ fontSize: 12, color: '#7f1d1d', marginTop: 6 }}>Check that you have permission to add residents, then import the file again — residents already added will be recognised and skipped.</p>
+          </div>
+        )}
+        {result.physiciansFailed.length > 0 && (
+          <div style={{ marginTop: 14, textAlign: 'left', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 12, padding: '12px 16px' }}>
+            <p style={{ fontSize: 13, fontWeight: 700, color: '#92400e', marginBottom: 6 }}>Residents were saved, but these physicians were not added to their care teams:</p>
+            <p style={{ fontSize: 12, color: '#92400e', lineHeight: 1.6 }}>{result.physiciansFailed.join(', ')}</p>
+            <p style={{ fontSize: 12, color: '#92400e', marginTop: 6 }}>To try again, import the same file and choose Update for those residents.</p>
           </div>
         )}
       </div>
@@ -564,7 +578,7 @@ function StepPreview({ plan, importing, result, duplicateActions, onToggleDuplic
 // ── Main modal ────────────────────────────────────────────────────────────────
 const STEPS = ['Upload', 'Map columns', 'Preview & import'];
 
-export default function ImportRecipientsModal({ onClose, onImport, onUpdate, existingRecipients = [] }) {
+export default function ImportRecipientsModal({ onClose, onImport, onUpdate, existingRecipients = [], doctors = [], onLinkPhysicians }) {
   const [step, setStep]       = useState(0);
   const [rows, setRows]       = useState([]);
   const [headers, setHeaders] = useState([]);
@@ -587,7 +601,7 @@ export default function ImportRecipientsModal({ onClose, onImport, onUpdate, exi
     setDuplicateActions({}); // plan item ids change with the mapping
   }
 
-  const plan = buildPlan(rows, mapping, existingRecipients);
+  const plan = buildPlan(rows, mapping, existingRecipients, doctors);
   const newItems  = plan.items.filter(i => i.status === 'new');
   const dupItems  = plan.items.filter(i => i.status === 'match' || i.status === 'possible');
   const toUpdate  = dupItems.filter(i => duplicateActions[i.id] === 'update' && Object.keys(i.changes).length > 0);
@@ -612,24 +626,32 @@ export default function ImportRecipientsModal({ onClose, onImport, onUpdate, exi
 
   // A write only counts as done if the app confirms it; anything else is reported.
   async function attempt(fn) {
-    try { return (await fn()) !== false; } catch { return false; }
+    try { const saved = await fn(); return saved === undefined ? true : saved; } catch { return false; }
   }
 
   async function doImport() {
     setImporting(true);
     let added = 0, updated = 0;
     const failed = [];
+    const links = []; // physicians to put on each saved resident's care team
 
     for (const item of newItems) {
-      (await attempt(() => onImport(toNewRecord(item.r)))) ? added++ : failed.push(item.r.name);
+      const id = await attempt(() => onImport(toNewRecord(item.r)));
+      if (!id) { failed.push(item.r.name); continue; }
+      added++;
+      if (item.r.physician) links.push({ name: item.r.physician, recipientId: id });
     }
     for (const item of toUpdate) {
       if (!onUpdate) { failed.push(item.r.name); continue; }
-      (await attempt(() => onUpdate(item.existing.id, item.changes))) ? updated++ : failed.push(item.r.name);
+      const { physician, ...changes } = item.changes;
+      if (Object.keys(changes).length && !(await attempt(() => onUpdate(item.existing.id, changes)))) { failed.push(item.r.name); continue; }
+      updated++;
+      if (physician) links.push({ name: physician, recipientId: item.existing.id });
     }
 
     const skipped = plan.items.length - newItems.length - toUpdate.length;
-    setResult({ added, updated, skipped, failed });
+    const physiciansFailed = links.length ? await onLinkPhysicians(links) : [];
+    setResult({ added, updated, skipped, failed, physiciansFailed });
     setImporting(false);
   }
 
