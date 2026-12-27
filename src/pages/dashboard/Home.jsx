@@ -10,6 +10,7 @@ import { C, serif, shadow, shadowSm, radius, card } from '../../theme';
 import { AddRecipientModal } from './Care';
 import NoResidents from '../../components/NoResidents';
 import ImportRecipientsModal from './ImportRecipientsModal';
+import { RecipientSearch, NoSearchResults, matchesRecipient } from '../../components/RecipientSearch';
 import { useAuth } from '../../App';
 
 function todayStr() {
@@ -160,7 +161,7 @@ function RecentActivity({ org, orgMembers, onNavigate }) {
 }
 
 // Business accounts only. Personal accounts get the merged Care page (FamilyCare).
-export default function Home({ recipients, appointments, logistics, onNavigate, onAddRecipient, onAddAppointment, onUpdateAppointment, onDeleteAppointment, onUpdateRecipient, onAddChange, onAddDoctor, onLinkPhysicians, doctors, changes = [], orgMembers = [], orgRole = null }) {
+export default function Home({ recipients, appointments, logistics, onNavigate, onAddRecipient, onCreateRecipient, onAddAppointment, onUpdateAppointment, onDeleteAppointment, onUpdateRecipient, onAddChange, onAddDoctor, onLinkPhysicians, doctors, changes = [], orgMembers = [], orgRole = null }) {
   const { org, profile } = useAuth();
   const [activeAppt, setActiveAppt] = useState(null);
   const [showAddRecipient, setShowAddRecipient] = useState(false);
@@ -177,6 +178,9 @@ export default function Home({ recipients, appointments, logistics, onNavigate, 
     : recipients;
   // Fall back to all if none are assigned yet
   const displayRecipients = (myRecipients.length > 0 || !isCaregiverOrBelow) ? myRecipients : recipients;
+  const [searchQuery, setSearchQuery] = useState('');
+  const shownRecipients = noResidents ? displayRecipients
+    : displayRecipients.filter(r => matchesRecipient(r, searchQuery, org ? doctors : []));
 
   function handleAction(type, recipient) {
     if (type === 'guidance') { onNavigate('chat'); return; }
@@ -189,7 +193,8 @@ export default function Home({ recipients, appointments, logistics, onNavigate, 
       {showAddRecipient && (
         <AddRecipientModal
           onClose={() => setShowAddRecipient(false)}
-          onAdd={data => { onAddRecipient(data); setShowAddRecipient(false); }}
+          onAdd={onCreateRecipient}
+          doctors={doctors} orgMembers={orgMembers} orgRole={orgRole}
         />
       )}
 
@@ -233,9 +238,11 @@ export default function Home({ recipients, appointments, logistics, onNavigate, 
             style={{ padding: '16px 8px 24px' }}
           /></div>
         )}
-        {displayRecipients.length > 0 && (
-          <div style={{ display: 'grid', gridTemplateColumns: displayRecipients.length === 1 ? '1fr' : 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))', gap: 16 }}>
-            {displayRecipients.map(r => (
+        {!noResidents && <RecipientSearch value={searchQuery} onChange={setSearchQuery} business={!!org} />}
+        {searchQuery.trim() && shownRecipients.length === 0 && <NoSearchResults query={searchQuery} business={!!org} />}
+        {shownRecipients.length > 0 && (
+          <div style={{ display: 'grid', gridTemplateColumns: shownRecipients.length === 1 && displayRecipients.length === 1 ? '1fr' : 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))', gap: 16 }}>
+            {shownRecipients.map(r => (
               <RecipientCard key={r.id} r={r} recipients={recipients} appointments={appointments} logistics={logistics}
                 orgMembers={orgMembers} readOnly={isViewer} onNavigate={onNavigate} onAdd={type => handleAction(type, r)} />
             ))}

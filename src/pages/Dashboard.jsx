@@ -14,6 +14,7 @@ import { spaceCol, spaceDoc, authorMark, isPersonal } from '../space';
 import CalendarView from './dashboard/CalendarView';
 import StaffChats from './dashboard/StaffChats';
 import { physicianPlan } from '../physicians';
+import { uploadRecipientPhoto } from '../recipientPhoto';
 import MyList      from './dashboard/MyList';
 import Insurance   from './dashboard/Insurance';
 import HandoffNotes   from './dashboard/HandoffNotes';
@@ -450,6 +451,34 @@ function AccountDashboard() {
     return failed;
   }
 
+  // From the add form: the person, then the parts that need their id first.
+  // Returns the new id, or false when the person wasn't saved.
+  async function createRecipient(data, { physician, photo }) {
+    const id = await addRecipient(data);
+    if (!id) return false;
+    const [physicianFailed, photoFailed] = await Promise.all([
+      linkPhysicians([{ name: physician, recipientId: id }]).then(failed => failed.length > 0),
+      photo ? saveNewPhoto(id, photo) : false,
+    ]);
+    const missing = [physicianFailed && 'physician', photoFailed && 'photo'].filter(Boolean).join(' and ');
+    if (missing) {
+      setSaveError(`${data.name} was added, but their ${missing} couldn't be saved. You can add it from their profile.`);
+      setTimeout(() => setSaveError(null), 10000);
+    }
+    return id;
+  }
+  async function saveNewPhoto(id, file) {
+    try {
+      const photo = await uploadRecipientPhoto(user.uid, org?.id, id, file);
+      await updateDoc(sharedDoc('recipients', id), { photo });
+      setRecipients(prev => prev.map(r => r.id === id ? { ...r, photo } : r));
+      return false;
+    } catch (e) {
+      console.error('saveNewPhoto:', e?.code);
+      return true;
+    }
+  }
+
   // ── Appointments ──────────────────────────────────────────────────────────────
   async function addAppointment(data) {
     const tempId = `temp_${Date.now()}`;
@@ -707,7 +736,7 @@ function AccountDashboard() {
   function renderContent() {
     switch (active) {
       case 'home':
-        return <Home recipients={recipientsView} appointments={appointments} logistics={myTodos} onNavigate={(section, recipientId) => navigate('/' + section + (recipientId ? `?r=${recipientId}` : ''))} onAddRecipient={addRecipient} onAddAppointment={addAppointment} onUpdateAppointment={updateAppointment} onDeleteAppointment={deleteAppointment} onUpdateRecipient={updateRecipient} onAddChange={addChange} onAddDoctor={addDoctor} onLinkPhysicians={linkPhysicians} doctors={doctors} changes={changes} orgMembers={orgMembers} orgRole={orgRole} />;
+        return <Home recipients={recipientsView} appointments={appointments} logistics={myTodos} onNavigate={(section, recipientId) => navigate('/' + section + (recipientId ? `?r=${recipientId}` : ''))} onAddRecipient={addRecipient} onCreateRecipient={createRecipient} onAddAppointment={addAppointment} onUpdateAppointment={updateAppointment} onDeleteAppointment={deleteAppointment} onUpdateRecipient={updateRecipient} onAddChange={addChange} onAddDoctor={addDoctor} onLinkPhysicians={linkPhysicians} doctors={doctors} changes={changes} orgMembers={orgMembers} orgRole={orgRole} />;
       case 'care':
         return (
           <Care
@@ -733,6 +762,7 @@ function AccountDashboard() {
             orgMembers={orgMembers}
             orgRole={orgRole}
             onAddRecipient={addRecipient}
+            onCreateRecipient={createRecipient}
             onUpdateRecipient={updateRecipient}
             onDeleteRecipient={deleteRecipient}
             doctors={doctors}
