@@ -8,7 +8,8 @@ import TodoAlert from '../../components/TodoAlert';
 import QuickAdd from './QuickAdd';
 import { C, serif, shadow, shadowSm, radius, card } from '../../theme';
 import { AddRecipientModal } from './Care';
-import EmptyState from '../../components/EmptyState';
+import NoResidents from '../../components/NoResidents';
+import ImportRecipientsModal from './ImportRecipientsModal';
 import { useAuth } from '../../App';
 
 function todayStr() {
@@ -163,6 +164,8 @@ export default function Home({ recipients, appointments, logistics, onNavigate, 
   const { org, profile } = useAuth();
   const [activeAppt, setActiveAppt] = useState(null);
   const [showAddRecipient, setShowAddRecipient] = useState(false);
+  const [showImport, setShowImport] = useState(false);
+  const noResidents = recipients.every(r => r.isSample);
   const [qa, setQa] = useState(null);
   const pending = logistics.filter(l => !l.completed).length;
 
@@ -190,6 +193,15 @@ export default function Home({ recipients, appointments, logistics, onNavigate, 
         />
       )}
 
+      {showImport && (
+        <ImportRecipientsModal
+          onClose={() => setShowImport(false)}
+          onImport={r => onAddRecipient(r)}
+          onUpdate={(id, data) => onUpdateRecipient(id, data)}
+          existingRecipients={recipients.filter(r => !r.isSample)}
+        />
+      )}
+
       <QuickAdd action={qa} recipients={recipients} doctors={doctors} onClose={closeQa}
         onUpdateRecipient={onUpdateRecipient} onAddAppointment={onAddAppointment} onAddDoctor={onAddDoctor} onAddChange={onAddChange} />
 
@@ -206,19 +218,16 @@ export default function Home({ recipients, appointments, logistics, onNavigate, 
           <p style={{ fontSize: 15, fontWeight: 600, color: C.text }}>
             {isCaregiverOrBelow && myRecipients.length > 0 ? 'My Assigned Recipients' : 'All Recipients'}
           </p>
-          {!isViewer && (
+          {!isViewer && !noResidents && (
             <button onClick={() => setShowAddRecipient(true)} style={{ display: 'flex', alignItems: 'center', gap: 4, background: '#f0ece8', border: 'none', borderRadius: 8, padding: '5px 12px', fontSize: 12, fontWeight: 500, color: C.muted, cursor: 'pointer' }}>
               <Plus size={12} /> Add care recipient
             </button>
           )}
         </div>
-        {displayRecipients.length === 0 && (
-          <div style={card}><EmptyState
-            art="people"
-            title="Who are you caring for?"
-            body="Add the people in your care — a parent, sibling, partner, or anyone you support. Your home screen will show their next appointments, to-dos and medications."
-            actionLabel={isViewer ? null : 'Add your first care recipient'}
-            onAction={isViewer ? null : () => setShowAddRecipient(true)}
+        {noResidents && (
+          <div style={{ ...card, marginBottom: 16 }}><NoResidents
+            onUpload={isViewer ? null : () => setShowImport(true)}
+            onAdd={() => setShowAddRecipient(true)}
             style={{ padding: '16px 8px 24px' }}
           /></div>
         )}

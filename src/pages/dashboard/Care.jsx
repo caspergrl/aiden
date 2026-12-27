@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import ImportRecipientsModal from './ImportRecipientsModal';
+import NoResidents from '../../components/NoResidents';
 import { Dialog } from '@base-ui-components/react/dialog';
 import { Popover } from '@base-ui-components/react/popover';
 import { Tabs } from '@base-ui-components/react/tabs';
@@ -624,6 +625,7 @@ function RecipientForm({ values, onChange, errors = {} }) {
 
 // ─── Add Recipient Modal ────────────────────────────────────────────────────────
 export function AddRecipientModal({ onClose, onAdd }) {
+  const { org } = useAuth();
   const [form, setForm] = useState({ name: '', nickname: '', birthdate: '', relationship: '', email: '', phone: '', street: '', city: '', state: '', zip: '', conditions: [], allergies: [], notes: '' });
   function set(f, v) { setForm(p => ({ ...p, [f]: v })); }
   const { errors, check } = useFieldErrors(sub => ({
@@ -634,7 +636,7 @@ export function AddRecipientModal({ onClose, onAdd }) {
   }));
   function handleAdd() {
     if (!check()) return;
-    onAdd({ id: Date.now(), name: form.name.trim(), nickname: form.nickname.trim() || form.name.split(' ')[0], birthdate: form.birthdate, relationship: form.relationship.trim() || 'Family', email: form.email.trim(), phone: form.phone.trim(), ...addressRecord(form), photo: null, conditions: form.conditions, allergies: form.allergies, insurancePlans: [], notes: form.notes.trim(), importantNumbers: [] });
+    onAdd({ id: Date.now(), name: form.name.trim(), nickname: form.nickname.trim() || form.name.split(' ')[0], birthdate: form.birthdate, relationship: form.relationship.trim() || (org ? 'Resident' : 'Family'), email: form.email.trim(), phone: form.phone.trim(), ...addressRecord(form), photo: null, conditions: form.conditions, allergies: form.allergies, insurancePlans: [], notes: form.notes.trim(), importantNumbers: [] });
     onClose();
   }
   return (
@@ -2471,6 +2473,8 @@ export default function Care({
   }
   const [searchQuery, setSearchQuery] = useState('');
   const { org, user } = useAuth();
+  // A new facility may only have the sample person: still offer the upload first
+  const noResidents = !!org && recipients.every(r => r.isSample);
 
   const currentSelected = selected ? recipients.find(r => r.id === selected.id) ?? null : null;
 
@@ -2579,7 +2583,7 @@ export default function Care({
           );
         })()}
 
-        {!canAddRecipient && (
+        {!org && !canAddRecipient && (
           <div style={{ background: '#fffbeb', border: '1px solid #f0d060', borderRadius: 14, padding: '12px 16px', marginBottom: 20, display: 'flex', alignItems: 'center', gap: 10 }}>
             <AlertTriangle size={16} color="#7a5a00" />
             <div>
@@ -2621,7 +2625,7 @@ export default function Care({
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 28 }}>
         <div>
           <h1 style={{ fontFamily: serif, fontSize: 32, fontWeight: 600, color: C.text, letterSpacing: -0.5 }}>Care Recipients</h1>
-          {orgMembers.length > 0 && (
+          {orgMembers.length > 0 && recipients.length > 0 && (
             <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
               <button onClick={() => setMyRecipientsOnly(false)} style={{ fontSize: 12, fontWeight: 600, padding: '4px 12px', borderRadius: 20, border: 'none', cursor: 'pointer', background: !myRecipientsOnly ? C.text : C.bgWarm, color: !myRecipientsOnly ? '#fff' : C.muted }}>All</button>
               <button onClick={() => setMyRecipientsOnly(true)} style={{ fontSize: 12, fontWeight: 600, padding: '4px 12px', borderRadius: 20, border: 'none', cursor: 'pointer', background: myRecipientsOnly ? C.text : C.bgWarm, color: myRecipientsOnly ? '#fff' : C.muted }}>My recipients</button>
@@ -2630,7 +2634,7 @@ export default function Care({
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
           {/* List / Grid toggle */}
-          <div style={{ display: 'flex', background: C.bgWarm, borderRadius: 10, padding: 3, gap: 2 }}>
+          <div style={{ display: recipients.length ? 'flex' : 'none', background: C.bgWarm, borderRadius: 10, padding: 3, gap: 2 }}>
             {[['list', LayoutList], ['grid', LayoutGrid]].map(([mode, Icon]) => (
               <button key={mode} onClick={() => toggleViewMode(mode)}
                 title={mode === 'list' ? 'List view' : 'Grid view'}
@@ -2639,12 +2643,12 @@ export default function Care({
               </button>
             ))}
           </div>
-          {org && canAddRecipient && (
-            <button onClick={() => setShowImport(true)} style={{ display: 'flex', alignItems: 'center', gap: 6, background: C.bgWarm, border: `1px solid ${C.border}`, borderRadius: 12, padding: '9px 18px', fontSize: 13, fontWeight: 700, color: C.muted, cursor: 'pointer' }}>
-              <Upload size={14} /> Import
+          {org && canAddRecipient && !noResidents && (
+            <button onClick={() => setShowImport(true)} style={{ display: 'flex', alignItems: 'center', gap: 6, background: C.roseDark, border: `1px solid ${C.roseDark}`, borderRadius: 12, padding: '9px 18px', fontSize: 13, fontWeight: 700, color: '#fff', cursor: 'pointer' }}>
+              <Upload size={14} /> Upload residents
             </button>
           )}
-          {canAddRecipient ? (
+          {org && (noResidents || !canAddRecipient) ? null : canAddRecipient ? (
             <button onClick={() => setShowModal(true)} style={{ display: 'flex', alignItems: 'center', gap: 6, background: C.roseLight, border: `1px solid ${C.rose}30`, borderRadius: 12, padding: '9px 18px', fontSize: 13, fontWeight: 700, color: C.roseDark, cursor: 'pointer' }}>
               <Plus size={14} /> {org ? 'Add resident' : 'Add care recipient'}
             </button>
@@ -2657,17 +2661,24 @@ export default function Care({
       </div>
       {notices}
 
-      {recipients.length === 0 ? (
+      {noResidents && (
+        <NoResidents
+          onUpload={canAddRecipient ? () => setShowImport(true) : null}
+          onAdd={() => setShowModal(true)}
+        />
+      )}
+
+      {recipients.length === 0 ? (!org && (
         <EmptyState
           art="people"
           title="Who are you caring for?"
           body="Add the people in your care — a parent, sibling, partner, or anyone you support. Aiden will help you track their appointments, medications, doctors, and more."
-          note={org ? null : 'Individual accounts: up to 3 care recipients free.'}
+          note="Individual accounts: up to 3 care recipients free."
           actionLabel="Add your first care recipient"
           onAction={() => setShowModal(true)}
           features={['Track appointments', 'Manage medications', 'Organize doctors', 'Store insurance info']}
         />
-      ) : (
+      )) : (
         <>
           {recipients.length >= 2 && (
             <div className="care-search" style={{ position: 'relative', marginBottom: 20 }}>
@@ -2823,7 +2834,7 @@ export default function Care({
             </div>
           )}
 
-          {canAddRecipient ? (
+          {org ? null : canAddRecipient ? (
             <button onClick={() => setShowModal(true)} style={{ width: '100%', border: `2px dashed ${C.border}`, borderRadius: 20, padding: 20, background: 'none', color: C.mutedLight, fontSize: 14, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: viewMode === 'grid' ? 14 : 0 }}>
               <Plus size={16} /> Add a care recipient
             </button>

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { collection, query, orderBy, limit, getDocs } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { useAuth } from '../../App';
@@ -318,7 +319,7 @@ export default function Overview({
               <span style={{ marginLeft: 'auto', background: C.bgWarm, border: `1px solid ${C.border}`, borderRadius: 20, padding: '2px 9px', fontSize: 11, fontWeight: 700, color: C.muted }}>{recipients.filter(r => !r.isSample).length}</span>
             </div>
             {recipients.filter(r => !r.isSample).length === 0 ? (
-              <p style={{ fontSize: 13, color: C.mutedLight }}>No residents yet. Import or add your first resident.</p>
+              <p style={{ fontSize: 13, color: C.mutedLight }}>No residents yet. <Link to="/care" style={{ color: C.roseDark, fontWeight: 700 }}>Upload your residents</Link></p>
             ) : (
               recipients.filter(r => !r.isSample).slice(0, 6).map((r, i) => {
                 const recentChange = changes.filter(c => c.recipientId === r.id).sort((a, b) => {
