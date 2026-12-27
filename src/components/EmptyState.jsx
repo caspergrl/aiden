@@ -60,7 +60,7 @@ export function EmptyArt({ art, icon: Icon, size = 160 }) {
 
 export default function EmptyState({
   art, icon, title, body, note, actionLabel, onAction, actionIcon: ActionIcon = Plus,
-  features, size = 'lg', style,
+  secondaryLabel, onSecondary, features, size = 'lg', style,
 }) {
   const lg = size === 'lg';
   return (
@@ -88,6 +88,14 @@ export default function EmptyState({
         >
           {ActionIcon && <ActionIcon size={lg ? 16 : 14} />} {actionLabel}
         </button>
+      )}
+      {secondaryLabel && onSecondary && (
+        <div style={{ marginTop: 8 }}>
+          <button onClick={onSecondary}
+            style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, gap: 6, background: 'none', color: C.roseDark, border: 'none', borderRadius: 12, padding: '0 18px', fontSize: lg ? 14 : 13, fontWeight: 700, cursor: 'pointer' }}>
+            <Plus size={14} /> {secondaryLabel}
+          </button>
+        </div>
       )}
       {features?.length > 0 && (
         <div style={{ display: 'flex', justifyContent: 'center', gap: lg ? 32 : 18, marginTop: lg ? 36 : 20, flexWrap: 'wrap' }}>

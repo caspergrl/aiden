@@ -31,6 +31,9 @@ const ALIASES = {
   ecRelationship: ['relationship','ec relationship','emergency contact relationship','contact relationship'],
 };
 
+// A blank spreadsheet with our column names, so every column is recognised
+const TEMPLATE_CSV = 'Full name,Nickname,Date of birth,Room number,Conditions,Allergies,Care notes,Emergency contact name,Emergency contact phone,Emergency contact relationship\r\n';
+
 function autoDetect(headers) {
   const mapping = {};
   headers.forEach(h => {
@@ -235,7 +238,7 @@ function StepUpload({ onParsed }) {
   function parse(file) {
     if (!file) return;
     if (!file.name.match(/\.(csv|txt)$/i)) {
-      setError('Please upload a .csv file.'); return;
+      setError('Please upload a .csv file. In Excel or Google Sheets, save or download your list as CSV first.'); return;
     }
     setError('');
     Papa.parse(file, {
@@ -278,8 +281,15 @@ function StepUpload({ onParsed }) {
         <input ref={ref} type="file" accept=".csv,.txt" style={{ display: 'none' }} onChange={e => parse(e.target.files[0])} />
       </div>
 
+      <p style={{ fontSize: 13, color: C.muted, marginTop: 14, textAlign: 'center' }}>
+        Starting from scratch?{' '}
+        <a href={`data:text/csv;charset=utf-8,${encodeURIComponent(TEMPLATE_CSV)}`} download="aiden-residents-template.csv" style={{ color: C.roseDark, fontWeight: 700 }}>
+          Download a blank template
+        </a>
+      </p>
+
       {error && (
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 12, color: '#b91c1c', fontSize: 13 }}>
+        <div role="alert" style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 12, color: '#b91c1c', fontSize: 13 }}>
           <AlertCircle size={14} /> {error}
         </div>
       )}
@@ -649,7 +659,7 @@ export default function ImportRecipientsModal({ onClose, onImport, onUpdate, exi
               ))}
             </div>
             <h2 style={{ fontFamily: serif, fontSize: 22, color: C.text, letterSpacing: -0.3 }}>
-              {step === 0 ? 'Import residents' : step === 1 ? 'Map your columns' : previewLabel}
+              {step === 0 ? 'Upload residents' : step === 1 ? 'Map your columns' : previewLabel}
             </h2>
           </div>
           {!importing && (
