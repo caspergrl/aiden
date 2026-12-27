@@ -4,6 +4,8 @@ import {
   Search, Mail, MessageSquare, Pencil, Check, ChevronDown, HelpCircle, BookMarked, FileText,
 } from 'lucide-react';
 import { Dialog } from '@base-ui-components/react/dialog';
+import useReadOnly from '../../useReadOnly';
+import AddedBy from '../../components/AddedBy';
 import { C, serif, card } from '../../theme';
 import ModalFooter from '../../components/ModalFooter';
 import EmptyState from '../../components/EmptyState';
@@ -345,6 +347,7 @@ const CATEGORY_COLORS = {
 };
 
 export default function Resources({ resources, onAdd, onUpdate, onDelete, recipients, legalDocs = [], onAddLegalDoc, onUpdateLegalDoc, onDeleteLegalDoc }) {
+  const readOnly = useReadOnly();
   const [showAdd, setShowAdd]       = useState(false);
   const [editItem, setEditItem]     = useState(null);
   const [shareItem, setShareItem]   = useState(null);
@@ -411,10 +414,10 @@ export default function Resources({ resources, onAdd, onUpdate, onDelete, recipi
           <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search resources…"
             style={{ width: '100%', border: `1px solid ${C.border}`, borderRadius: 12, padding: '10px 14px 10px 38px', fontSize: 14, color: C.text, outline: 'none', background: '#fff', boxSizing: 'border-box' }} />
         </div>
-        <button onClick={() => setShowAdd(true)}
+        {!readOnly && <button onClick={() => setShowAdd(true)}
           style={{ display: 'flex', alignItems: 'center', gap: 7, background: `linear-gradient(135deg, ${C.rose}, ${C.roseDark})`, border: 'none', borderRadius: 12, padding: '10px 20px', color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>
           <Plus size={15} /> Add link
-        </button>
+        </button>}
       </div>}
 
       {/* Category filter */}
@@ -445,7 +448,7 @@ export default function Resources({ resources, onAdd, onUpdate, onDelete, recipi
             title="Build your resource library"
             body="Save the websites, articles and support services you rely on — Medicare tools, local programs, caregiver groups — so they're easy to find and share."
             actionLabel="Add your first link"
-            onAction={() => setShowAdd(true)}
+            onAction={readOnly ? null : () => setShowAdd(true)}
           />
         ) : (
           <div style={{ textAlign: 'center', padding: '48px 20px' }}>
@@ -473,6 +476,7 @@ export default function Resources({ resources, onAdd, onUpdate, onDelete, recipi
                       <span style={{ background: catStyle.bg, color: catStyle.color, borderRadius: 10, padding: '2px 9px', fontSize: 11, fontWeight: 700 }}>{res.category}</span>
                     )}
                   </div>
+                  <AddedBy item={res} style={{ marginTop: 0, marginBottom: 4 }} />
                   <a href={res.url} target="_blank" rel="noopener noreferrer"
                     style={{ fontSize: 12, color: C.roseDark, textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 4, marginBottom: res.description ? 6 : 0, wordBreak: 'break-all' }}
                     onMouseEnter={e => e.currentTarget.style.textDecoration = 'underline'}
@@ -501,8 +505,8 @@ export default function Resources({ resources, onAdd, onUpdate, onDelete, recipi
                   ) : (
                     <>
                       <ActionBtn Icon={Share2} label="Share" onClick={() => setShareItem(res)} color={C.rose} />
-                      <ActionBtn Icon={Pencil} label="Edit"  onClick={() => setEditItem(res)}  color={C.muted} />
-                      <ActionBtn Icon={Trash2} label="Delete" onClick={() => setConfirmDel(res.id)} color={C.muted} />
+                      {!readOnly && <ActionBtn Icon={Pencil} label="Edit"  onClick={() => setEditItem(res)}  color={C.muted} />}
+                      {!readOnly && <ActionBtn Icon={Trash2} label="Delete" onClick={() => setConfirmDel(res.id)} color={C.muted} />}
                     </>
                   )}
                 </div>

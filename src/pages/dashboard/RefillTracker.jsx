@@ -1,5 +1,7 @@
 import { useState, useMemo } from 'react';
 import { Plus, X, Pill, AlertTriangle, CheckCircle, Clock, PauseCircle, XCircle, RefreshCw } from 'lucide-react';
+import useReadOnly from '../../useReadOnly';
+import AddedBy from '../../components/AddedBy';
 import { C, serif, sans, card, cardOutline } from '../../theme';
 import EmptyState from '../../components/EmptyState';
 
@@ -272,6 +274,7 @@ function RefillModal({ initial, recipients, onSave, onDelete, onClose }) {
 
 // ── Main page ──────────────────────────────────────────────────────────────────
 export default function RefillTracker({ refills = [], recipients = [], onAdd, onUpdate, onDelete, embedded = false }) {
+  const readOnly = useReadOnly();
   const [modal, setModal] = useState(null);
   const [filterRecip, setFilterRecip] = useState('all');
   const [filterStatus, setFilterStatus] = useState('all');
@@ -330,17 +333,17 @@ export default function RefillTracker({ refills = [], recipients = [], onAdd, on
             <h1 style={{ fontFamily: serif, fontSize: 30, color: C.text, letterSpacing: -0.5 }}>Prescription refills</h1>
             <p style={{ fontSize: 14, color: C.muted, marginTop: 6 }}>Track when each prescription needs to be refilled</p>
           </div>
-          <button onClick={() => setModal('new')}
+          {!readOnly && <button onClick={() => setModal('new')}
             style={{ display: 'flex', alignItems: 'center', gap: 7, background: C.roseDark, border: 'none', borderRadius: 12, padding: '10px 20px', fontSize: 14, fontWeight: 700, color: '#fff', cursor: 'pointer', fontFamily: sans, flexShrink: 0 }}>
             <Plus size={15} /> Track a prescription
-          </button>
+          </button>}
         </div>
       ) : (
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 20 }}>
-          <button onClick={() => setModal('new')}
+          {!readOnly && <button onClick={() => setModal('new')}
             style={{ display: 'flex', alignItems: 'center', gap: 7, background: C.roseDark, border: 'none', borderRadius: 12, padding: '10px 20px', fontSize: 14, fontWeight: 700, color: '#fff', cursor: 'pointer', fontFamily: sans }}>
             <Plus size={15} /> Track a prescription
-          </button>
+          </button>}
         </div>
       )}
 
@@ -395,7 +398,7 @@ export default function RefillTracker({ refills = [], recipients = [], onAdd, on
           title="No prescriptions tracked yet"
           body="Add prescriptions to stay ahead of refills — Aiden will flag when it's time to call the pharmacy, based on the last fill date and days supply."
           actionLabel="Track a prescription"
-          onAction={() => setModal('new')}
+          onAction={readOnly ? null : () => setModal('new')}
         />
       ) : filtered.length === 0 ? (
         <p style={{ fontSize: 14, color: C.muted, fontFamily: sans, padding: '32px 0', textAlign: 'center' }}>No prescriptions match your filters.</p>
@@ -413,7 +416,7 @@ export default function RefillTracker({ refills = [], recipients = [], onAdd, on
 
                 <div style={{ width: 10, height: 10, borderRadius: '50%', background: statusFor(rx.status).color, flexShrink: 0, marginTop: 5 }} />
 
-                <div style={{ flex: 1, minWidth: 0, cursor: 'pointer' }} onClick={() => setModal(rx)}>
+                <div style={{ flex: 1, minWidth: 0, cursor: 'pointer' }} onClick={() => !readOnly && setModal(rx)}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
                     <div>
                       <p style={{ fontSize: 14, fontWeight: 700, color: C.text, fontFamily: sans, marginBottom: 3 }}>
@@ -428,6 +431,7 @@ export default function RefillTracker({ refills = [], recipients = [], onAdd, on
                           <span style={{ background: '#fee2e2', color: '#b91c1c', borderRadius: 10, padding: '2px 8px', fontSize: 11, fontWeight: 700, fontFamily: sans }}>No refills left</span>
                         )}
                       </div>
+                      <AddedBy item={rx} />
                     </div>
                     <StatusBadge status={rx.status} size="sm" />
                   </div>
@@ -473,7 +477,7 @@ export default function RefillTracker({ refills = [], recipients = [], onAdd, on
                 </div>
 
                 {/* Log refill button — only for active, non-discontinued */}
-                {rx.status !== 'discontinued' && rx.status !== 'on_hold' && rx.daysSupply && (
+                {!readOnly && rx.status !== 'discontinued' && rx.status !== 'on_hold' && rx.daysSupply && (
                   <button onClick={() => logRefill(rx)}
                     title="Log as refilled today"
                     style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 5, background: isUrgent ? C.roseDark : '#fff', border: `1px solid ${isUrgent ? C.roseDark : C.border}`, borderRadius: 10, padding: '7px 13px', fontSize: 12, fontWeight: 700, color: isUrgent ? '#fff' : C.muted, cursor: 'pointer', fontFamily: sans, whiteSpace: 'nowrap' }}>

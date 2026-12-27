@@ -101,8 +101,33 @@ service cloud.firestore {
           return verified() && exists(memberDoc(orgId))
             && get(memberDoc(orgId)).data.role in ['owner', 'admin', 'caregiver'];
         }
-        allow read:  if isMember();
-        allow write: if canWrite() && !(careCollection in ['members', 'activity']);
+        allow read:  if isMember() && !(careCollection in ['logistics', 'conversations']);
+        allow write: if canWrite()
+          && !(careCollection in ['members', 'activity', 'logistics', 'conversations']);
+      }
+
+      // Work to-dos and Ask Aiden chats: private to the person who made them,
+      // plus the organization's owner. They belong to the organization, so
+      // someone who leaves the team loses access and the owner keeps them.
+      function isMine() {
+        return resource.data.createdBy == request.auth.uid;
+      }
+      function staysTheirs() {
+        return request.resource.data.createdBy == resource.data.createdBy;
+      }
+      match /logistics/{docId} {
+        allow read, delete: if isMember() && (isMine() || isOrgOwnerOf(orgId));
+        allow create: if isMember() && request.resource.data.createdBy == request.auth.uid;
+        allow update: if isMember() && (isMine() || isOrgOwnerOf(orgId)) && staysTheirs();
+      }
+      match /conversations/{docId} {
+        // A chat that doesn't exist yet can be looked up (that's how one starts)
+        allow get:  if isMember() && (resource == null || isMine() || isOrgOwnerOf(orgId));
+        allow list: if isMember() && (isMine() || isOrgOwnerOf(orgId));
+        allow create: if isMember() && request.resource.data.createdBy == request.auth.uid;
+        // Owners can read a chat but never change what was said
+        allow update: if isMember() && isMine() && staysTheirs();
+        allow delete: if isMember() && isMine();
       }
 
       // Activity log: all members can read; any member can append their own events.
@@ -138,16 +163,18 @@ service cloud.firestore {
         }
 
         allow read:   if isMember();
-        allow create: if isOrgAdminOf(orgId) || isFoundingOwner() || acceptsInvite();
-        // Only an owner can change an owner or hand out the owner role
-        allow update: if isOrgOwnerOf(orgId)
-          || (isOrgAdminOf(orgId)
-              && resource.data.role != 'owner'
-              && request.resource.data.role != 'owner');
-        // Admins remove non-owner members; a member can remove themselves (leave org)
-        allow delete: if isOrgOwnerOf(orgId)
-          || (isOrgAdminOf(orgId) && resource.data.role != 'owner')
-          || (isSelf() && active());
+        allow create: if (isOrgAdminOf(orgId) && request.resource.data.role != 'owner')
+          || isFoundingOwner() || acceptsInvite();
+        // An organization always has exactly one owner. Handing it over is done
+        // on the server (transferOrgOwnership), which moves both roles at once.
+        allow update: if isOrgAdminOf(orgId)
+          && resource.data.role != 'owner'
+          && request.resource.data.role != 'owner';
+        // Admins remove non-owner members; a member can remove themselves (leave
+        // org). The owner only goes when the whole organization is dissolved.
+        allow delete: if (resource.data.role != 'owner' && (isOrgAdminOf(orgId) || (isSelf() && active())))
+          || (isOrgOwnerOf(orgId)
+              && !existsAfter(/databases/$(database)/documents/organizations/$(orgId)));
       }
     }
 

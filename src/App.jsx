@@ -373,6 +373,7 @@ export default function App() {
             <Route path="/resources" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
             <Route path="/handoff"   element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
             <Route path="/activity"  element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+            <Route path="/staffchats" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
             <Route path="/overview"  element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
             <Route path="/chat"      element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
             <Route path="/settings"  element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />

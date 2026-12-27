@@ -9,6 +9,27 @@ service firebase.storage {
         && request.auth.token.email_verified == true;
     }
 
+    // Business files belong to the organization: its team can open them, and
+    // everyone but viewers can add or remove them.
+    match /organizations/{orgId}/{folder}/{file=**} {
+      function memberPath() {
+        return /databases/(default)/documents/organizations/$(orgId)/members/$(request.auth.uid);
+      }
+      function isMember() {
+        return request.auth != null && request.auth.token.email_verified == true
+          && firestore.exists(memberPath());
+      }
+      function canWrite() {
+        return isMember() && folder in ['documents', 'photos']
+          && firestore.get(memberPath()).data.role in ['owner', 'admin', 'caregiver'];
+      }
+      allow read:   if isMember();
+      allow delete: if canWrite();
+      // A document names who really uploaded it
+      allow create, update: if canWrite()
+        && (folder == 'photos' || request.resource.metadata.createdBy == request.auth.uid);
+    }
+
     // Deny all other paths by default
     match /{allPaths=**} {
       allow read, write: if false;

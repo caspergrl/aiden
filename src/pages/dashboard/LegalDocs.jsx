@@ -1,5 +1,7 @@
 import { useState, useMemo } from 'react';
 import { Plus, X, Scroll, CheckCircle, Clock, AlertTriangle, FileX, Edit3, RefreshCw } from 'lucide-react';
+import useReadOnly from '../../useReadOnly';
+import AddedBy from '../../components/AddedBy';
 import { C, serif, sans, card, cardOutline } from '../../theme';
 import EmptyState from '../../components/EmptyState';
 
@@ -193,6 +195,7 @@ function LegalDocModal({ initial, recipients, onSave, onDelete, onClose }) {
 
 // ── Main page ──────────────────────────────────────────────────────────────────
 export default function LegalDocs({ legalDocs = [], recipients = [], onAdd, onUpdate, onDelete, embedded = false }) {
+  const readOnly = useReadOnly();
   const [modal, setModal] = useState(null);
   const [filterRecip, setFilterRecip] = useState('all');
   const [filterStatus, setFilterStatus] = useState('all');
@@ -239,18 +242,18 @@ export default function LegalDocs({ legalDocs = [], recipients = [], onAdd, onUp
             <h1 style={{ fontFamily: serif, fontSize: 30, color: C.text, letterSpacing: -0.5 }}>Legal documents</h1>
             <p style={{ fontSize: 14, color: C.muted, marginTop: 6 }}>Track POAs, advance directives, and other critical legal documents</p>
           </div>
-          <button onClick={() => setModal('new')}
+          {!readOnly && <button onClick={() => setModal('new')}
             style={{ display: 'flex', alignItems: 'center', gap: 7, background: C.roseDark, border: 'none', borderRadius: 12, padding: '10px 20px', fontSize: 14, fontWeight: 700, color: '#fff', cursor: 'pointer', fontFamily: sans, flexShrink: 0 }}>
             <Plus size={15} /> Add document
-          </button>
+          </button>}
         </div>
       )}
       {embedded && (
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 20 }}>
-          <button onClick={() => setModal('new')}
+          {!readOnly && <button onClick={() => setModal('new')}
             style={{ display: 'flex', alignItems: 'center', gap: 7, background: C.roseDark, border: 'none', borderRadius: 12, padding: '10px 20px', fontSize: 14, fontWeight: 700, color: '#fff', cursor: 'pointer', fontFamily: sans }}>
             <Plus size={15} /> Add document
-          </button>
+          </button>}
         </div>
       )}
 
@@ -306,7 +309,7 @@ export default function LegalDocs({ legalDocs = [], recipients = [], onAdd, onUp
           title="No documents tracked yet"
           body="Keep tabs on critical legal documents — power of attorney, advance directives, POLST forms, and more — so nothing slips through the cracks."
           actionLabel="Add document"
-          onAction={() => setModal('new')}
+          onAction={readOnly ? null : () => setModal('new')}
           features={['Power of Attorney', 'Advance Directive', 'POLST / DNR', 'HIPAA Auth', 'Guardianship']}
         />
       ) : filtered.length === 0 ? (
@@ -321,7 +324,7 @@ export default function LegalDocs({ legalDocs = [], recipients = [], onAdd, onUp
             const typeInfo = DOC_TYPES.find(d => d.id === doc.docType);
 
             return (
-              <button key={doc.id} onClick={() => setModal(doc)}
+              <button key={doc.id} onClick={() => !readOnly && setModal(doc)}
                 className="card-link" style={{ ...card, width: '100%', border: 'none', textAlign: 'left', cursor: 'pointer', display: 'flex', gap: 16, alignItems: 'flex-start', boxShadow: cardOutline(doc.status === 'expired' || doc.status === 'needs_renewal' ? '#fca5a5' : expWarn ? '#fcd34d' : undefined) }}>
 
                 {/* Status dot */}
@@ -339,6 +342,8 @@ export default function LegalDocs({ legalDocs = [], recipients = [], onAdd, onUp
                     </div>
                     <StatusBadge status={doc.status} size="sm" />
                   </div>
+
+                  <AddedBy item={doc} />
 
                   {/* Date row */}
                   <div style={{ display: 'flex', gap: 20, marginTop: 10, flexWrap: 'wrap' }}>

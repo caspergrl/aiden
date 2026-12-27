@@ -186,6 +186,10 @@ export default function Org() {
   const [changingRole, setChangingRole] = useState({});
   const [removing,     setRemoving]     = useState({});
 
+  const [newOwner,        setNewOwner]        = useState(null); // member id being confirmed
+  const [transferring,    setTransferring]    = useState(false);
+  const [transferError,   setTransferError]   = useState('');
+
   const [showDissolve,    setShowDissolve]    = useState(false);
   const [dissolveConfirm, setDissolveConfirm] = useState('');
   const [dissolving,      setDissolving]      = useState(false);
@@ -276,6 +280,24 @@ export default function Org() {
     setChangingRole(p => ({ ...p, [memberId]: false }));
   }
 
+  async function makeOwner(member) {
+    setTransferring(true); setTransferError('');
+    try {
+      await httpsCallable(getFunctions(), 'transferOrgOwnership')({ orgId: org.id, newOwnerId: member.id });
+      setMembers(p => p.map(m => m.id === member.id ? { ...m, role: 'owner' } : m.id === user.uid ? { ...m, role: 'admin' } : m));
+      setOrg(o => ({ ...o, ownerId: member.id }));
+      setOrgRole('admin');
+      setProfile(p => ({ ...p, orgRole: 'admin' }));
+      setNewOwner(null);
+    } catch (e) {
+      console.error('makeOwner:', e?.code);
+      setTransferError(e?.message?.includes('new-owner-not-active')
+        ? 'They need to sign in to Aiden with a verified email first. Nothing was changed.'
+        : "We couldn't change the owner. Nothing was changed. Please try again.");
+    }
+    setTransferring(false);
+  }
+
   async function removeMember(memberId) {
     setRemoving(p => ({ ...p, [memberId]: true }));
     try {
@@ -364,7 +386,7 @@ export default function Org() {
           {loadingMembers ? (
             <p style={{ fontSize: 13, color: C.mutedLight }}>Loading…</p>
           ) : sortedMembers.map(member => (
-            <div key={member.id} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '12px 0', borderBottom: `1px solid ${C.border}` }}>
+            <div key={member.id} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 14, padding: '12px 0', borderBottom: `1px solid ${C.border}` }}>
               <div style={{ width: 38, height: 38, borderRadius: '50%', background: member.role === 'owner' ? C.roseDark : C.primary, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 14, fontWeight: 800, flexShrink: 0 }}>
                 {(member.name || member.email || '?')[0].toUpperCase()}
               </div>
@@ -386,6 +408,12 @@ export default function Org() {
                 ) : (
                   <RoleBadge role={member.role} />
                 )}
+                {isOwner && member.id !== user.uid && newOwner !== member.id && (
+                  <button onClick={() => { setNewOwner(member.id); setTransferError(''); }} disabled={transferring}
+                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: C.roseDark, fontSize: 12, fontWeight: 700, padding: '8px 4px' }}>
+                    Make owner
+                  </button>
+                )}
                 {canAdmin && member.id !== user.uid && member.role !== 'owner' && (
                   <button onClick={() => removeMember(member.id)} disabled={!!removing[member.id]}
                     style={{ background: 'none', border: 'none', cursor: 'pointer', color: C.mutedLight, padding: 4, display: 'flex', alignItems: 'center', opacity: removing[member.id] ? 0.4 : 1 }}
@@ -394,6 +422,23 @@ export default function Org() {
                   </button>
                 )}
               </div>
+              {newOwner === member.id && (
+                <div role="group" aria-label="Confirm new owner" style={{ flexBasis: '100%', background: C.bgWarm, borderRadius: 14, padding: 16 }}>
+                  <p style={{ fontSize: 14, fontWeight: 700, color: C.text, marginBottom: 6 }}>Make {member.name || member.email} the owner?</p>
+                  <p style={{ fontSize: 13, color: C.muted, lineHeight: 1.6, marginBottom: 12 }}>
+                    They'll be able to see everything in {org.name}, including staff to-dos and work chats. You'll become an admin, and only they can make you the owner again.
+                  </p>
+                  {transferError && <p role="alert" style={{ fontSize: 13, color: ERROR_RED, marginBottom: 12 }}>{transferError}</p>}
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <button onClick={() => makeOwner(member)} disabled={transferring}
+                      style={{ background: C.roseDark, color: '#fff', border: 'none', borderRadius: 10, padding: '11px 18px', fontSize: 13, fontWeight: 700, cursor: 'pointer', opacity: transferring ? 0.7 : 1 }}>
+                      {transferring ? 'Changing owner…' : 'Make owner'}
+                    </button>
+                    <button onClick={() => setNewOwner(null)} disabled={transferring}
+                      style={{ background: 'none', border: 'none', padding: '11px 14px', fontSize: 13, fontWeight: 600, color: C.muted, cursor: 'pointer' }}>Cancel</button>
+                  </div>
+                </div>
+              )}
             </div>
           ))}
 
@@ -509,7 +554,7 @@ export default function Org() {
           <Card style={{ boxShadow: cardOutline(`${C.coral}30`), background: '#fffaf9' }}>
             <h2 style={{ fontSize: 16, fontWeight: 800, color: C.text, marginBottom: 8 }}>Leave organization</h2>
             <p style={{ fontSize: 14, color: C.muted, lineHeight: 1.65, marginBottom: 16 }}>
-              You'll be removed from the team and lose access to shared data.
+              You'll be removed from the team and lose access to its records. To-dos, chats and documents you added at work stay with the organization.
             </p>
             <button onClick={() => removeMember(user.uid)} disabled={!!removing[user.uid]}
               style={{ display: 'flex', alignItems: 'center', gap: 6, background: C.coral, color: '#fff', border: 'none', borderRadius: 10, padding: '11px 18px', fontSize: 13, fontWeight: 700, cursor: 'pointer', opacity: removing[user.uid] ? 0.7 : 1 }}>

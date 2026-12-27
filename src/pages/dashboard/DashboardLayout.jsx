@@ -2,9 +2,9 @@ import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { signOut } from 'firebase/auth';
-import { inSpace, spaceMark } from '../../space';
-import { collection, doc, getDoc, setDoc, addDoc, deleteDoc, onSnapshot, orderBy, query, limit, serverTimestamp } from 'firebase/firestore';
-import { Home, CalendarDays, ClipboardList, Shield, MessageCircle, Users, Settings, Power, Menu, X, BookMarked, Plus, MoreHorizontal, ChevronDown, ChevronLeft, ChevronRight, SlidersHorizontal, ClipboardCheck, Activity, LayoutDashboard, BarChart2, Sunrise } from 'lucide-react';
+import { spaceCol, spaceDoc, authorMark, chatDocId, isPersonal } from '../../space';
+import { getDoc, setDoc, deleteDoc, onSnapshot, orderBy, query, where, limit, serverTimestamp } from 'firebase/firestore';
+import { Home, CalendarDays, ClipboardList, Shield, MessageCircle, Users, Settings, Power, Menu, X, BookMarked, Plus, MoreHorizontal, ChevronDown, ChevronLeft, ChevronRight, SlidersHorizontal, ClipboardCheck, Activity, LayoutDashboard, BarChart2, Sunrise, MessageSquare } from 'lucide-react';
 import { auth, db } from '../../firebase';
 import { useAuth } from '../../App';
 import { C } from '../../theme';
@@ -21,6 +21,9 @@ const ORG_NAV = [
   { id: 'myshift',  label: 'My Shift', Icon: Sunrise },
   { id: 'handoff',  label: 'Handoff',  Icon: ClipboardCheck },
   { id: 'activity', label: 'Activity', Icon: Activity },
+];
+const OWNER_NAV = [
+  { id: 'staffchats', label: 'Staff Chats', Icon: MessageSquare },
 ];
 const ADMIN_NAV = [
   { id: 'overview', label: 'Overview', Icon: LayoutDashboard },
@@ -72,7 +75,7 @@ export default function DashboardLayout({ active, children, fullWidth = false })
   const { user, profile, org, orgRole } = useAuth();
   const isAdmin = orgRole === 'owner' || orgRole === 'admin';
   const NAV = org
-    ? [...BASE_NAV, ...ORG_NAV, ...(isAdmin ? ADMIN_NAV : [])]
+    ? [...BASE_NAV, ...ORG_NAV, ...(isAdmin ? ADMIN_NAV : []), ...(orgRole === 'owner' ? OWNER_NAV : [])]
     : BASE_NAV.filter(n => n.id !== 'home'); // personal accounts: Home and Care are one page
   const navigate = useNavigate();
   const location = useLocation();
@@ -102,10 +105,12 @@ export default function DashboardLayout({ active, children, fullWidth = false })
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  const chatRef = id => spaceDoc(db, user.uid, org?.id, 'conversations', chatDocId(user.uid, org?.id, id));
+
   async function saveRename(id) {
     const trimmed = renameValue.trim();
     if (trimmed) {
-      setDoc(doc(db, 'users', user.uid, 'conversations', id), { title: trimmed }, { merge: true }).catch(() => {});
+      setDoc(chatRef(id), { title: trimmed }, { merge: true }).catch(() => {});
     }
     setRenamingId(null);
   }
@@ -119,7 +124,7 @@ export default function DashboardLayout({ active, children, fullWidth = false })
   async function deleteConv(id) {
     setMenuOpenId(null);
     try {
-      await deleteDoc(doc(db, 'users', user.uid, 'conversations', id));
+      await deleteDoc(chatRef(id));
       if (activeConvId === id) navigate('/chat');
     } catch (e) { console.error(e); }
   }
@@ -127,17 +132,18 @@ export default function DashboardLayout({ active, children, fullWidth = false })
   async function duplicateConv(id) {
     setMenuOpenId(null);
     try {
-      const snap = await getDoc(doc(db, 'users', user.uid, 'conversations', id));
+      const snap = await getDoc(chatRef(id));
       if (!snap.exists()) return;
       const data = snap.data();
-      const newRef = await addDoc(collection(db, 'users', user.uid, 'conversations'), {
+      const newId = 'copy_' + Date.now().toString(36);
+      await setDoc(chatRef(newId), {
         title: `${(data.title || 'Chat').slice(0, 50)} (copy)`,
         messages: data.messages || [],
         updatedAt: serverTimestamp(),
         ...(data.recipientId ? { recipientId: data.recipientId } : {}),
-        ...spaceMark(org?.id),
+        ...authorMark(user, profile, org?.id),
       });
-      navigate(`/chat?c=${newRef.id}`);
+      navigate(`/chat?c=${newId}`);
     } catch (e) { console.error(e); }
   }
 
@@ -145,18 +151,24 @@ export default function DashboardLayout({ active, children, fullWidth = false })
 
   useEffect(() => {
     if (!user) return;
-    getDoc(doc(db, 'users', user.uid, 'conversations', 'askaiden')).then(snap => {
+    getDoc(chatRef('askaiden')).then(snap => {
       if (snap.exists() && snap.data().messages?.length && !snap.data().title) {
         const firstUserMsg = snap.data().messages.find(m => m.role === 'user');
         const title = firstUserMsg?.text?.slice(0, 60) || 'Earlier conversations';
-        setDoc(doc(db, 'users', user.uid, 'conversations', 'askaiden'),
+        setDoc(chatRef('askaiden'),
           { title, updatedAt: snap.data().updatedAt || serverTimestamp() }, { merge: true }).catch(() => {});
       }
     }).catch(() => {});
 
-    const q = query(collection(db, 'users', user.uid, 'conversations'), orderBy('updatedAt', 'desc'), limit(50));
+    // In a business, only this person's own chats (owners read the team's on Staff Chats)
+    const chats = spaceCol(db, user.uid, org?.id, 'conversations');
+    const q = org ? query(chats, where('createdBy', '==', user.uid)) : query(chats, orderBy('updatedAt', 'desc'), limit(50));
+    const prefix = chatDocId(user.uid, org?.id, '');
+    const at = c => c.updatedAt?.toMillis?.() ?? Date.now();
     const unsub = onSnapshot(q, snap => {
-      setConversations(snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(c => c.title && !c.id.startsWith('_guidance') && inSpace(org?.id)(c)));
+      setConversations(snap.docs.map(d => ({ ...d.data(), id: d.id.slice(prefix.length) }))
+        .filter(c => c.title && !c.id.startsWith('_guidance') && (org || isPersonal(c)))
+        .sort((a, b) => at(b) - at(a)).slice(0, 50));
     }, err => { console.error('conversations onSnapshot error:', err); });
     return unsub;
   }, [user, org?.id]);

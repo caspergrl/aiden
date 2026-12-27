@@ -230,7 +230,7 @@ export default function Account() {
       if (reason.includes('recent-login-required')) {
         setDelError('For security, please sign out and sign in again, then delete your account within 10 minutes.');
       } else if (reason.includes('org-owner-with-members')) {
-        setDelError('You own a Business organization that still has other members. Remove them or dissolve the organization first.');
+        setDelError('You own a Business organization that still has other members. On the team page, make someone else the owner, or dissolve the organization, first.');
       } else {
         setDelError('Something went wrong. Please try again.');
       }
