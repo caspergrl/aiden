@@ -2,6 +2,7 @@ import { useState, useRef, useCallback } from 'react';
 import Papa from 'papaparse';
 import { X, Upload, ChevronRight, ChevronLeft, Check, AlertCircle, Users, RefreshCw } from 'lucide-react';
 import { C, serif } from '../../theme';
+import { parseSex, sexLabel } from '../../personBasics';
 import { careLevelLabels, parseCareLevels } from '../../careLevels';
 import { physicianName, hasPhysician } from '../../physicians';
 
@@ -9,7 +10,8 @@ import { physicianName, hasPhysician } from '../../physicians';
 const FIELDS = [
   { key: 'name',          label: 'Full name',              required: true },
   { key: 'nickname',      label: 'Preferred name / nickname' },
-  { key: 'dob',           label: 'Date of birth (used to tell same-name residents apart)' },
+  { key: 'dob',           label: 'Date of birth' },
+  { key: 'sex',           label: 'Sex' },
   { key: 'room',          label: 'Room / unit number' },
   { key: 'careLevels',    label: 'Care level (Independent, Assisted, Memory, Skilled Nursing)' },
   { key: 'conditions',    label: 'Conditions (comma-separated)' },
@@ -26,6 +28,7 @@ const ALIASES = {
   name:           ['name','full name','resident name','patient name','client name','tenant name','resident','patient'],
   nickname:       ['nickname','preferred name','preferred','goes by','known as'],
   dob:            ['dob','date of birth','birth date','birthday','born'],
+  sex:            ['sex','gender','sex/gender','gender/sex','birth sex','sex at birth','m/f'],
   room:           ['room','room number','unit','room/unit','room no','bed','room #'],
   careLevels:     ['care level','care levels','level of care','levels of care','care type','type of care','level','service level','care setting','living type'],
   conditions:     ['conditions','diagnosis','diagnoses','medical conditions','health conditions','dx'],
@@ -38,7 +41,7 @@ const ALIASES = {
 };
 
 // A blank spreadsheet with our column names, so every column is recognised
-const TEMPLATE_CSV = 'Full name,Nickname,Date of birth,Room number,Care level,Conditions,Allergies,Primary physician,Care notes,Emergency contact name,Emergency contact phone,Emergency contact relationship\r\n';
+const TEMPLATE_CSV = 'Full name,Nickname,Date of birth,Sex,Room number,Care level,Conditions,Allergies,Primary physician,Care notes,Emergency contact name,Emergency contact phone,Emergency contact relationship\r\n';
 
 function autoDetect(headers) {
   const mapping = {};
@@ -111,6 +114,10 @@ function parseRow(row, mapping) {
   if (dob.value) r.birthdate = dob.value;
   if (dob.invalid) r.warnings.push(`Date of birth "${get('dob')}" not recognised — imported without it`);
 
+  const sex = parseSex(get('sex'));
+  if (sex) r.sex = sex;
+  else if (get('sex')) r.warnings.push(`Sex "${get('sex')}" not recognised — imported without it`);
+
   if (get('ecName')) {
     r.emergencyContacts = [{
       name:         get('ecName'),
@@ -149,6 +156,7 @@ function buildUpdate(r, existing, doctors) {
   if (r.physician && !hasPhysician(doctors, r.physician, existing.id)) u.physician = r.physician;
   if (r.nickname && !sameText(r.nickname, existing.nickname)) u.nickname = r.nickname;
   if (r.birthdate && !existing.birthdate) u.birthdate = r.birthdate;
+  if (r.sex && !existing.sex) u.sex = r.sex;
   if (r.room && r.room !== existing.room) u.room = r.room;
 
   if (r.careLevels?.some(l => !(existing.careLevels || []).includes(l))) {
@@ -174,7 +182,7 @@ function buildUpdate(r, existing, doctors) {
 }
 
 const UPDATE_LABELS = {
-  nickname: 'preferred name', birthdate: 'date of birth', room: 'room', careLevels: 'care level', conditions: 'conditions',
+  nickname: 'preferred name', birthdate: 'date of birth', sex: 'sex', room: 'room', careLevels: 'care level', conditions: 'conditions',
   allergies: 'allergies', physician: 'primary physician', notes: 'notes', emergencyContacts: 'emergency contact',
 };
 
@@ -207,8 +215,10 @@ function buildPlan(rows, mapping, existingRecipients, doctors = []) {
       if (exact)       { status = 'match';    existing = exact; }
       else if (unsure) { status = 'possible'; existing = unsure; }
     }
+    // Every profile needs these, so say who will have to be finished by hand
+    const missing = status === 'new' ? [!r.birthdate && 'date of birth', !r.sex && 'sex'].filter(Boolean) : [];
     const changes = existing ? buildUpdate(r, existing, doctors) : null;
-    items.push({ id: items.length, r, status, existing, changes });
+    items.push({ id: items.length, r, status, existing, changes, missing });
   });
   return { items, noName };
 }
@@ -361,7 +371,7 @@ function StepMap({ headers, initialMapping, onChange }) {
 
 // ── Resident row card ─────────────────────────────────────────────────────────
 function ResidentRow({ item, action, onToggleAction }) {
-  const { r, status, existing, changes } = item;
+  const { r, status, existing, changes, missing } = item;
   const isDup = status === 'match' || status === 'possible';
   const changeKeys = changes ? Object.keys(changes) : [];
   const upToDate = isDup && changeKeys.length === 0;
@@ -385,7 +395,7 @@ function ResidentRow({ item, action, onToggleAction }) {
       <div style={{ flex: 1, minWidth: 0 }}>
         <p style={{ fontSize: 13, fontWeight: 700, color: C.text }}>{r.name}</p>
         <p style={{ fontSize: 11, color: C.muted }}>
-          {[r.room && `Room ${r.room}`, careLevelLabels(r.careLevels).join(' + '), r.birthdate, r.conditions?.slice(0,2).join(', '), r.physician && `Physician: ${r.physician}`].filter(Boolean).join(' · ')}
+          {[r.room && `Room ${r.room}`, sexLabel(r.sex), careLevelLabels(r.careLevels).join(' + '), r.birthdate, r.conditions?.slice(0,2).join(', '), r.physician && `Physician: ${r.physician}`].filter(Boolean).join(' · ')}
         </p>
         {status === 'match' && (
           <p style={{ fontSize: 11, color: '#92400e', marginTop: 1 }}>Already in Aiden · same name and date of birth</p>
@@ -399,6 +409,7 @@ function ResidentRow({ item, action, onToggleAction }) {
           <p style={{ fontSize: 11, color: C.muted, marginTop: 1 }}>Update would add: {changeKeys.map(k => UPDATE_LABELS[k] || k).join(', ')}</p>
         )}
         {upToDate && <p style={{ fontSize: 11, color: C.mutedLight, marginTop: 1 }}>Nothing new to add</p>}
+        {missing.length > 0 && <p style={{ fontSize: 12, color: '#92400e', marginTop: 1, fontWeight: 600 }}>Missing {missing.join(' and ')}</p>}
         {r.warnings.map((w, i) => (
           <p key={i} style={{ fontSize: 11, color: '#b45309', marginTop: 1, display: 'flex', gap: 4, alignItems: 'center' }}><AlertCircle size={11} /> {w}</p>
         ))}
@@ -432,6 +443,7 @@ function StepPreview({ plan, importing, result, duplicateActions, onToggleDuplic
   const { items, noName } = plan;
   const newItems  = items.filter(i => i.status === 'new');
   const dupItems  = items.filter(i => i.status === 'match' || i.status === 'possible');
+  const incomplete = newItems.filter(i => i.missing.length > 0);
   const inFile    = items.filter(i => i.status === 'infile');
   const updatable = dupItems.filter(i => Object.keys(i.changes).length > 0);
   const toUpdate  = updatable.filter(i => duplicateActions[i.id] === 'update');
@@ -512,6 +524,12 @@ function StepPreview({ plan, importing, result, duplicateActions, onToggleDuplic
           {inFile.length > 0 && (
             <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10, padding: '10px 14px', fontSize: 12, color: '#92400e', lineHeight: 1.5 }}>
               {inFile.length} row{inFile.length !== 1 ? 's' : ''} repeat{inFile.length === 1 ? 's' : ''} a name and date of birth that appears earlier in this file ({inFile.slice(0, 3).map(i => i.r.name).join(', ')}{inFile.length > 3 ? '…' : ''}) and will be skipped. If these are different people, add a date of birth column and import again.
+            </div>
+          )}
+
+          {incomplete.length > 0 && (
+            <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10, padding: '10px 14px', fontSize: 13, color: '#92400e', lineHeight: 1.5 }}>
+              {incomplete.length} new resident{incomplete.length !== 1 ? 's are' : ' is'} missing a date of birth or sex, which every profile needs. You can go back and match those columns, fix the file, or import now and add the details in each profile.
             </div>
           )}
 

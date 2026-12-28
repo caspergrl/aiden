@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect } from 'react';
 import { collection, query, orderBy, getDocs } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { useAuth } from '../../App';
+import { noteResidents, namesLine } from '../../handoff';
 import { C, serif, sans, card } from '../../theme';
 import { Download, Printer, FileText, Users, ClipboardCheck, ChevronDown, CheckCircle2, Clock, AlertCircle } from 'lucide-react';
 
@@ -212,6 +213,8 @@ function HandoffReport({ handoffNotes, recipients }) {
       .sort((a, b) => (b.handoffDate || b.createdAt || '').localeCompare(a.handoffDate || a.createdAt || '')),
   [handoffNotes, from, to]);
 
+  const nameOf = id => recipients.find(r => r.id === id)?.name || 'Former resident';
+
   const acknowledged   = filtered.filter(n => n.status === 'acknowledged').length;
   const unacknowledged = filtered.length - acknowledged;
   const pct            = filtered.length ? Math.round((acknowledged / filtered.length) * 100) : 0;
@@ -219,11 +222,11 @@ function HandoffReport({ handoffNotes, recipients }) {
   function handleExport() {
     downloadCSV(
       `aiden-handoff-compliance-${from}-to-${to}.csv`,
-      ['Date', 'Shift', 'Resident', 'Submitted by', 'Incoming caregiver', 'Status', 'Acknowledged by'],
+      ['Date', 'Shift', 'Residents', 'Submitted by', 'Incoming caregiver', 'Status', 'Acknowledged by'],
       filtered.map(n => [
         n.handoffDate || (n.createdAt || '').slice(0, 10),
         n.shiftType || '',
-        recipients.find(r => r.id === n.recipientId)?.name || '',
+        noteResidents(n).map(s => nameOf(s.recipientId)).join('; '),
         n.submittedByName || n.outgoingCaregiver || '',
         n.incomingCaregiver || '',
         n.status || 'submitted',
@@ -262,7 +265,7 @@ function HandoffReport({ handoffNotes, recipients }) {
             <tr>
               <TH>Date</TH>
               <TH>Shift</TH>
-              <TH>Resident</TH>
+              <TH>Residents</TH>
               <TH>Submitted by</TH>
               <TH>Incoming</TH>
               <TH>Status</TH>
@@ -270,13 +273,12 @@ function HandoffReport({ handoffNotes, recipients }) {
           </thead>
           <tbody>
             {filtered.map((n, i) => {
-              const recip = recipients.find(r => r.id === n.recipientId);
               const isAck = n.status === 'acknowledged';
               return (
                 <tr key={n.id || i}>
                   <TD style={{ whiteSpace: 'nowrap' }}>{fmtDate(n.handoffDate || (n.createdAt || '').slice(0, 10))}</TD>
                   <TD style={{ whiteSpace: 'nowrap' }}>{n.shiftType || '—'}</TD>
-                  <TD style={{ fontWeight: 600 }}>{recip?.nickname || recip?.name || '—'}</TD>
+                  <TD style={{ fontWeight: 600 }}>{namesLine(noteResidents(n).map(s => nameOf(s.recipientId))) || '—'}</TD>
                   <TD>{n.submittedByName || n.outgoingCaregiver || '—'}</TD>
                   <TD style={{ color: C.muted }}>{n.incomingCaregiver || '—'}</TD>
                   <TD>

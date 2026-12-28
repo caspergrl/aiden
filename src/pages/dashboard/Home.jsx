@@ -248,7 +248,7 @@ export default function Home({ recipients, appointments, logistics, onNavigate, 
           <div style={{ display: 'grid', gridTemplateColumns: shownRecipients.length === 1 && displayRecipients.length === 1 ? '1fr' : 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))', gap: 16 }}>
             {shownRecipients.map(r => (
               <RecipientCard key={r.id} r={r} recipients={recipients} appointments={appointments} logistics={logistics}
-                orgMembers={orgMembers} readOnly={isViewer} onNavigate={onNavigate} onAdd={type => handleAction(type, r)} />
+                orgMembers={orgMembers} readOnly={isViewer} business={!!org} onNavigate={onNavigate} onAdd={type => handleAction(type, r)} />
             ))}
           </div>
         )}

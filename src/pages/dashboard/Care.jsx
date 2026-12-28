@@ -41,6 +41,8 @@ import {
 } from 'firebase/storage';
 import { SAMPLE_BADGE_STYLE } from '../../sampleData';
 import { PHOTO_TYPES, photoError, uploadRecipientPhoto } from '../../recipientPhoto';
+import { SEX_OPTIONS, sexLabel, sexError, dobError } from '../../personBasics';
+import { residentFacts, FamilyContactLine } from '../../components/ResidentFacts';
 import { BLANK_CONTACT, cleanContacts, contactErrors } from '../../emergencyContacts';
 import { physicianKey } from '../../physicians';
 import { MED_FREQUENCIES, normMedName, daysUntil, to24h, from24h, toLegacyShape } from '../../medications';
@@ -592,11 +594,13 @@ function PhotoPicker({ photo, uploading, error, onPick }) {
 }
 
 function EmergencyContactFields({ contacts, onChange, errors }) {
+  const { org } = useAuth();
   const rows = contacts.length ? contacts : [BLANK_CONTACT];
   const set = (i, f, v) => onChange(rows.map((c, x) => x === i ? { ...c, [f]: v } : c));
   return (
     <section aria-labelledby="emergency-title" style={{ borderRadius: 14, padding: 16, boxShadow: cardOutline(), display: 'flex', flexDirection: 'column', gap: 16 }}>
       <h3 id="emergency-title" style={{ fontSize: 14, fontWeight: 700, color: C.text, margin: 0 }}>Emergency contact{rows.length > 1 ? 's' : ''}</h3>
+      {org && <p style={{ fontSize: 13, color: C.muted, margin: '-8px 0 0' }}>The first contact shows on the resident's card as their family contact.</p>}
       {rows.map((c, i) => {
         const n = rows.length > 1 ? ` ${i + 1}` : '';
         const nameError = errors[`contact${i}name`], phoneErr = errors[`contact${i}phone`];
@@ -654,21 +658,24 @@ function RecipientForm({ values, onChange, errors = {}, adding = null }) {
         <div>{lbl('Full name *')}<input value={values.name} onChange={e => onChange('name', e.target.value)} placeholder="Margaret Chen" style={{ ...inp, ...errBorder(errors.name) }} /><FieldError msg={errors.name} /></div>
         <div>{lbl('Nickname')}<input value={values.nickname} onChange={e => onChange('nickname', e.target.value)} placeholder="Mom" style={inp} /></div>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'var(--form-cols)', gap: 12 }}>
-        <div>{lbl('Date of birth')}<input type="date" value={values.birthdate} onChange={e => onChange('birthdate', e.target.value)} max={new Date().toISOString().slice(0, 10)} style={inp} /></div>
-        <div>{lbl('Relationship')}<input value={values.relationship} onChange={e => onChange('relationship', e.target.value)} placeholder={org ? 'Resident' : 'Parent, Sibling…'} style={inp} /></div>
-      </div>
-      {(org || adding) && (
-        <div style={{ display: 'grid', gridTemplateColumns: org && adding ? 'var(--form-cols)' : '1fr', gap: 12 }}>
-          {org && <div>{lbl('Room number')}<input aria-label="Room number" value={values.room} onChange={e => onChange('room', e.target.value)} placeholder="104" style={inp} /></div>}
-          {adding && (
-            <div>{lbl('Primary physician')}
-              <input aria-label="Primary physician" list={physicianList} value={values.physician} onChange={e => onChange('physician', e.target.value)} placeholder="Dr. Sarah Kim" style={inp} />
-              <datalist id={physicianList}>{adding.doctors.map(d => <option key={d.id} value={d.name} />)}</datalist>
-            </div>
-          )}
+      <div style={{ display: 'grid', gridTemplateColumns: 'var(--form-cols)', gap: 12, alignItems: 'start' }}>
+        <div>{lbl('Date of birth *')}<input type="date" aria-label="Date of birth" aria-required="true" value={values.birthdate} onChange={e => onChange('birthdate', e.target.value)} max={new Date().toISOString().slice(0, 10)} style={{ ...inp, ...errBorder(errors.birthdate) }} /><FieldError msg={errors.birthdate} /></div>
+        <div>{lbl('Sex *')}
+          <select aria-label="Sex" aria-required="true" value={values.sex} onChange={e => onChange('sex', e.target.value)} style={{ ...inp, color: values.sex ? C.text : C.mutedLight, cursor: 'pointer', ...errBorder(errors.sex) }}>
+            <option value="">Select</option>
+            {SEX_OPTIONS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </select>
+          <FieldError msg={errors.sex} />
         </div>
-      )}
+        <div>{lbl('Relationship')}<input value={values.relationship} onChange={e => onChange('relationship', e.target.value)} placeholder={org ? 'Resident' : 'Parent, Sibling…'} style={inp} /></div>
+        {org && <div>{lbl('Room number')}<input aria-label="Room number" value={values.room} onChange={e => onChange('room', e.target.value)} placeholder="104" style={inp} /></div>}
+        {adding && (
+          <div style={org ? { gridColumn: '1 / -1' } : undefined}>{lbl('Primary physician')}
+            <input aria-label="Primary physician" list={physicianList} value={values.physician} onChange={e => onChange('physician', e.target.value)} placeholder="Dr. Sarah Kim" style={inp} />
+            <datalist id={physicianList}>{adding.doctors.map(d => <option key={d.id} value={d.name} />)}</datalist>
+          </div>
+        )}
+      </div>
       {org && (
         <div>{lbl('Care level (choose all that apply)')}
           <ChoiceChips label="Care level" selected={values.careLevels} onChange={v => onChange('careLevels', v)} options={CARE_LEVELS.map(l => [l.id, l.label])} />
@@ -714,7 +721,7 @@ function RecipientForm({ values, onChange, errors = {}, adding = null }) {
 // onAdd(record, { physician, photo }) resolves to the new id, or false if it wasn't saved
 export function AddRecipientModal({ onClose, onAdd, doctors = [], orgMembers = [], orgRole = null }) {
   const { org } = useAuth();
-  const [form, setForm] = useState({ name: '', nickname: '', birthdate: '', relationship: '', room: '', careLevels: [], physician: '', email: '', phone: '', street: '', city: '', state: '', zip: '', emergencyContacts: [{ ...BLANK_CONTACT }], conditions: [], allergies: [], insurancePlans: [], assignedTo: [], notes: '' });
+  const [form, setForm] = useState({ name: '', nickname: '', birthdate: '', sex: '', relationship: '', room: '', careLevels: [], physician: '', email: '', phone: '', street: '', city: '', state: '', zip: '', emergencyContacts: [{ ...BLANK_CONTACT }], conditions: [], allergies: [], insurancePlans: [], assignedTo: [], notes: '' });
   const [photo, setPhoto] = useState(null); // { file, preview }
   const [photoProblem, setPhotoProblem] = useState('');
   const [saving, setSaving] = useState(false);
@@ -724,6 +731,8 @@ export function AddRecipientModal({ onClose, onAdd, doctors = [], orgMembers = [
   useEffect(() => () => { if (photo) URL.revokeObjectURL(photo.preview); }, [photo]);
   const { errors, check } = useFieldErrors(sub => ({
     name:  requiredError(form.name, 'Full name', sub),
+    birthdate: dobError(form.birthdate, sub),
+    sex:   sexError(form.sex, sub),
     email: emailError(form.email, sub),
     phone: phoneError(form.phone, sub),
     zip:   zipError(form.zip, sub),
@@ -741,7 +750,7 @@ export function AddRecipientModal({ onClose, onAdd, doctors = [], orgMembers = [
     setSaving(true);
     setSaveProblem('');
     const saved = await onAdd({
-      name: form.name.trim(), nickname: form.nickname.trim() || form.name.trim().split(' ')[0], birthdate: form.birthdate,
+      name: form.name.trim(), nickname: form.nickname.trim() || form.name.trim().split(' ')[0], birthdate: form.birthdate, sex: form.sex,
       relationship: form.relationship.trim() || (org ? 'Resident' : 'Family'), email: form.email.trim(), phone: form.phone.trim(), ...addressRecord(form),
       photo: null, conditions: form.conditions, allergies: form.allergies, insurancePlans: form.insurancePlans, notes: form.notes.trim(), importantNumbers: [],
       ...(room && { room }), ...(form.careLevels.length && { careLevels: form.careLevels }), ...(contacts.length && { emergencyContacts: contacts }), ...(form.assignedTo.length && { assignedTo: form.assignedTo }),
@@ -765,7 +774,7 @@ export function AddRecipientModal({ onClose, onAdd, doctors = [], orgMembers = [
 function EditRecipientModal({ recipient, onClose, onSave, onDelete }) {
   const { user, org } = useAuth();
   const [form, setForm] = useState({
-    name: recipient.name, nickname: recipient.nickname, birthdate: recipient.birthdate || '',
+    name: recipient.name, nickname: recipient.nickname, birthdate: recipient.birthdate || '', sex: recipient.sex || '',
     relationship: recipient.relationship, email: recipient.email || '', phone: recipient.phone || '',
     ...addressParts(recipient),
     room: recipient.room || '',
@@ -782,6 +791,8 @@ function EditRecipientModal({ recipient, onClose, onSave, onDelete }) {
   function set(f, v) { setForm(p => ({ ...p, [f]: v })); }
   const { errors, check } = useFieldErrors(sub => ({
     name:  requiredError(form.name, 'Full name', sub),
+    birthdate: dobError(form.birthdate, sub),
+    sex:   sexError(form.sex, sub),
     email: emailError(form.email, sub),
     phone: phoneError(form.phone, sub),
     zip:   zipError(form.zip, sub),
@@ -803,7 +814,7 @@ function EditRecipientModal({ recipient, onClose, onSave, onDelete }) {
 
   function handleSave() {
     if (!check()) return;
-    onSave({ ...recipient, name: form.name.trim(), nickname: form.nickname.trim() || form.name.split(' ')[0], birthdate: form.birthdate, relationship: form.relationship.trim() || (org ? 'Resident' : 'Family'), email: form.email.trim(), phone: form.phone.trim(), ...addressRecord(form), conditions: form.conditions, allergies: form.allergies, notes: form.notes.trim(), photo: form.photo, room: form.room.trim(), ...(org && { careLevels: form.careLevels }), emergencyContacts: cleanContacts(form.emergencyContacts) });
+    onSave({ ...recipient, name: form.name.trim(), nickname: form.nickname.trim() || form.name.split(' ')[0], birthdate: form.birthdate, sex: form.sex, relationship: form.relationship.trim() || (org ? 'Resident' : 'Family'), email: form.email.trim(), phone: form.phone.trim(), ...addressRecord(form), conditions: form.conditions, allergies: form.allergies, notes: form.notes.trim(), photo: form.photo, room: form.room.trim(), ...(org && { careLevels: form.careLevels }), emergencyContacts: cleanContacts(form.emergencyContacts) });
     onClose();
   }
   return (
@@ -1889,7 +1900,7 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
           <div>
             <p style={{ fontSize: 12, fontWeight: 500, color: col, marginBottom: 4 }}>{r.relationship}</p>
             <h2 style={{ fontFamily: serif, fontSize: 26, color: C.text, marginBottom: 4, display: 'flex', alignItems: 'center', gap: 10 }}>{r.name}{r.isSample && <span style={{ ...SAMPLE_BADGE_STYLE, fontFamily: 'inherit' }}>Sample data</span>}</h2>
-            <p style={{ fontSize: 13, color: C.muted }}>{(calcAge(r.birthdate) ?? r.age) ? `Age ${calcAge(r.birthdate) ?? r.age}` : ''}{(calcAge(r.birthdate) ?? r.age) && (r.email || r.phone) ? ' · ' : ''}{r.email || r.phone || ''}</p>
+            <p style={{ fontSize: 13, color: C.muted }}>{[(calcAge(r.birthdate) ?? r.age) && `Age ${calcAge(r.birthdate) ?? r.age}`, sexLabel(r.sex), r.email || r.phone].filter(Boolean).join(' · ')}</p>
             {(r.room || r.emergencyContacts?.length > 0) && (
               <p style={{ fontSize: 12, color: C.muted, marginTop: 4 }}>
                 {r.room && `Room ${r.room}`}
@@ -2790,9 +2801,11 @@ export default function Care({
                         {org && <CareLevelTags levels={r.careLevels} />}
                         {r.isSample && <span style={SAMPLE_BADGE_STYLE}>Sample</span>}
                       </div>
-                      <p style={{ fontSize: 13, color: C.muted, marginBottom: 10 }}>
+                      {org && <p style={{ fontSize: 13, fontWeight: 600, color: C.text, marginBottom: 4 }}>{residentFacts(r)}</p>}
+                      <p style={{ fontSize: 13, color: C.muted, marginBottom: org ? 4 : 10 }}>
                         {(calcAge(r.birthdate) ?? r.age) ? `Age ${calcAge(r.birthdate) ?? r.age}` : ''}{(calcAge(r.birthdate) ?? r.age) && r.conditions.length > 0 ? ' · ' : ''}{r.conditions.length > 0 ? `${r.conditions[0]}${r.conditions.length > 1 ? ` +${r.conditions.length - 1} more` : ''}` : ''}
                       </p>
+                      {org && <FamilyContactLine r={r} style={{ marginBottom: 10 }} />}
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                         {(r.insurancePlans || []).map(p => (
                           <span key={p} style={{ background: (INSURANCE_INFO[p]?.color || '#71656B') + '18', color: INSURANCE_INFO[p]?.color || '#71656B', borderRadius: 12, padding: '3px 10px', fontSize: 11, fontWeight: 700 }}>{INSURANCE_INFO[p]?.shortName || p}</span>
@@ -2836,11 +2849,13 @@ export default function Care({
                           {age != null && <span style={{ fontSize: 11, color: C.muted }}>Age {age}</span>}
                           {org && <CareLevelTags levels={r.careLevels} />}
                         </div>
+                        {org && <p style={{ fontSize: 13, fontWeight: 600, color: C.text, marginBottom: 6 }}>{residentFacts(r)}</p>}
                         {r.conditions.length > 0 && (
                           <p style={{ fontSize: 12, color: C.muted, marginBottom: 10, lineHeight: 1.4 }}>
                             {r.conditions[0]}{r.conditions.length > 1 ? ` +${r.conditions.length - 1}` : ''}
                           </p>
                         )}
+                        {org && <FamilyContactLine r={r} icon={false} style={{ justifyContent: 'center', marginBottom: 10 }} />}
                         {(r.insurancePlans || []).length > 0 && (
                           <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', justifyContent: 'center', marginBottom: assignedMembers.length > 0 ? 8 : 0 }}>
                             {(r.insurancePlans || []).slice(0, 3).map(p => (

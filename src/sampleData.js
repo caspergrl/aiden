@@ -11,6 +11,7 @@ export const SAMPLE_RECIPIENT = {
   nickname: 'Sample',
   relationship: 'Resident',
   birthdate: '1944-02-08',
+  sex: 'female',
   address: '123 Example St',
   facilityType: null,
   email: '',

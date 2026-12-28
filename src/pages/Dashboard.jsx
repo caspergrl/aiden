@@ -18,6 +18,7 @@ import { uploadRecipientPhoto } from '../recipientPhoto';
 import MyList      from './dashboard/MyList';
 import Insurance   from './dashboard/Insurance';
 import HandoffNotes   from './dashboard/HandoffNotes';
+import { noteCovers } from '../handoff';
 import TeamActivity   from './dashboard/TeamActivity';
 import Overview       from './dashboard/Overview';
 import Reports        from './dashboard/Reports';
@@ -258,7 +259,7 @@ function AccountDashboard() {
   function sampleInUse(id) {
     return appointments.some(a => a.recipientId === id)
       || changes.some(c => c.recipientId === id)
-      || handoffNotes.some(n => n.recipientId === id)
+      || handoffNotes.some(n => noteCovers(n, id))
       || medications.some(m => m.recipientId === id);
   }
 
@@ -516,7 +517,7 @@ function AccountDashboard() {
 
   // ── Care changes ─────────────────────────────────────────────────────────────
   async function addChange(data) {
-    const tempId = `temp_${Date.now()}`;
+    const tempId = `temp_${crypto.randomUUID()}`;
     setChanges(prev => [{ ...data, id: tempId }, ...prev]);
     try {
       const ref = await addDoc(sharedCol('careChanges'), data);
@@ -639,6 +640,7 @@ function AccountDashboard() {
   }
 
   // ── Handoff notes ─────────────────────────────────────────────────────────────
+  // Resolves true once saved, so the form can keep what was typed if it fails.
   async function addHandoffNote(data) {
     const tempId = `temp_${Date.now()}`;
     setHandoffNotes(prev => [{ ...data, id: tempId }, ...prev]);
@@ -646,9 +648,11 @@ function AccountDashboard() {
       const ref = await addDoc(sharedCol('handoffNotes'), data);
       setHandoffNotes(prev => prev.map(n => n.id === tempId ? { ...n, id: ref.id } : n));
       logActivity('added', 'handoffNote', data.title || 'Handoff note');
+      return true;
     } catch (e) {
       fsError('addHandoffNote', e);
       setHandoffNotes(prev => prev.filter(n => n.id !== tempId));
+      return false;
     }
   }
   async function deleteHandoffNote(id) {
