@@ -37,7 +37,7 @@ export function namesLine(names, max = 3) {
   return names.slice(0, max).join(', ') + (extra > 0 ? ` +${extra} more` : '');
 }
 
-/** Shown in Activity and Overview, so it never names a resident. */
+/** Shown in the activity lists on Home, Overview and Reports, so it never names a resident. */
 export function noteTitle(shiftType, count) {
   return `${shiftType ? `${shiftType} handoff` : 'Handoff note'} · ${count} resident${count === 1 ? '' : 's'}`;
 }

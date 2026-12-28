@@ -19,7 +19,6 @@ import MyList      from './dashboard/MyList';
 import Insurance   from './dashboard/Insurance';
 import HandoffNotes   from './dashboard/HandoffNotes';
 import { noteCovers } from '../handoff';
-import TeamActivity   from './dashboard/TeamActivity';
 import Overview       from './dashboard/Overview';
 import Reports        from './dashboard/Reports';
 import MyShift        from './dashboard/MyShift';
@@ -848,8 +847,6 @@ function AccountDashboard() {
       }
       case 'staffchats':
         return <StaffChats />;
-      case 'activity':
-        return <TeamActivity orgMembers={orgMembers} />;
       case 'overview':
         return (
           <Overview

@@ -213,9 +213,9 @@ export default function Overview({
               <>
                 {activity.slice(0, 15).map(item => <ActivityRow key={item.id} item={item} />)}
                 {activity.length > 15 && (
-                  <a href="/activity" style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 13, fontWeight: 600, color: C.primary, textDecoration: 'none', marginTop: 12 }}>
+                  <Link to="/reports?tab=activity" style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 13, fontWeight: 600, color: C.primary, textDecoration: 'none', marginTop: 12 }}>
                     View full activity log <ChevronRight size={13} />
-                  </a>
+                  </Link>
                 )}
               </>
             )}

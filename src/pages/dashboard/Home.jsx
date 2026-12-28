@@ -120,7 +120,7 @@ function TodaySchedule({ appointments, recipients, onNavigate }) {
 }
 
 // ── Mini recent activity ─────────────────────────────────────────────────────
-function RecentActivity({ org, orgMembers, onNavigate }) {
+function RecentActivity({ org, onViewAll }) {
   const [items, setItems] = useState([]);
 
   useEffect(() => {
@@ -138,7 +138,7 @@ function RecentActivity({ org, orgMembers, onNavigate }) {
         <p style={{ fontSize: 15, fontWeight: 700, color: C.text, display: 'flex', alignItems: 'center', gap: 8 }}>
           <Activity size={15} color={C.muted} /> Recent activity
         </p>
-        <button onClick={() => onNavigate('activity')} style={{ fontSize: 12, color: C.primary, background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}>View all →</button>
+        {onViewAll && <button onClick={onViewAll} style={{ fontSize: 12, color: C.primary, background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}>View all →</button>}
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
         {items.map(item => {
@@ -255,7 +255,7 @@ export default function Home({ recipients, appointments, logistics, onNavigate, 
       </div>
 
       {/* ── Recent activity (org only) ────────────────────────────────────── */}
-      {org && <div style={{ marginTop: 20 }}><RecentActivity org={org} orgMembers={orgMembers} onNavigate={onNavigate} /></div>}
+      {org && <div style={{ marginTop: 20 }}><RecentActivity org={org} onViewAll={isCaregiverOrBelow ? null : () => onNavigate('reports?tab=activity')} /></div>}
 
       {activeAppt && (
         <AppointmentModal

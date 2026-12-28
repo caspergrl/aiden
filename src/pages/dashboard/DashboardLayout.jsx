@@ -4,7 +4,7 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { signOut } from 'firebase/auth';
 import { spaceCol, spaceDoc, authorMark, chatDocId, isPersonal } from '../../space';
 import { getDoc, setDoc, deleteDoc, onSnapshot, orderBy, query, where, limit, serverTimestamp } from 'firebase/firestore';
-import { Home, CalendarDays, ClipboardList, Shield, MessageCircle, Users, Settings, Power, Menu, X, BookMarked, Plus, MoreHorizontal, ChevronDown, ChevronLeft, ChevronRight, SlidersHorizontal, ClipboardCheck, Activity, LayoutDashboard, BarChart2, Sunrise, MessageSquare } from 'lucide-react';
+import { Home, CalendarDays, ClipboardList, Shield, MessageCircle, Users, Settings, Power, Menu, X, BookMarked, Plus, MoreHorizontal, ChevronDown, ChevronLeft, ChevronRight, SlidersHorizontal, ClipboardCheck, LayoutDashboard, BarChart2, Sunrise, MessageSquare } from 'lucide-react';
 import { auth, db } from '../../firebase';
 import { useAuth } from '../../App';
 import { C } from '../../theme';
@@ -20,7 +20,6 @@ const BASE_NAV = [
 const ORG_NAV = [
   { id: 'myshift',  label: 'My Shift', Icon: Sunrise },
   { id: 'handoff',  label: 'Handoff',  Icon: ClipboardCheck },
-  { id: 'activity', label: 'Activity', Icon: Activity },
 ];
 const OWNER_NAV = [
   { id: 'staffchats', label: 'Staff Chats', Icon: MessageSquare },
