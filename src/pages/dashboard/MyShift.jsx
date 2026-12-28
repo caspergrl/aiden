@@ -43,7 +43,8 @@ const DEFAULT_TASKS = [
   { id: 'handoff_docs',  label: 'End-of-shift handoff documented' },
 ];
 
-function todayISO() { return new Date().toISOString().slice(0, 10); }
+// Local date: UTC would date an evening entry tomorrow
+function todayISO() { return new Date().toLocaleDateString('en-CA'); }
 
 // ── Quick-log modal ───────────────────────────────────────────────────────────
 function QuickLogModal({ template, recipients, onClose, onSubmit }) {

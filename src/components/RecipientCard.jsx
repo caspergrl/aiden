@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { CalendarDays, Plus, Pencil, Pill, FileText, CalendarPlus, UserPlus, Activity, MessageSquare, Users } from 'lucide-react';
 import { C, card } from '../theme';
+import { residentFacts, FamilyContactLine } from './ResidentFacts';
 import { CareLevelTags } from './CareLevels';
 import { SAMPLE_BADGE_STYLE } from '../sampleData';
 
@@ -55,7 +56,7 @@ export function MemberAvatar({ name, uid, size = 24, fontSize = 10 }) {
 }
 
 // One person, with their next appointment, medications and to-dos
-export default function RecipientCard({ r, recipients, appointments, logistics, orgMembers = [], readOnly = false, onNavigate, onAdd }) {
+export default function RecipientCard({ r, recipients, appointments, logistics, orgMembers = [], readOnly = false, business = false, onNavigate, onAdd }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
   useEffect(() => {
@@ -91,6 +92,7 @@ export default function RecipientCard({ r, recipients, appointments, logistics, 
             {r.isSample && <span style={SAMPLE_BADGE_STYLE}>Sample</span>}
           </div>
           <p style={{ fontSize: 13, color: C.muted, marginTop: 2 }}>{r.name}</p>
+          {business && <p style={{ fontSize: 13, color: C.text, fontWeight: 600, marginTop: 2 }}>{residentFacts(r)}</p>}
           {(calcAge(r.birthdate) ?? r.age) ? <p style={{ fontSize: 12, color: col, fontWeight: 600, marginTop: 2 }}>Age {calcAge(r.birthdate) ?? r.age}</p> : null}
           {r.careLevels?.length > 0 && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}><CareLevelTags levels={r.careLevels} /></div>}
           {/* Assigned caregivers */}
@@ -108,6 +110,7 @@ export default function RecipientCard({ r, recipients, appointments, logistics, 
 
       {/* Body */}
       <div style={{ display: 'flex', flexDirection: 'column', padding: 16, gap: 12, flex: 1 }}>
+        {business && <FamilyContactLine r={r} callable />}
         {/* Next appointment */}
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
           {nextAppt ? (
