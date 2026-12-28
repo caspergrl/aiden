@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { collection, query, orderBy, getDocs } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { useAuth } from '../../App';
@@ -429,7 +430,9 @@ const REPORT_TABS = [
 ];
 
 export default function Reports({ changes = [], handoffNotes = [], recipients = [], orgMembers = [] }) {
-  const [activeTab, setActiveTab] = useState('care');
+  const [searchParams] = useSearchParams();
+  const linkedTab = searchParams.get('tab'); // "View all" on Home and Overview opens Team activity
+  const [activeTab, setActiveTab] = useState(REPORT_TABS.some(t => t.id === linkedTab) ? linkedTab : 'care');
   const { org } = useAuth();
 
   return (
