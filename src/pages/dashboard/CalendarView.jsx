@@ -558,6 +558,8 @@ function DateClickModal({ selectedDate, appointments, recipients, doctors, onAdd
 }
 
 // ── Calendar View ──────────────────────────────────────────────────────────────
+const LATER_LIMIT = 5;
+
 export default function CalendarView({ appointments, recipients, onAddAppointment, onUpdateAppointment, onDeleteAppointment, changes = [], doctors = [], orgRole = null }) {
   const today = new Date();
   const [month, setMonth]       = useState(today.getMonth());
@@ -567,6 +569,7 @@ export default function CalendarView({ appointments, recipients, onAddAppointmen
   const [activeAppt,          setActiveAppt]  = useState(null);
   const [showShare,           setShowShare]   = useState(false);
   const [filteredRecipientIds, setFilter]     = useState(new Set()); // empty = show all
+  const [showAllLater,        setShowAllLater] = useState(false);
 
   const canEdit = orgRole !== 'viewer';
 
@@ -598,6 +601,44 @@ export default function CalendarView({ appointments, recipients, onAddAppointmen
       });
   const upcoming = allVisible.filter(a => apptMs(a) >= nowMs).sort((a, b) => apptMs(a) - apptMs(b));
   const past     = allVisible.filter(a => apptMs(a) <  nowMs).sort((a, b) => apptMs(b) - apptMs(a));
+
+  // Events after the month on screen, so one added for next month is never hidden
+  const monthEnd = `${year}-${String(month+1).padStart(2,'0')}-31`;
+  const later    = selected ? [] : filteredAppts
+    .filter(a => a.date > monthEnd && apptMs(a) >= nowMs)
+    .sort((a, b) => apptMs(a) - apptMs(b));
+
+  const eventRow = (a, isPast = false) => {
+    const r = recipients.find(rec => rec.id === a.recipientId);
+    const col = rColor(r?.id);
+    return (
+      <button className="event-row" key={a.id} onClick={() => setActiveAppt(a)} style={{ width: '100%', padding: '4px 0 4px 12px', marginBottom: 16, display: 'block', background: 'none', border: 'none', borderLeft: `3px solid ${col}${isPast ? '60' : ''}`, cursor: 'pointer', textAlign: 'left', opacity: isPast ? 0.6 : 1 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 }}>
+          <p style={{ fontSize: 14, fontWeight: 700, color: C.text, flex: 1 }}>{a.title}</p>
+          <div style={{ display: 'flex', gap: 5, alignItems: 'center', flexShrink: 0, marginLeft: 8 }}>
+            <StatusBadge status={a.status} />
+            {a.needsFacilityTransport && (
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, background: '#fdf6ec', color: '#b45309', borderRadius: 8, padding: '2px 7px', fontSize: 10, fontWeight: 700 }}>
+                <Truck size={9} /> {a.pickupTime ? from24h(a.pickupTime) : 'Transport'}
+              </span>
+            )}
+            {r && <span style={{ background: col+'18', color: col, borderRadius: 10, padding: '2px 8px', fontSize: 11, fontWeight: 700 }}>{r.nickname}</span>}
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 3 }}>
+          <Clock size={11} color={C.mutedLight} />
+          <span style={{ fontSize: 12, color: C.muted }}>{a.date} · {a.time}</span>
+        </div>
+        {a.location && (
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 3 }}>
+            <MapPin size={11} color={C.mutedLight} />
+            <span style={{ fontSize: 12, color: C.muted }}>{a.location}</span>
+          </div>
+        )}
+        {a.doctor && <p style={{ fontSize: 12, color: col, fontWeight: 600, marginTop: 2 }}>{a.doctor}</p>}
+      </button>
+    );
+  };
 
   return (
     <div className="page-body">
@@ -726,37 +767,7 @@ export default function CalendarView({ appointments, recipients, onAddAppointmen
                     <div style={{ padding: '0 0 8px' }}>
                       <span style={{ fontSize: 11, fontWeight: 500, color: C.muted, fontFamily: sans }}>Upcoming</span>
                     </div>
-                    {upcoming.map((a, i) => {
-                      const r = recipients.find(rec => rec.id === a.recipientId);
-                      const col = rColor(r?.id);
-                      return (
-                        <button className="event-row" key={a.id} onClick={() => setActiveAppt(a)} style={{ width: '100%', padding: '4px 0 4px 12px', marginBottom: 16, display: 'block', background: 'none', border: 'none', borderLeft: `3px solid ${col}`, cursor: 'pointer', textAlign: 'left' }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 }}>
-                            <p style={{ fontSize: 14, fontWeight: 700, color: C.text, flex: 1 }}>{a.title}</p>
-                            <div style={{ display: 'flex', gap: 5, alignItems: 'center', flexShrink: 0, marginLeft: 8 }}>
-                              <StatusBadge status={a.status} />
-                              {a.needsFacilityTransport && (
-                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, background: '#fdf6ec', color: '#b45309', borderRadius: 8, padding: '2px 7px', fontSize: 10, fontWeight: 700 }}>
-                                  <Truck size={9} /> {a.pickupTime ? from24h(a.pickupTime) : 'Transport'}
-                                </span>
-                              )}
-                              {r && <span style={{ background: col+'18', color: col, borderRadius: 10, padding: '2px 8px', fontSize: 11, fontWeight: 700 }}>{r.nickname}</span>}
-                            </div>
-                          </div>
-                          <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 3 }}>
-                            <Clock size={11} color={C.mutedLight} />
-                            <span style={{ fontSize: 12, color: C.muted }}>{a.date} · {a.time}</span>
-                          </div>
-                          {a.location && (
-                            <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 3 }}>
-                              <MapPin size={11} color={C.mutedLight} />
-                              <span style={{ fontSize: 12, color: C.muted }}>{a.location}</span>
-                            </div>
-                          )}
-                          {a.doctor && <p style={{ fontSize: 12, color: col, fontWeight: 600, marginTop: 2 }}>{a.doctor}</p>}
-                        </button>
-                      );
-                    })}
+                    {upcoming.map(a => eventRow(a))}
                   </>
                 )}
                 {past.length > 0 && (
@@ -764,38 +775,21 @@ export default function CalendarView({ appointments, recipients, onAddAppointmen
                     <div style={{ padding: '0 0 8px', marginTop: upcoming.length > 0 ? 8 : 0 }}>
                       <span style={{ fontSize: 11, fontWeight: 500, color: C.mutedLight, fontFamily: sans }}>Past</span>
                     </div>
-                    {past.map((a, i) => {
-                      const r = recipients.find(rec => rec.id === a.recipientId);
-                      const col = rColor(r?.id);
-                      return (
-                        <button className="event-row" key={a.id} onClick={() => setActiveAppt(a)} style={{ width: '100%', padding: '4px 0 4px 12px', marginBottom: 16, display: 'block', background: 'none', border: 'none', borderLeft: `3px solid ${col}60`, cursor: 'pointer', textAlign: 'left', opacity: 0.6 }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 }}>
-                            <p style={{ fontSize: 14, fontWeight: 700, color: C.text, flex: 1 }}>{a.title}</p>
-                            <div style={{ display: 'flex', gap: 5, alignItems: 'center', flexShrink: 0, marginLeft: 8 }}>
-                              <StatusBadge status={a.status} />
-                              {a.needsFacilityTransport && (
-                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, background: '#fdf6ec', color: '#b45309', borderRadius: 8, padding: '2px 7px', fontSize: 10, fontWeight: 700 }}>
-                                  <Truck size={9} /> {a.pickupTime ? from24h(a.pickupTime) : 'Transport'}
-                                </span>
-                              )}
-                              {r && <span style={{ background: col+'18', color: col, borderRadius: 10, padding: '2px 8px', fontSize: 11, fontWeight: 700 }}>{r.nickname}</span>}
-                            </div>
-                          </div>
-                          <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 3 }}>
-                            <Clock size={11} color={C.mutedLight} />
-                            <span style={{ fontSize: 12, color: C.muted }}>{a.date} · {a.time}</span>
-                          </div>
-                          {a.location && (
-                            <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 3 }}>
-                              <MapPin size={11} color={C.mutedLight} />
-                              <span style={{ fontSize: 12, color: C.muted }}>{a.location}</span>
-                            </div>
-                          )}
-                          {a.doctor && <p style={{ fontSize: 12, color: col, fontWeight: 600, marginTop: 2 }}>{a.doctor}</p>}
-                        </button>
-                      );
-                    })}
+                    {past.map(a => eventRow(a, true))}
                   </>
+                )}
+              </>
+            )}
+            {later.length > 0 && (
+              <>
+                <div style={{ padding: '0 0 8px', marginTop: 8 }}>
+                  <span style={{ fontSize: 11, fontWeight: 500, color: C.muted, fontFamily: sans }}>Later</span>
+                </div>
+                {(showAllLater ? later : later.slice(0, LATER_LIMIT)).map(a => eventRow(a))}
+                {later.length > LATER_LIMIT && (
+                  <button onClick={() => setShowAllLater(v => !v)} style={{ background: 'none', border: 'none', padding: '4px 0', color: C.roseDark, fontSize: 13, fontWeight: 600, fontFamily: sans, cursor: 'pointer' }}>
+                    {showAllLater ? 'Show fewer' : `Show all ${later.length} later events`}
+                  </button>
                 )}
               </>
             )}
