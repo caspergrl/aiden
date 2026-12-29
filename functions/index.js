@@ -2,6 +2,7 @@ const functions = require('firebase-functions');
 const admin = require('firebase-admin');
 const { Resend } = require('resend');
 const Anthropic = require('@anthropic-ai/sdk');
+const insuranceCard = require('./insuranceCard');
 
 admin.initializeApp();
 
@@ -500,7 +501,7 @@ exports.askAiden = functions
     await requireVerifiedUser(context);
 
     const uid = context.auth.uid;
-    const { messages = [], conversationId = 'askaiden', skipSave = false, toolConfirmation = null, scopedRecipientId = null } = data;
+    const { messages = [], conversationId = 'askaiden', skipSave = false, toolConfirmation = null, scopedRecipientId = null, actions = true } = data;
 
     // Load user context from Firestore
     // Someone using a business account must never have their own family's records
@@ -562,6 +563,7 @@ exports.askAiden = functions
         originalName: f.metadata.metadata?.originalName || f.name.split('/').pop(),
         recipientId: f.metadata.metadata?.recipientId || null,
         docType: f.metadata.metadata?.docType || null,
+        cardId: f.metadata.metadata?.cardId || null,
         timeCreated: f.metadata.timeCreated,
       }));
     } catch (e) {
@@ -639,6 +641,7 @@ exports.askAiden = functions
             const plans = r.insurancePlans.map(p => PLAN_NAMES[p] || p).join('; ');
             lines.push(`Insurance: ${plans}`);
           }
+          lines.push(...insuranceCard.cardLines(r.insuranceCards));
 
           if (r.importantNumbers?.length) {
             lines.push('Important numbers: ' + r.importantNumbers.map(n => `${n.label}: ${n.number}`).join('; '));
@@ -688,7 +691,8 @@ exports.askAiden = functions
             });
           }
 
-          const myDocs = uploadedDocs.filter(d => !d.recipientId || d.recipientId === r.id);
+          // Photos of a saved card are covered by its details above
+          const myDocs = uploadedDocs.filter(d => !d.cardId && (!d.recipientId || d.recipientId === r.id));
           if (myDocs.length) {
             lines.push('Uploaded documents (filename only — content not readable):');
             myDocs.forEach(d => {
@@ -759,6 +763,11 @@ For aging adults, this means being familiar with:
 - Help them understand how coverage typically works for the situation at hand — Medicare, Medicaid, Medicaid waivers, CHIP, private insurance, prior authorizations, appeals, coordination of benefits, state-specific programs
 - Identify what documentation they may need, what rights they have, and what timelines matter
 - Point out when a situation warrants calling their plan directly, requesting a peer-to-peer review, or filing a formal appeal
+- When an insurance card is on file, base your answer on that plan. Explain what its plan type usually means for them (referrals, staying in network, prior authorization), use the costs printed on the card, and give the number on the card that fits the question (for example, prior authorization or pharmacy help rather than member services)
+- A card shows who the plan is, not what it covers. It doesn't show whether coverage is active, how much of a deductible has been met, or whether a service or provider is covered. Never say something is covered or what it will cost for certain. Say what is typical for that plan type, then say exactly what to ask the plan, ideally as one or two questions they can read out on the phone
+- If they have more than one plan, explain which one usually pays first and tell them to confirm it with both plans
+- If the answer depends on their plan and no card is on file, answer in general terms, then mention they can add a photo of the card in Aiden: open the person in Care, then Insurance
+- You can't see the member ID, group or pharmacy numbers. If they need them, tell them to open the saved card in the person's Insurance section
 
 **Legal questions**
 - Help them understand the relevant area of law and how it generally applies to situations like theirs — which could be elder law, disability rights law, special education law, healthcare directives, guardianship, supported decision-making, estate planning, employment law for caregivers, housing rights, and more
@@ -867,7 +876,8 @@ For aging adults, this means being familiar with:
       system: activeSystemPrompt,
       messages: claudeMessages,
       // The others need a care recipient, and none are known in a business account
-      tools: orgId ? CHAT_TOOLS.filter(t => t.name === 'create_logistic_item') : CHAT_TOOLS,
+      // The mobile app can't show suggestions to confirm yet, so it asks for none
+      ...(actions === false ? {} : { tools: orgId ? CHAT_TOOLS.filter(t => t.name === 'create_logistic_item') : CHAT_TOOLS }),
     });
 
     // ── Tool call requested ───────────────────────────────────────────────────
@@ -998,6 +1008,24 @@ exports.parseMedicationsImage = functions
     } catch (e) {
       console.error('parseMedicationsImage error:', e);
       return { diff: { new: [], changed: [], removed: [], unchanged: [] } };
+    }
+  });
+
+// ── Read an insurance card from photos of its front and back ──────────────────
+// Only returns what it read. The person checks it, and the app saves it.
+exports.readInsuranceCard = functions
+  .runWith({ secrets: ['ANTHROPIC_API_KEY'], timeoutSeconds: 120, memory: '512MB' })
+  .https.onCall(async (data, context) => {
+    await requireVerifiedUser(context);
+    await checkRateLimit(context.auth.uid, 'cardReads', 20, 60 * 60 * 1000, 'You have scanned a lot of cards in the last hour. Please type the details in, or try again later.');
+    const fail = (code, message) => { throw new functions.https.HttpsError(code, message); };
+    try {
+      const anthropic = new Anthropic.default({ apiKey: process.env.ANTHROPIC_API_KEY });
+      return await insuranceCard.readCard({ data, anthropic, fail });
+    } catch (e) {
+      if (e instanceof functions.https.HttpsError) throw e;
+      console.error('readInsuranceCard error:', e?.status || e?.name); // never the reply: it holds card details
+      return fail('internal', 'Could not read the card.');
     }
   });
 
@@ -1706,6 +1734,8 @@ exports.buildAppeal = functions
       service       = '',
       provider      = '',
       insurancePlan = '',
+      memberId      = '',
+      groupNumber   = '',
       claimNumber   = '',
       authNumber    = '',
       serviceDate   = '',
@@ -1734,6 +1764,8 @@ DENIED SERVICE / PROCEDURE:
 - Service: ${service || 'not specified'}
 - Provider: ${provider || 'not specified'}
 - Insurance plan: ${insurancePlan || 'not specified'}
+- Member ID: ${memberId || 'not provided'}
+- Group number: ${groupNumber || 'not provided'}
 - Claim number: ${claimNumber || 'not provided'}
 - Auth number: ${authNumber || 'not provided'}
 - Service date: ${serviceDate || 'not provided'}
@@ -1745,7 +1777,7 @@ ${additionalContext || 'None provided.'}
 
 INSTRUCTIONS:
 Write a formal appeal letter in full. Include:
-1. Opening: patient info, claim/auth reference numbers, and date of denial
+1. Opening: patient info, member ID and group number if provided, claim/auth reference numbers, and date of denial
 2. Clear statement that you are appealing the denial
 3. Medical necessity argument — explain why this service is clinically appropriate given the patient's conditions and situation; reference the conditions and medications provided
 4. Address the stated denial reason directly and rebut it

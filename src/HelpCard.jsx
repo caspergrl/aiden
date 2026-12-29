@@ -21,12 +21,12 @@ const STATES = {
 };
 const KINDS = [['ride', Car, 'A ride'], ['refill', Pill, 'Refill pickup']];
 
-const primary = { width: '100%', minHeight: 48, background: ROSE, color: '#fff', border: 'none', borderRadius: 14, padding: '12px 16px', fontSize: 16, fontWeight: 600, fontFamily: sans, cursor: 'pointer' };
-const secondary = { ...primary, background: '#F5F1EE', color: '#2B2528' };
-const quiet = { ...primary, background: 'none', color: ROSE };
-const label = { display: 'block', fontSize: 14, fontWeight: 600, color: '#2B2528', fontFamily: sans, marginBottom: 6 };
-const body = { fontSize: 15, color: MUTED, fontFamily: sans, lineHeight: 1.5 };
-const field = bad => ({ width: '100%', boxSizing: 'border-box', minHeight: 48, background: '#F7F5F2', border: `1px solid ${bad ? ERROR_RED : '#E2E2E2'}`, borderRadius: 12, padding: '11px 14px', fontSize: 16, fontFamily: sans, color: '#2B2528' });
+export const primary = { width: '100%', minHeight: 48, background: ROSE, color: '#fff', border: 'none', borderRadius: 14, padding: '12px 16px', fontSize: 16, fontWeight: 600, fontFamily: sans, cursor: 'pointer' };
+export const secondary = { ...primary, background: '#F5F1EE', color: '#2B2528' };
+export const quiet = { ...primary, background: 'none', color: ROSE };
+export const label = { display: 'block', fontSize: 14, fontWeight: 600, color: '#2B2528', fontFamily: sans, marginBottom: 6 };
+export const body = { fontSize: 15, color: MUTED, fontFamily: sans, lineHeight: 1.5 };
+export const field = bad => ({ width: '100%', boxSizing: 'border-box', minHeight: 48, background: '#F7F5F2', border: `1px solid ${bad ? ERROR_RED : '#E2E2E2'}`, borderRadius: 12, padding: '11px 14px', fontSize: 16, fontFamily: sans, color: '#2B2528' });
 const chip = on => ({ flex: '1 1 130px', minHeight: 48, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 12, padding: '10px 14px', cursor: 'pointer', fontSize: 15, fontWeight: 600, fontFamily: sans, color: on ? ROSE : '#2B2528', background: on ? '#FAECEA' : '#F7F5F2', border: `1px solid ${on ? ROSE : 'transparent'}` });
 
 const firstNameOf = r => r.nickname || r.name?.split(' ')[0] || '';
@@ -104,14 +104,16 @@ function StateTag({ state }) {
 
 // A native modal dialog: it sits above everything (the tab bar included), keeps
 // focus inside, and closes with Escape.
-function Sheet({ title, onClose, onBack, children }) {
+// `stayOpen`: a tap outside doesn't close it, so typing isn't lost by accident
+export function Sheet({ title, onClose, onBack, stayOpen = false, children }) {
   const ref = useRef(null);
   const id = useId();
   useEffect(() => { const d = ref.current; d.showModal(); d.querySelector('h2').focus(); return () => d.close(); }, []);
   const icon = { display: 'flex', alignItems: 'center', justifyContent: 'center', width: 44, height: 44, background: 'none', border: 'none', cursor: 'pointer', color: MUTED, flexShrink: 0 };
   return (
     <dialog ref={ref} className="help-sheet" aria-labelledby={id}
-      onCancel={e => { e.preventDefault(); onClose(); }} onMouseDown={e => { if (e.target === ref.current) onClose(); }}>
+      // Backing out of a file picker inside the sheet also sends "cancel"
+      onCancel={e => { if (e.target !== ref.current) return; e.preventDefault(); onClose(); }} onMouseDown={e => { if (!stayOpen && e.target === ref.current) onClose(); }}>
       <style>{`
         .help-sheet { border: none; padding: 0; background: #fff; color: #2B2528; width: 100%; max-width: 480px; max-height: 88vh; max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; border-radius: 20px; margin: auto; }
         .help-sheet::backdrop { background: rgba(0,0,0,0.42); }

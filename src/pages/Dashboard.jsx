@@ -11,6 +11,7 @@ import Care        from './dashboard/Care';
 import FamilyCare        from './dashboard/FamilyCare';
 import HelpCard          from '../HelpCard';
 import { spaceCol, spaceDoc, authorMark, isPersonal } from '../space';
+import { deleteCardPhotos, photoPaths } from '../insuranceCard';
 import CalendarView from './dashboard/CalendarView';
 import StaffChats from './dashboard/StaffChats';
 import { physicianPlan } from '../physicians';
@@ -325,6 +326,7 @@ function AccountDashboard() {
     setRecipients(prev => prev.filter(r => r.id !== id));
     try {
       await deleteDoc(sharedDoc('recipients', id));
+      deleteCardPhotos(photoPaths(r?.insuranceCards));
       // Their medications go with them rather than lingering as orphaned health data
       medications.filter(m => m.recipientId === id).forEach(m =>
         deleteDoc(sharedDoc('medications', m.id)).catch(e => console.error('Failed to remove medication:', e)));

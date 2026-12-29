@@ -1,9 +1,10 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { ChevronLeft, Wand2, Copy, Printer, Check, AlertCircle, FileEdit } from 'lucide-react';
 import { C, serif, sans, card } from '../../theme';
 import { useAuth } from '../../App';
 import { serverMessage } from '../../serverMessage';
+import { cardTitle } from '../../insuranceCard';
 
 function fmtDate(ds) {
   if (!ds) return '';
@@ -17,6 +18,8 @@ function ContextForm({ recipients, claims, priorAuths, onGenerate }) {
   const [service,       setService]       = useState('');
   const [provider,      setProvider]      = useState('');
   const [insurancePlan, setInsurancePlan] = useState('');
+  const [memberId,      setMemberId]      = useState('');
+  const [groupNumber,   setGroupNumber]   = useState('');
   const [claimNumber,   setClaimNumber]   = useState('');
   const [authNumber,    setAuthNumber]    = useState('');
   const [serviceDate,   setServiceDate]   = useState('');
@@ -25,6 +28,15 @@ function ContextForm({ recipients, claims, priorAuths, onGenerate }) {
   const [additionalContext, setAdditionalContext] = useState('');
 
   const recipient  = recipients.find(r => r.id === recipientId);
+  const cards      = recipient?.insuranceCards || [];
+
+  function applyCard(c) {
+    setInsurancePlan(c ? cardTitle(c) : '');
+    setMemberId(c?.memberId || '');
+    setGroupNumber(c?.groupNumber || '');
+  }
+  // With one card there's nothing to choose. Another person's details never carry over.
+  useEffect(() => { applyCard(cards.length === 1 ? cards[0] : null); }, [recipientId, cards.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const { profile } = useAuth();
 
   // Combined denied items for the prefill picker
@@ -43,7 +55,7 @@ function ContextForm({ recipients, claims, priorAuths, onGenerate }) {
     const { item } = opt;
     setService(item.service || '');
     setProvider(item.provider || '');
-    setInsurancePlan(item.insurancePlan || '');
+    if (item.insurancePlan) setInsurancePlan(item.insurancePlan);
     setClaimNumber(item.claimNumber || item.authNumber || '');
     setAuthNumber(item.authNumber || '');
     setServiceDate(item.serviceDate || '');
@@ -57,7 +69,7 @@ function ContextForm({ recipients, claims, priorAuths, onGenerate }) {
       recipientDOB:  recipient?.birthdate || '',
       conditions:    recipient?.conditions || [],
       medications:   recipient?.medications || [],
-      service, provider, insurancePlan, claimNumber, authNumber,
+      service, provider, insurancePlan, memberId, groupNumber, claimNumber, authNumber,
       serviceDate, denialDate, denialReason, additionalContext,
       caregiverName: profile?.name || profile?.displayName || '',
     });
@@ -126,6 +138,25 @@ function ContextForm({ recipients, claims, priorAuths, onGenerate }) {
             <div>
               <p style={LBL}>Claim / auth number</p>
               <input value={claimNumber} onChange={e => setClaimNumber(e.target.value)} placeholder="From EOB or letter" style={INP} />
+            </div>
+          </div>
+          {cards.length > 1 && (
+            <div>
+              <p style={LBL}>Fill in from a saved card</p>
+              <select aria-label="Fill in from a saved card" value={cards.find(c => c.memberId === memberId && cardTitle(c) === insurancePlan)?.id || ''} onChange={e => applyCard(cards.find(c => c.id === e.target.value))} style={INP}>
+                <option value="">Choose a card</option>
+                {cards.map(c => <option key={c.id} value={c.id}>{cardTitle(c)}</option>)}
+              </select>
+            </div>
+          )}
+          <div style={ROW2}>
+            <div>
+              <p style={LBL}>Member ID</p>
+              <input aria-label="Member ID" value={memberId} onChange={e => setMemberId(e.target.value)} placeholder="From the insurance card" style={INP} />
+            </div>
+            <div>
+              <p style={LBL}>Group number</p>
+              <input aria-label="Group number" value={groupNumber} onChange={e => setGroupNumber(e.target.value)} placeholder="From the insurance card" style={INP} />
             </div>
           </div>
           <div style={ROW2}>
