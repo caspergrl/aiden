@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useId } from 'react';
 import { Link } from 'react-router-dom';
 import ImportRecipientsModal from './ImportRecipientsModal';
-import { RecipientSearch, NoSearchResults, matchesRecipient } from '../../components/RecipientSearch';
+import { RecipientSearch, NoSearchResults, matchesRecipient, SEARCH_MIN } from '../../components/RecipientSearch';
 import ChoiceChips from '../../components/ChoiceChips';
 import { CareLevelFilter, CareLevelTags } from '../../components/CareLevels';
 import { CARE_LEVELS, hasCareLevel } from '../../careLevels';
@@ -2571,12 +2571,14 @@ export default function Care({
   const { org, user } = useAuth();
   // A new facility may only have the sample person: still offer the upload first
   const noResidents = !!org && recipients.every(r => r.isSample);
-  const showSearch = org ? !noResidents : recipients.length >= 2;
+  const showSearch = !noResidents && recipients.length >= SEARCH_MIN;
+  const showLevels = !!org && !noResidents;
+  const query = showSearch ? searchQuery : ''; // never filter by a search that is hidden
   const [careLevels, setCareLevels] = useState([]);
   const listRecipients = recipients.filter(r => !myRecipientsOnly || (r.assignedTo || []).includes(user?.uid));
   const shownRecipients = listRecipients
-    .filter(r => !org || !showSearch || hasCareLevel(r, careLevels))
-    .filter(r => !showSearch || matchesRecipient(r, searchQuery, org ? doctors : []));
+    .filter(r => !showLevels || hasCareLevel(r, careLevels))
+    .filter(r => matchesRecipient(r, query, org ? doctors : []));
 
   const currentSelected = selected ? recipients.find(r => r.id === selected.id) ?? null : null;
 
@@ -2781,8 +2783,8 @@ export default function Care({
       )) : (
         <>
           {showSearch && <RecipientSearch value={searchQuery} onChange={setSearchQuery} business={!!org} />}
-          {org && showSearch && <CareLevelFilter residents={listRecipients} selected={careLevels} onChange={setCareLevels} />}
-          {(searchQuery.trim() || careLevels.length > 0) && shownRecipients.length === 0 && <NoSearchResults query={searchQuery} business={!!org} careLevels={careLevels} />}
+          {showLevels && <CareLevelFilter residents={listRecipients} selected={careLevels} onChange={setCareLevels} />}
+          {(query.trim() || careLevels.length > 0) && shownRecipients.length === 0 && <NoSearchResults query={query} business={!!org} careLevels={careLevels} />}
           {viewMode === 'list' ? (
             /* ── List view ── */
             shownRecipients.map(r => {

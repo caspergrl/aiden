@@ -5,6 +5,7 @@ import EmptyState from '../../components/EmptyState';
 import RecipientCard, { apptMs, calcAge, fmtDate, initials, rColor } from '../../components/RecipientCard';
 import TodoAlert from '../../components/TodoAlert';
 import QuickAdd from './QuickAdd';
+import { SEARCH_MIN } from '../../components/RecipientSearch';
 import { SAMPLE_BADGE_STYLE } from '../../sampleData';
 import { C, serif, card } from '../../theme';
 
@@ -28,7 +29,8 @@ export default function FamilyCare({
   const pending = logistics.filter(l => !l.completed).length;
   const go = (section, recipientId) => (section === 'care' && recipientId ? onOpenRecipient(recipientId) : onNavigate(section));
 
-  const q = searchQuery.trim().toLowerCase();
+  const showSearch = recipients.length >= SEARCH_MIN;
+  const q = showSearch ? searchQuery.trim().toLowerCase() : '';
   const visible = recipients.filter(r => !q
     || [r.name, r.nickname, r.relationship, r.city, r.state, ...(r.conditions || [])].some(v => v?.toLowerCase().includes(q)));
 
@@ -78,7 +80,7 @@ export default function FamilyCare({
             </div>
           </div>
 
-          {recipients.length >= 2 && (
+          {showSearch && (
             <div className="care-search" style={{ position: 'relative', marginBottom: 20 }}>
               <Search size={15} color={C.muted} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
               <input value={searchQuery} onChange={e => onSearch(e.target.value)} placeholder="Search by name, condition, relationship…" aria-label="Search care recipients"

@@ -19,6 +19,9 @@ export function matchesRecipient(r, query, doctors = []) {
   return words.every(w => text.includes(w));
 }
 
+// With only a few people the whole list is already in view, so Care hides search
+export const SEARCH_MIN = 4;
+
 export function RecipientSearch({ value, onChange, business }) {
   const label = business ? 'Search by name, room, condition, physician…' : 'Search by name, condition, relationship…';
   return (
