@@ -46,3 +46,11 @@
   .care-search { width: 100%; }
   .care-pair { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Sections of a care recipient's profile: tabs, or a dropdown on phones */
+.profile-tabs { display: flex; }
+.profile-section-select { display: none; }
+@media (max-width: 640px) {
+  .profile-tabs { display: none; }
+  .profile-section-select { display: block; }
+}

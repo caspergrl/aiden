@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useId } from 'react';
 import { Link } from 'react-router-dom';
 import ImportRecipientsModal from './ImportRecipientsModal';
-import { RecipientSearch, NoSearchResults, matchesRecipient } from '../../components/RecipientSearch';
+import { RecipientSearch, NoSearchResults, matchesRecipient, SEARCH_MIN } from '../../components/RecipientSearch';
 import ChoiceChips from '../../components/ChoiceChips';
 import { CareLevelFilter, CareLevelTags } from '../../components/CareLevels';
 import { CARE_LEVELS, hasCareLevel } from '../../careLevels';
@@ -18,6 +18,9 @@ import {
   LayoutList, LayoutGrid, Info,
 } from 'lucide-react';
 import EmptyState from '../../components/EmptyState';
+import InsuranceCards from '../../InsuranceCards';
+import { plansWithoutCard } from '../../insuranceCard';
+import SectionSelect from '../../SectionSelect';
 import PlacesInput from '../../components/PlacesInput';
 import { careTeamPlaces } from '../../places';
 import { CARE_TEAM_ROLES, isSharedWithAll, memberRecipientIds, memberAppliesTo, sharingFields, withoutRecipient, sharingLabel } from '../../careTeam';
@@ -1634,7 +1637,7 @@ function InsuranceCardModal({ recipient, onClose }) {
   const plans = recipient.insurancePlans || [];
   return (
     <ModalWrap onClose={onClose} maxWidth={500}>
-      <ModalHeader title="Insurance card" onClose={onClose} />
+      <ModalHeader title="Insurance summary" onClose={onClose} />
       <style>{`@media print { body > * { display:none } #ins-card-print { display:block !important } }`}</style>
       <div id="ins-card-print" style={{ display: 'block' }}>
         <div style={{ background: '#f7f9fc', borderRadius: 14, padding: '18px 20px', marginBottom: 20 }}>
@@ -1676,8 +1679,10 @@ function InsuranceCardModal({ recipient, onClose }) {
   );
 }
 
+const PROFILE_SECTIONS = [['overview','Overview'],['team','Care Team'],['guidance','Guidance'],['changes','Changes'],['insurance','Insurance'],['notes','Notes'],['docs','Documents'],['digest','Digest']];
+
 // ─── Recipient detail view ──────────────────────────────────────────────────────
-function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, onUpdateDoctor, onDeleteDoctor, appointments, onAddAppointment, onDeleteAppointment, onUpdateAppointment, recipients, changes = [], onAddChange, onDeleteChange, resources = [], onAddResource, onUpdateResource, onDeleteResource, claims = [], onAddClaim, onUpdateClaim, onDeleteClaim, priorAuths = [], onAddPriorAuth, onUpdatePriorAuth, onDeletePriorAuth, refills = [], onAddRefill, onUpdateRefill, onDeleteRefill, orgMembers = [], orgRole = null, medications = [], onAddMedication, onUpdateMedication, onDeleteMedication }) {
+function RecipientDetail({ r, onBack, onEdit, onSaveFields, onDelete, doctors, onAddDoctor, onUpdateDoctor, onDeleteDoctor, appointments, onAddAppointment, onDeleteAppointment, onUpdateAppointment, recipients, changes = [], onAddChange, onDeleteChange, resources = [], onAddResource, onUpdateResource, onDeleteResource, claims = [], onAddClaim, onUpdateClaim, onDeleteClaim, priorAuths = [], onAddPriorAuth, onUpdatePriorAuth, onDeletePriorAuth, refills = [], onAddRefill, onUpdateRefill, onDeleteRefill, orgMembers = [], orgRole = null, medications = [], onAddMedication, onUpdateMedication, onDeleteMedication }) {
   const { user, profile, org } = useAuth();
   const [tab, setTab]               = useState('overview');
   const [insuranceTab, setInsuranceTab] = useState('refills');
@@ -1695,6 +1700,9 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
   const [showAssign, setShowAssign] = useState(false);
 
   const canEdit = orgRole !== 'viewer';
+  const insuranceCards = (
+    <InsuranceCards uid={user.uid} orgId={org?.id} author={authorMark(user, profile, org?.id)} recipient={r} canEdit={canEdit} onSave={fields => onSaveFields(r.id, fields)} />
+  );
   const [medModal, setMedModal] = useState(null); // null | 'new' | medication
   const myMeds      = medications.filter(m => m.recipientId === r.id);
   const activeMeds  = myMeds.filter(m => m.active !== false);
@@ -1952,8 +1960,12 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
           />
         )}
 
-        <Tabs.List style={{ display: 'flex', marginTop: 20, borderTop: `1px solid ${col}20`, paddingTop: 14, gap: 4, flexWrap: 'wrap' }}>
-          {[['overview','Overview'],['team','Care Team'],['guidance','Guidance'],['changes','Changes'],['insurance','Insurance'],['notes','Notes'],['docs','Documents'],['digest','Digest']].map(([id, label]) => (
+        {/* Phones get a dropdown instead of the row of tabs (index.css) */}
+        <div className="profile-section-select" style={{ marginTop: 20 }}>
+          <SectionSelect sections={PROFILE_SECTIONS} value={tab} onChange={setTab} />
+        </div>
+        <Tabs.List className="profile-tabs" style={{ marginTop: 20, borderTop: `1px solid ${col}20`, paddingTop: 14, gap: 4, flexWrap: 'wrap' }}>
+          {PROFILE_SECTIONS.map(([id, label]) => (
             <Tabs.Tab key={id} value={id} style={{ padding: '7px 16px', borderRadius: 8, border: 'none', fontSize: 13, fontWeight: tab === id ? 700 : 500, color: tab === id ? '#fff' : C.muted, background: tab === id ? col : 'transparent', cursor: 'pointer' }}>{label}</Tabs.Tab>
           ))}
         </Tabs.List>
@@ -2059,7 +2071,7 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
               <div style={{ display: 'flex', gap: 10 }}>
                 {(r.insurancePlans || []).length > 0 && (
                   <button onClick={() => setShowInsuranceCard(true)} style={{ display: 'flex', alignItems: 'center', gap: 4, background: 'none', border: 'none', color: C.muted, fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
-                    Print card
+                    Print summary
                   </button>
                 )}
                 {canEdit && (
@@ -2069,11 +2081,10 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
                 )}
               </div>
             </div>
-            {(r.insurancePlans || []).length === 0
-              ? <EmptyState size="sm" icon={Shield} title="No insurance yet" body={`Add ${r.nickname || r.name.split(' ')[0]}'s plans to see what's covered and who to call.`} actionLabel={canEdit ? 'Add insurance' : null} onAction={canEdit ? () => setShowInsurance(true) : null} />
-              : (r.insurancePlans || []).map((key, idx) => {
+            {(r.insurancePlans || []).length === 0 && !r.insuranceCards?.length
+              ? <EmptyState size="sm" icon={Shield} title="No insurance yet" body={`Add a photo of ${r.nickname || r.name.split(' ')[0]}'s card below, or choose a plan yourself.`} actionLabel={canEdit ? 'Choose a plan' : null} onAction={canEdit ? () => setShowInsurance(true) : null} />
+              : plansWithoutCard(r).map(key => {
                 const info = INSURANCE_INFO[key];
-                const isLast = idx === r.insurancePlans.length - 1;
                 return info ? (
                   <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0' }}>
                     <Shield size={18} color={info.color} />
@@ -2094,6 +2105,7 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
                   </div>
                 );
               })}
+            {insuranceCards}
           </Card>
 
           {/* Appointments */}
@@ -2459,6 +2471,7 @@ function RecipientDetail({ r, onBack, onEdit, onDelete, doctors, onAddDoctor, on
       {/* ── Insurance ──────────────────────────────────────────────────────── */}
       <Tabs.Panel value="insurance">
         <div style={{ paddingTop: 16 }}>
+          <Card><SectionLabel>Insurance cards</SectionLabel>{insuranceCards}</Card>
           <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 20 }}>
             {[['refills','Refills'],['claims','Claims'],['priorauth','Prior Auth'],['appeal','Appeal']].map(([id, label]) => (
               <button key={id} onClick={() => setInsuranceTab(id)} style={{ padding: '6px 14px', borderRadius: 8, border: `1px solid ${insuranceTab === id ? col : col+'30'}`, fontSize: 12, fontWeight: insuranceTab === id ? 700 : 500, color: insuranceTab === id ? col : C.muted, background: insuranceTab === id ? col+'15' : 'transparent', cursor: 'pointer' }}>{label}</button>
@@ -2571,12 +2584,14 @@ export default function Care({
   const { org, user } = useAuth();
   // A new facility may only have the sample person: still offer the upload first
   const noResidents = !!org && recipients.every(r => r.isSample);
-  const showSearch = org ? !noResidents : recipients.length >= 2;
+  const showSearch = !noResidents && recipients.length >= SEARCH_MIN;
+  const showLevels = !!org && !noResidents;
+  const query = showSearch ? searchQuery : ''; // never filter by a search that is hidden
   const [careLevels, setCareLevels] = useState([]);
   const listRecipients = recipients.filter(r => !myRecipientsOnly || (r.assignedTo || []).includes(user?.uid));
   const shownRecipients = listRecipients
-    .filter(r => !org || !showSearch || hasCareLevel(r, careLevels))
-    .filter(r => !showSearch || matchesRecipient(r, searchQuery, org ? doctors : []));
+    .filter(r => !showLevels || hasCareLevel(r, careLevels))
+    .filter(r => matchesRecipient(r, query, org ? doctors : []));
 
   const currentSelected = selected ? recipients.find(r => r.id === selected.id) ?? null : null;
 
@@ -2596,6 +2611,12 @@ export default function Care({
     onUpdateRecipient(updated.id, updated);
     setSelected(updated);
   }
+  // Saves only these fields, and says whether it worked
+  async function handleSaveFields(id, fields) {
+    const ok = await onUpdateRecipient(id, fields);
+    if (ok) setSelected(s => (s?.id === id ? { ...s, ...fields } : s));
+    return ok;
+  }
   function handleDelete(id) {
     onDeleteRecipient(id);
     setSelected(null);
@@ -2608,6 +2629,7 @@ export default function Care({
           r={currentSelected}
           onBack={() => setSelected(null)}
           onEdit={handleEdit}
+          onSaveFields={handleSaveFields}
           onDelete={handleDelete}
           doctors={doctors}
           onAddDoctor={onAddDoctor}
@@ -2781,8 +2803,8 @@ export default function Care({
       )) : (
         <>
           {showSearch && <RecipientSearch value={searchQuery} onChange={setSearchQuery} business={!!org} />}
-          {org && showSearch && <CareLevelFilter residents={listRecipients} selected={careLevels} onChange={setCareLevels} />}
-          {(searchQuery.trim() || careLevels.length > 0) && shownRecipients.length === 0 && <NoSearchResults query={searchQuery} business={!!org} careLevels={careLevels} />}
+          {showLevels && <CareLevelFilter residents={listRecipients} selected={careLevels} onChange={setCareLevels} />}
+          {(query.trim() || careLevels.length > 0) && shownRecipients.length === 0 && <NoSearchResults query={query} business={!!org} careLevels={careLevels} />}
           {viewMode === 'list' ? (
             /* ── List view ── */
             shownRecipients.map(r => {
