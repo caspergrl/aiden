@@ -6,19 +6,19 @@ import { C, serif, shadow } from '../theme';
 
 const FEATURES = [
   { icon: Heart,         color: C.rose,     title: 'Care profiles',         desc: 'Keep everything in one place — conditions, medications, doctors, and emergency contacts for each person you care for.' },
-  { icon: CalendarDays,  color: C.primary,  title: 'Appointment calendar',   desc: 'Track every appointment across all your care recipients in a clear, colour-coded calendar. Never miss a check-up.' },
-  { icon: Shield,        color: C.lavender, title: 'Insurance decoded',       desc: "Medicare, Medicaid, and private plans explained in plain English so you always know what's covered." },
-  { icon: ClipboardList, color: C.sage,     title: 'Legal checklist',         desc: 'Power of attorney, advance directives, HIPAA forms — a guided checklist so nothing critical falls through the cracks.' },
-  { icon: MessageCircle, color: C.peach,    title: 'Ask Aiden AI',            desc: 'Instant, compassionate answers to your caregiving questions — medical, legal, insurance, and emotional support.' },
+  { icon: CalendarDays,  color: C.primary,  title: 'Appointment calendar',   desc: 'Track every appointment across all your care recipients in a clear, colour-coded calendar.' },
+  { icon: Shield,        color: C.lavender, title: 'Insurance decoded',       desc: "Medicare, Medicaid, and private plans explained in plain English so you know what to ask." },
+  { icon: ClipboardList, color: C.sage,     title: 'Legal checklist',         desc: 'Power of attorney, advance directives, HIPAA forms — a guided checklist to help you keep track.' },
+  { icon: MessageCircle, color: C.peach,    title: 'Ask Aiden AI',            desc: 'Ask caregiving questions any time and get general information on health, insurance, and legal topics.' },
   { icon: Users,         color: C.primary,  title: 'Up to 3 care recipients', desc: 'Add yourself and up to 2 others — a parent, sibling, or any loved one who needs your regular care and coordination.' },
 ];
 
 const INCLUDED = [
   'All care features — profiles, calendar, documents, checklist',
-  'AI assistant (Ask Aiden) — unlimited questions',
+  'AI assistant (Ask Aiden)',
   'Up to 3 care recipients',
-  'iOS & web access',
-  'Always free for individuals',
+  'Works on your phone, tablet, and computer',
+  'Free for individuals and families',
 ];
 
 export default function ForIndividuals() {
@@ -47,7 +47,7 @@ export default function ForIndividuals() {
               Looking for a business plan?
             </Link>
           </div>
-          <p style={{ fontSize: 12, color: C.mutedLight, marginTop: 16 }}>iOS & web</p>
+          <p style={{ fontSize: 12, color: C.mutedLight, marginTop: 16 }}>Works on your phone, tablet, and computer</p>
         </div>
       </section>
 
@@ -104,7 +104,7 @@ export default function ForIndividuals() {
         <div style={{ maxWidth: 560, margin: '0 auto' }}>
           <h2 style={{ fontFamily: serif, fontSize: 'clamp(26px, 4vw, 40px)', color: '#fff', marginBottom: 16, letterSpacing: -0.5 }}>You don't have to do this alone</h2>
           <p style={{ fontSize: 16, color: 'rgba(255,255,255,0.75)', marginBottom: 32, lineHeight: 1.7 }}>
-            Join caregivers who use Aiden to stay organised, informed, and supported every day — completely free.
+            Keep appointments, medications, and paperwork in one place, and ask family for a hand when you need it. It's free.
           </p>
           <Link to="/login?mode=signup" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: '#fff', color: C.roseDark, textDecoration: 'none', borderRadius: 10, padding: '13px 28px', fontSize: 15, fontWeight: 700 }}>
             Start for free <ArrowRight size={16} />

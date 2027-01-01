@@ -226,12 +226,21 @@ export default function Chat({ conversationId: propConvId, onNewChat, services }
   async function handleConfirmAction() {
     if (!pendingAction || confirmingAction) return;
     setConfirmingAction(true);
+    setError('');
     try {
-      // Execute service function locally (optimistic UI)
-      const serviceFn = serviceMap[pendingAction.tool];
-      if (serviceFn) await serviceFn(pendingAction.args);
+      // Save it first. Only when that worked is the card replaced with a tick.
+      const save = serviceMap[pendingAction.tool];
+      if (!save || (await save(pendingAction.args)) === false) throw new Error('Not saved');
+    } catch (e) {
+      console.error('confirm action error:', e);
+      setError("That wasn't saved. Please try again.");
+      setConfirmingAction(false);
+      return;
+    }
 
-      // Tell Claude the action was completed
+    // Saved. Losing Aiden's reply now must not invite a second save.
+    let reply = 'Done!';
+    try {
       const fn = httpsCallable(getFunctions(), 'askAiden');
       const result = await fn({
         messages: pendingAction.sentMessages,
@@ -245,21 +254,18 @@ export default function Chat({ conversationId: propConvId, onNewChat, services }
           cancelled: false,
         },
       });
-
-      // Build readable conversation: original messages + summary + ack
-      setMessages([
-        ...pendingAction.sentMessages,
-        ...(pendingAction.preText ? [{ role: 'assistant', text: pendingAction.preText }] : []),
-        { role: 'assistant', text: `✓ ${pendingAction.summary}`, ts: Date.now() },
-        { role: 'assistant', text: result.data.text, ts: Date.now() },
-      ]);
-      setPendingAction(null);
+      reply = result.data.text;
     } catch (e) {
-      console.error('confirm action error:', e);
-      setError('Something went wrong saving. Please try again.');
-    } finally {
-      setConfirmingAction(false);
+      console.error('askAiden confirmation error:', e);
     }
+    setMessages([
+      ...pendingAction.sentMessages,
+      ...(pendingAction.preText ? [{ role: 'assistant', text: pendingAction.preText }] : []),
+      { role: 'assistant', text: `✓ ${pendingAction.summary}`, ts: Date.now() },
+      { role: 'assistant', text: reply, ts: Date.now() },
+    ]);
+    setPendingAction(null);
+    setConfirmingAction(false);
   }
 
   async function handleCancelAction() {

@@ -9,34 +9,35 @@ const FAQS = [
   {
     category: 'About Aiden',
     items: [
-      { q: 'What is Aiden?', a: 'Aiden is a caregiving companion app designed to help family caregivers stay organised, informed, and supported. It brings together care recipient profiles, appointment scheduling, insurance explanations, legal checklists, and an AI-powered assistant — all in one place.' },
+      { q: 'What is Aiden?', a: 'Aiden is a caregiving companion app designed to help family caregivers stay organised, informed, and supported. It brings together care recipient profiles, appointment scheduling, insurance explanations, a legal checklist, and an AI-powered assistant — all in one place.' },
       { q: 'Who is Aiden for?', a: 'Aiden is for anyone caring for a loved one — whether that\'s an aging parent, a sibling with a disability, a partner with a chronic illness, or any family member who relies on your support. If you coordinate medical appointments, manage medications, or navigate insurance on someone\'s behalf, Aiden is for you.' },
-      { q: 'Is there a free plan?', a: 'Yes! Aiden offers a free tier that lets you set up one care recipient, manage appointments, and access the basics. Premium plans unlock unlimited care recipients, advanced AI features, document storage, and priority support.' },
+      { q: 'Is Aiden free?', a: 'Yes. Aiden is free for individuals and families, with up to 3 care recipients and every feature included. There are no paid plans today. If that changes, we\'ll tell you first, and you won\'t be charged unless you choose a paid plan.' },
     ],
   },
   {
     category: 'Privacy & Security',
     items: [
-      { q: 'Is my data private and secure?', a: 'Absolutely. All data is encrypted at rest and in transit using industry-standard encryption. We use Firebase (Google Cloud) infrastructure, which meets SOC 2 and ISO 27001 compliance standards. We never sell or share your personal or health information with third parties.' },
-      { q: 'Who can see my care recipient\'s information?', a: 'Only you. Each account is private and accessible only to the account holder. We are building family sharing features for a future release, which will allow explicit, consent-based sharing with other family members.' },
-      { q: 'Can I delete my account and data?', a: 'Yes. You can delete your account and all associated data at any time from the Account Settings page. Deletion is permanent and irreversible — we do not retain any personal data after deletion.' },
+      { q: 'Is my data private and secure?', a: 'Your information is stored with Google Firebase, which encrypts it while it is stored and while it travels to and from your device. We never sell it or use it for advertising. We do share what\'s needed with the companies that help us run Aiden, such as Google for storage and, if you turn on AI features, Anthropic. Our Privacy Policy lists them. No system is perfectly secure, so please use a strong, unique password.' },
+      { q: 'Who can see my care recipient\'s information?', a: 'In a personal account, other Aiden users can\'t see your records. Someone else sees information only if you share it, for example by asking a helper for a ride or sending a medication list. A small number of people who run Aiden can access stored information when needed to fix a problem or keep the service secure. In a business account, your team can see the records you share at work.' },
+      { q: 'Can I delete my account and data?', a: 'Yes. You can delete your account and all associated data at any time from the Account Settings page. Deletion can\'t be undone. Copies may stay in our providers\' backups and logs for a limited time. Records you created for a business stay with that business.' },
+      { q: 'What does Aiden share with AI?', a: 'Nothing until you agree to use AI features, and you can turn them off at any time. When you ask Ask Aiden a question, we send your messages and the details it needs, such as your care recipient\'s first name, age, state, conditions, and medications, to Anthropic, the company that runs the AI. We don\'t send the full name, date of birth, email, phone number, or address saved in their profile. Some other features, such as insurance appeal letters, need more. Our Privacy Policy explains what each one sends.' },
     ],
   },
   {
     category: 'Features',
     items: [
-      { q: 'What does the AI assistant (Ask Aiden) do?', a: 'Ask Aiden is your on-demand caregiving advisor. You can ask it questions about managing specific conditions, understanding insurance coverage, navigating legal documents like HIPAA forms and power of attorney, managing caregiver burnout, and much more. It gives thoughtful, informed answers tailored to your specific situation.' },
-      { q: 'What does the insurance section cover?', a: 'The insurance section explains each of your care recipient\'s insurance plans in plain language — what is covered, what is not, how to use it, and who to call. We cover Medicare (Parts A, B, C, D), Medicaid, Humana, Blue Cross Blue Shield, and many other major plans.' },
-      { q: 'Can I track multiple care recipients?', a: 'Yes. Aiden is built for caregivers who look after more than one person. Each care recipient has their own profile, appointments, medications, doctors, and insurance plan.' },
-      { q: 'What is the legal checklist?', a: 'The legal checklist walks you through the essential legal and financial documents every caregiver should have in place — including power of attorney, advance directives, HIPAA authorisations, financial account access, and more. Each item can be checked off as complete, and some items link directly to trusted services like Trust & Will.' },
+      { q: 'What does the AI assistant (Ask Aiden) do?', a: 'Ask Aiden is an AI assistant for caregiving questions. You can ask it about managing specific conditions, understanding insurance coverage, navigating legal documents like HIPAA forms and power of attorney, managing caregiver burnout, and much more. It gives general information based on what you\'ve saved in Aiden. It can make mistakes and isn\'t a substitute for a doctor, lawyer, or your insurance plan.' },
+      { q: 'What does the insurance section cover?', a: 'The insurance section explains common types of coverage in plain language, including Medicare (Parts A, B, C, and D) and Medicaid, and who to call. You can also save a photo of an insurance card. For what a plan covers, always check with the plan.' },
+      { q: 'Can I track multiple care recipients?', a: 'Yes, up to 3 in a personal account. Each care recipient has their own profile, appointments, medications, doctors, and insurance plan.' },
+      { q: 'What is the legal checklist?', a: 'The legal checklist walks you through the essential legal and financial documents many caregivers need — including power of attorney, advance directives, HIPAA authorisations, financial account access, and more. Each item can be checked off as complete.' },
     ],
   },
   {
     category: 'Getting Started',
     items: [
-      { q: 'How do I add a care recipient?', a: 'After creating an account and signing in, tap "Add care recipient" on the Care page. You\'ll be guided through entering their name, age, conditions, medications, insurance plans, and care team. You can always update this information later.' },
-      { q: 'What devices does Aiden support?', a: 'Aiden is available as a native iOS app (iPhone and iPad) and as a full-featured web app that works in any modern browser on desktop, tablet, or mobile. Your data syncs seamlessly across all devices.' },
-      { q: 'Can I share my Aiden account with other family members?', a: 'Shared accounts are on our roadmap and coming soon. For now, each account is individual. In the meantime, you can export information and share it manually with other family members.' },
+      { q: 'How do I add a care recipient?', a: 'After creating an account and signing in, tap "Add care recipient" on the Care page. You\'ll be guided through entering their name, date of birth, and other details. You can add more, like medications and their care team, later.' },
+      { q: 'What devices does Aiden support?', a: 'Aiden works in any modern browser on a computer, tablet, or phone. On an iPhone or iPad, you can add it to your Home Screen. Your information is the same wherever you sign in.' },
+      { q: 'Can family members help through Aiden?', a: 'Yes. You can ask up to 5 family members or friends for help with rides and prescription refills. They get a link and don\'t need an account, and they see only what\'s in that request. You can also send a care update or a medication list. Each account has one owner, so please don\'t share your password.' },
       { q: 'How do I reset my password?', a: 'On the sign-in screen, click "Forgot password?" below the password field. Enter your email address and we\'ll send you a secure reset link. Check your spam or junk folder if it doesn\'t appear within a few minutes.' },
     ],
   },
@@ -70,7 +71,7 @@ export default function FAQ() {
         <div style={{ maxWidth: 600, margin: '0 auto' }}>
           <p style={{ fontSize: 12, fontWeight: 800, letterSpacing: 1, color: C.roseDark, textTransform: 'uppercase', marginBottom: 12 }}>FAQ</p>
           <h1 style={{ fontFamily: serif, fontSize: 'clamp(32px, 5vw, 52px)', color: C.text, marginBottom: 16, letterSpacing: -0.5 }}>Frequently asked questions</h1>
-          <p style={{ fontSize: 16, color: C.muted, lineHeight: 1.7 }}>Everything you need to know about Aiden. Can't find an answer? <Link to="/login" style={{ color: C.roseDark, fontWeight: 600 }}>Sign in and ask Aiden directly.</Link></p>
+          <p style={{ fontSize: 16, color: C.muted, lineHeight: 1.7 }}>Everything you need to know about Aiden. Can't find an answer? <Link to="/contact" style={{ color: C.roseDark, fontWeight: 600 }}>Contact us.</Link></p>
         </div>
       </section>
 

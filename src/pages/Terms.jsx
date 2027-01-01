@@ -2,7 +2,7 @@ import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import { C, serif, sans } from '../theme';
 
-const EFFECTIVE_DATE = 'July 5, 2026';
+const EFFECTIVE_DATE = 'January 15, 2027';
 
 const h2 = { fontFamily: serif, fontSize: 22, color: C.text, marginBottom: 12, marginTop: 40 };
 const p  = { fontSize: 15, color: '#4a4038', lineHeight: 1.85, marginBottom: 16, fontFamily: sans };
@@ -19,11 +19,11 @@ export default function Terms() {
         <div style={{ marginBottom: 48 }}>
           <p style={{ fontSize: 12, fontWeight: 800, letterSpacing: 1, color: C.roseDark, textTransform: 'uppercase', marginBottom: 12, fontFamily: sans }}>Legal</p>
           <h1 style={{ fontFamily: serif, fontSize: 'clamp(32px, 5vw, 48px)', color: C.text, letterSpacing: -0.5, marginBottom: 16 }}>Terms of Service</h1>
-          <p style={{ fontSize: 14, color: C.muted, fontFamily: sans }}>Effective date: {EFFECTIVE_DATE}</p>
+          <p style={{ fontSize: 14, color: C.muted, fontFamily: sans }}>Effective {EFFECTIVE_DATE}, or the day you agree to it in Aiden if that is sooner. Replaces the version dated July 5, 2026.</p>
         </div>
 
         <p style={p}>
-          Please read these Terms of Service ("Terms") carefully before using Aiden. By creating an account or using our iOS app or website, you agree to be bound by these Terms. If you do not agree to these Terms, please do not use Aiden.
+          Please read these Terms of Service ("Terms") carefully before using Aiden. By creating an account or using our mobile app or website, you agree to be bound by these Terms. If you do not agree to these Terms, please do not use Aiden.
         </p>
 
         <h2 style={h2}>1. About Aiden</h2>
@@ -47,7 +47,7 @@ export default function Terms() {
           You are responsible for maintaining the confidentiality of your login credentials and for all activity that occurs under your account. Please use a strong, unique password and do not share your credentials with others.
         </p>
         <p style={p}>
-          If you become aware of any unauthorised access to your account, please notify us immediately at <a href="mailto:support@aiden.care" style={{ color: C.roseDark }}>support@aiden.care</a>.
+          If you become aware of any unauthorised access to your account, please notify us immediately at <a href="mailto:support@aidencare.co" style={{ color: C.roseDark }}>support@aidencare.co</a>.
         </p>
         <p style={p}>
           You may not create accounts for others without their explicit consent or create multiple accounts for the purpose of circumventing restrictions.
@@ -85,18 +85,12 @@ export default function Terms() {
           AI-generated responses may be inaccurate, incomplete, or out of date. Always verify important information with qualified professionals, and never delay seeking emergency medical care based on a response from Ask Aiden.
         </p>
         <p style={p}>
-          We reserve the right to monitor, modify, or discontinue the Ask Aiden feature at any time.
+          Ask Aiden and Aiden's other AI features are provided by an outside company, Anthropic. They stay off until you agree to use them. Our Privacy Policy lists what each one sends. We may change or discontinue these features at any time.
         </p>
 
-        <h2 style={h2}>7. Subscription and Payments</h2>
+        <h2 style={h2}>7. Price</h2>
         <p style={p}>
-          Aiden offers a free tier as well as optional paid subscription plans. Paid plans are billed on a monthly or annual basis as selected at the time of purchase. All fees are stated in US dollars and are non-refundable except where required by applicable law.
-        </p>
-        <p style={p}>
-          You may cancel your subscription at any time from your account settings. Cancellation takes effect at the end of the current billing period — you will retain access to paid features until that date.
-        </p>
-        <p style={p}>
-          We reserve the right to change our pricing with at least 30 days' notice. Continued use of a paid plan after the effective date of a price change constitutes acceptance of the new pricing.
+          Aiden is currently free. If we introduce paid plans, we will tell you at least 30 days in advance, and we will not charge you unless you choose a paid plan.
         </p>
 
         <h2 style={h2}>8. Intellectual Property</h2>
@@ -109,7 +103,7 @@ export default function Terms() {
 
         <h2 style={h2}>9. Third-Party Services</h2>
         <p style={p}>
-          Aiden integrates with or links to third-party services, including Firebase (Google Cloud), reminder delivery providers, and external resources. These services are governed by their own terms and privacy policies. We are not responsible for the practices or content of any third-party services.
+          Aiden integrates with or links to third-party services, including Firebase (Google Cloud), Anthropic, Google Maps, reminder delivery providers, accounts you choose to connect, and external resources. These services are governed by their own terms and privacy policies. We are not responsible for the practices or content of any third-party services.
         </p>
 
         <h2 style={h2}>10. Disclaimers</h2>
@@ -158,8 +152,8 @@ export default function Terms() {
         <p style={p}>If you have questions about these Terms, please contact us:</p>
         <p style={{ ...p, background: C.bgWarm, borderRadius: 14, padding: '20px 24px', border: `1px solid ${C.border}` }}>
           <strong>Aiden Caregiving, LLC</strong><br />
-          Email: <a href="mailto:legal@aiden.care" style={{ color: C.roseDark }}>legal@aiden.care</a><br />
-          Website: aiden.care
+          Email: <a href="mailto:support@aidencare.co" style={{ color: C.roseDark }}>support@aidencare.co</a><br />
+          Website: aidencare.co
         </p>
 
       </div>

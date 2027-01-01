@@ -563,7 +563,7 @@ function WhyWeAsk() {
         <Popover.Positioner side="bottom" align="start" sideOffset={4} collisionPadding={16} style={{ zIndex: 310 }}>
           <Popover.Popup style={{ background: '#fff', borderRadius: 14, padding: 16, width: 280, maxWidth: 'calc(100vw - 32px)', boxSizing: 'border-box', boxShadow: '0 8px 32px rgba(40,30,20,0.2)', outline: 'none' }}>
             <Popover.Title style={{ fontSize: 14, fontWeight: 700, color: C.text, margin: '0 0 6px' }}>Why does Aiden need this information?</Popover.Title>
-            <Popover.Description style={{ fontSize: 13, color: C.muted, lineHeight: 1.5, margin: 0 }}>Aiden never sells this information. It&apos;s used to help identify relevant local help, transportation and other services. It&apos;s also shared with the AI service behind Ask Aiden and care guidance, so the answers fit the person you care for.</Popover.Description>
+            <Popover.Description style={{ fontSize: 13, color: C.muted, lineHeight: 1.5, margin: 0 }}>Aiden never sells this information. It&apos;s used to help identify relevant local help, transportation and other services. If you use Ask Aiden or care guidance, only the state is shared with the AI service, so the answers fit where the person you care for lives.</Popover.Description>
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
