@@ -84,8 +84,9 @@ service cloud.firestore {
       }
 
       allow read:   if isMember();
-      // The creator must name themselves as owner
-      allow create: if verified() && request.resource.data.ownerId == request.auth.uid;
+      // Only the server starts an organization (createOrganization), because
+      // business accounts are limited to an invited list
+      allow create: if false;
       // Ownership can't be reassigned through a plain update
       allow update: if isOrgAdminOf(orgId)
         && request.resource.data.ownerId == resource.data.ownerId;
@@ -148,12 +149,6 @@ service cloud.firestore {
         function isSelf() {
           return signedIn() && request.auth.uid == memberId;
         }
-        // Creating an org: the owner adds themselves in the same batch
-        function isFoundingOwner() {
-          return isSelf() && verified()
-            && request.resource.data.role == 'owner'
-            && getAfter(/databases/$(database)/documents/organizations/$(orgId)).data.ownerId == request.auth.uid;
-        }
         // Accepting an invite: must reference a pending invite for this org,
         // sent to this user's email, for the same role
         // The email must be verified, otherwise anyone could sign up with an
@@ -170,7 +165,7 @@ service cloud.firestore {
 
         allow read:   if isMember();
         allow create: if (isOrgAdminOf(orgId) && request.resource.data.role != 'owner')
-          || isFoundingOwner() || acceptsInvite();
+          || acceptsInvite();
         // An organization always has exactly one owner. Handing it over is done
         // on the server (transferOrgOwnership), which moves both roles at once.
         allow update: if isOrgAdminOf(orgId)

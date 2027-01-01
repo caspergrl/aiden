@@ -1,3 +1,4 @@
+import { isoDate, todayISO } from '../../localDate';
 import { useState, useMemo, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { collection, query, orderBy, getDocs } from 'firebase/firestore';
@@ -8,12 +9,10 @@ import { C, serif, sans, card } from '../../theme';
 import { Download, Printer, FileText, Users, ClipboardCheck, ChevronDown, CheckCircle2, Clock, AlertCircle } from 'lucide-react';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-function todayISO() { return new Date().toISOString().slice(0, 10); }
-
 function nDaysAgo(n) {
   const d = new Date();
   d.setDate(d.getDate() - n);
-  return d.toISOString().slice(0, 10);
+  return isoDate(d);
 }
 
 function fmtDate(ds) {
@@ -35,7 +34,7 @@ function inRange(dateStr, from, to) {
 function inRangeTS(ts, from, to) {
   if (!ts) return false;
   const d = ts?.toDate ? ts.toDate() : new Date(ts);
-  const ds = d.toISOString().slice(0, 10);
+  const ds = isoDate(d);
   return ds >= from && ds <= to;
 }
 

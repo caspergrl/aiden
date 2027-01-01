@@ -1,3 +1,4 @@
+import { SHOW_EPIC } from '../../epicProfile';
 import { useState, useEffect } from 'react';
 import { doc, getDoc, setDoc, getDocs, collection, query, where, writeBatch } from 'firebase/firestore';
 import { Calendar, Activity, RefreshCw, Unlink, RotateCcw, Eye, Type, Zap, Info } from 'lucide-react';
@@ -255,7 +256,7 @@ function IntegrationsTab() {
       </div>
 
       {/* Epic Health Records */}
-      <div style={cardStyle}>
+      {(SHOW_EPIC || epicAccounts.length > 0) && <div style={cardStyle}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
           <Activity size={17} color={C.primary} />
           <h2 style={{ fontSize: 15, fontWeight: 800, color: C.text, margin: 0 }}>Epic Health Records</h2>
@@ -307,11 +308,11 @@ function IntegrationsTab() {
           </div>
         ))}
 
-        <button onClick={handleConnectEpic}
+        {SHOW_EPIC && <button onClick={handleConnectEpic}
           style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, background: '#fff', color: '#444', border: `1px solid ${C.border}`, borderRadius: 10, padding: '11px 0', fontSize: 13, fontWeight: 700, cursor: 'pointer', marginTop: epicAccounts.length ? 4 : 0 }}>
           <Activity size={15} color="#c06060" /> {epicAccounts.length ? 'Add another Epic account' : 'Connect with Epic MyChart'}
-        </button>
-      </div>
+        </button>}
+      </div>}
     </div>
   );
 }

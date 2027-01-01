@@ -1,3 +1,5 @@
+import { AiPermission, TermsGate } from './Agreements';
+import { needsTerms, termsFields } from './consent';
 import { useState, useEffect, useRef, createContext, useContext } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AccessibilityProvider } from './contexts/AccessibilityContext';
@@ -293,7 +295,7 @@ function VerifyEmailWall({ user }) {
 
 // ─── Route guards ──────────────────────────────────────────────────────────────
 function ProtectedRoute({ children }) {
-  const { user, profile, loading, accountError } = useAuth();
+  const { user, profile, setProfile, loading, accountError } = useAuth();
   if (accountError) return <AccountRetry />;
   if (loading) return <Spinner />;
   if (!user) return <Navigate to="/login" replace />;
@@ -301,7 +303,14 @@ function ProtectedRoute({ children }) {
   if (profile?.status === 'disabled') return <Spinner />;
   // Require email verification (Google sign-in users are always verified)
   if (!user.emailVerified) return <VerifyEmailWall user={user} />;
-  return children;
+  if (needsTerms(profile)) {
+    return (
+      <div style={{ height: '100vh' }}>
+        <TermsGate uid={user.uid} onAgreed={() => setProfile(p => ({ ...p, ...termsFields() }))} onSignOut={() => signOut(auth)} />
+      </div>
+    );
+  }
+  return <>{children}<AiPermission uid={user.uid} /></>;
 }
 
 function AdminRoute({ children }) {

@@ -11,7 +11,6 @@ import Care        from './dashboard/Care';
 import FamilyCare        from './dashboard/FamilyCare';
 import HelpCard          from '../HelpCard';
 import { spaceCol, spaceDoc, authorMark, isPersonal } from '../space';
-import { deleteCardPhotos, photoPaths } from '../insuranceCard';
 import CalendarView from './dashboard/CalendarView';
 import StaffChats from './dashboard/StaffChats';
 import { physicianPlan } from '../physicians';
@@ -29,6 +28,8 @@ import SettingsPage from './dashboard/Settings';
 import { useAuth } from '../App';
 
 import { SAMPLE_RECIPIENT, SAMPLE_TODO } from '../sampleData';
+import { isSharedWithAll, memberAppliesTo, withoutRecipient } from '../careTeam';
+import { getFunctions, httpsCallable } from 'firebase/functions';
 import { legacyMedsOf, toLegacyShape } from '../medications';
 
 // Prevents duplicate seeding from React StrictMode's double-invocation of
@@ -321,18 +322,30 @@ function AccountDashboard() {
       return false;
     }
   }
+  // The server removes them and everything recorded about them, including files
   async function deleteRecipient(id) {
-    const r = recipients.find(r => r.id === id);
+    const at = recipients.findIndex(r => r.id === id);
+    const r = recipients[at];
+    setSaveError(null);
     setRecipients(prev => prev.filter(r => r.id !== id));
     try {
-      await deleteDoc(sharedDoc('recipients', id));
-      deleteCardPhotos(photoPaths(r?.insuranceCards));
-      // Their medications go with them rather than lingering as orphaned health data
-      medications.filter(m => m.recipientId === id).forEach(m =>
-        deleteDoc(sharedDoc('medications', m.id)).catch(e => console.error('Failed to remove medication:', e)));
-      setMedications(prev => prev.filter(m => m.recipientId !== id));
-      logActivity('deleted', 'recipient', r?.name || '');
-    } catch (e) { fsError('deleteRecipient', e); }
+      await httpsCallable(getFunctions(), 'deleteRecipient', { timeout: 300000 })({ recipientId: id, orgId: org?.id || null });
+    } catch (e) {
+      console.error('deleteRecipient failed:', e?.code, e?.message);
+      if (r) setRecipients(prev => [...prev.slice(0, at), r, ...prev.slice(at)]);
+      setSaveError(`${r?.nickname || r?.name || 'This person'} couldn't be fully removed. Please try again.`);
+      setTimeout(() => setSaveError(null), 8000);
+      return;
+    }
+    const others = list => list.filter(x => x.recipientId !== id);
+    [setAppointments, setMedications, setResources, setChanges, setClaims, setPriorAuths, setLegalDocs, setRefills].forEach(set => set(others));
+    if (!org) { setLogistics(others); setHandoffNotes(others); } // a business keeps its work records
+    setDoctors(prev => prev.flatMap(d => {
+      if (isSharedWithAll(d) || !memberAppliesTo(d, id)) return [d];
+      const left = withoutRecipient(d, id, []);
+      return left ? [{ ...d, ...left }] : [];
+    }));
+    logActivity('deleted', 'recipient', r?.name || '');
   }
 
   // ── Medications ───────────────────────────────────────────────────────────────

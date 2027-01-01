@@ -1,3 +1,5 @@
+import { aiAllowed } from '../../consent';
+import { isoDate } from '../../localDate';
 import { useState } from 'react';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { Newspaper, Wand2, Copy, Printer, Check, AlertCircle, ChevronLeft, Mail, X, Send } from 'lucide-react';
@@ -22,7 +24,7 @@ const WINDOWS = [
 function sinceDate(days) {
   const d = new Date();
   d.setDate(d.getDate() - parseInt(days, 10));
-  return d.toISOString().slice(0, 10);
+  return isoDate(d);
 }
 
 function withinWindow(dateStr, windowDays) {
@@ -276,6 +278,7 @@ export default function FamilyDigest({ recipients = [], appointments = [], chang
   const [lastCtx, setLastCtx] = useState(null);
 
   async function handleGenerate(ctx) {
+    if (!(await aiAllowed())) return;
     setLastCtx(ctx);
     setRecipientName(ctx.recipientName);
     setStep('loading');

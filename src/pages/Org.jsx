@@ -1,8 +1,9 @@
+import { serverMessage } from '../serverMessage';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   doc, getDoc, setDoc, updateDoc, deleteDoc,
-  collection, getDocs, query, where, writeBatch, serverTimestamp, addDoc,
+  collection, getDocs, query, where, serverTimestamp, addDoc,
 } from 'firebase/firestore';
 import {
   Building2, Users, Plus, X, Mail, ArrowLeft,
@@ -67,23 +68,9 @@ export function UpgradeModal({ onClose, onUpgraded }) {
     if (!checkOrg()) return;
     setLoading(true); setError('');
     try {
-      const orgId    = crypto.randomUUID();
-      const batch    = writeBatch(db);
-      const orgRef   = doc(db, 'organizations', orgId);
-      const memRef   = doc(db, 'organizations', orgId, 'members', user.uid);
-      const userRef  = doc(db, 'users', user.uid);
-
-      batch.set(orgRef, {
-        name: orgName.trim(), type: orgType, ownerId: user.uid,
-        plan: 'business', createdAt: serverTimestamp(),
-      });
-      batch.set(memRef, {
-        uid: user.uid, email: user.email, name: profile?.name || '',
-        role: 'owner', addedAt: serverTimestamp(), addedBy: user.uid,
-      });
-      // merge (not update) so accounts whose profile doc was never created still work
-      batch.set(userRef, { orgId, orgRole: 'owner', plan: 'business' }, { merge: true });
-      await batch.commit();
+      // Only the server can start an organization, and only for people in the beta
+      const { data } = await httpsCallable(getFunctions(), 'createOrganization')({ name: orgName.trim(), type: orgType });
+      const orgId = data.orgId;
 
       const newOrg = { id: orgId, name: orgName.trim(), type: orgType, ownerId: user.uid, plan: 'business' };
       setOrg(newOrg);
@@ -92,7 +79,7 @@ export function UpgradeModal({ onClose, onUpgraded }) {
       onUpgraded?.();
     } catch (e) {
       console.error('create org:', e);
-      setError('Could not create organization. Please try again.');
+      setError(['functions/permission-denied', 'functions/failed-precondition'].includes(e?.code) ? serverMessage(e) : 'Could not create organization. Please try again.');
     }
     setLoading(false);
   }

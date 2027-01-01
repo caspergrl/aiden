@@ -5,6 +5,10 @@
 // missing name or photo just comes back as ''.
 // Kept in sync with the copy in the other app (aiden-project / aiden-web).
 
+// Connecting to Epic only reaches their test system until they approve Aiden, so
+// it's hidden. Set VITE_SHOW_EPIC=true in .env to work on it.
+export const SHOW_EPIC = import.meta.env.VITE_SHOW_EPIC === 'true';
+
 const THUMB_PX = 64;
 
 function pickName(names = []) {

@@ -60,6 +60,23 @@ async function requireActiveAccount(uid) {
     throw new functions.https.HttpsError('permission-denied', 'account-disabled');
   }
 }
+// Nothing about a person is sent to the AI service (Anthropic) until they have
+// agreed to it in the app. Keep the version the same as AI_VERSION in the apps'
+// consent.js, and raise both when what is sent, or to whom, changes.
+const AI_CONSENT_VERSION = '2026-12-31';
+async function requireAiConsent(context) {
+  await requireVerifiedUser(context);
+  const snap = await admin.firestore().doc(`users/${context.auth.uid}`).get();
+  if (snap.get('aiConsent.version') !== AI_CONSENT_VERSION) {
+    throw new functions.https.HttpsError('failed-precondition', "Aiden's AI features are off for your account. Update Aiden if you need to, then turn them on in Account.");
+  }
+}
+// The person's own date (YYYY-MM-DD), sent by the app. The server runs on UTC,
+// where it is already tomorrow during a US evening. Falls back to US Eastern.
+function localDate(sent) {
+  const near = /^\d{4}-\d{2}-\d{2}$/.test(sent) && Math.abs(Date.parse(sent) - Date.now()) < 2 * 86400000;
+  return near ? sent : new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+}
 function cleanHeader(str, max = 120) {
   return String(str || '').replace(/[\r\n]+/g, ' ').trim().slice(0, max);
 }
@@ -283,7 +300,11 @@ async function sendRemindersForUser(userRecord, in7, in1, resend, twilio, twilio
   const prefs = userDoc.data() || {};
   if (userRecord.disabled || prefs.status === 'disabled') return;
 
-  const wantsEmail = prefs.notifEmail !== false; // default true
+  // The mobile app used to save this choice under notifPrefs or reminderMethods.
+  // Someone who turned email off there, and hasn't chosen since, stays off.
+  const older = prefs.notifPrefs?.appointments?.email
+    ?? (Array.isArray(prefs.reminderMethods) && prefs.reminderMethods.length ? prefs.reminderMethods.includes('email') : undefined);
+  const wantsEmail = (prefs.notifEmail ?? older) !== false; // default true
   const wantsSms   = prefs.notifSms === true && prefs.notifPhone;
   if (!wantsEmail && !wantsSms) return;
 
@@ -299,7 +320,7 @@ async function sendRemindersForUser(userRecord, in7, in1, resend, twilio, twilio
   recSnap.docs.forEach(d => { recipientMap[d.id] = d.data().name || d.data().nickname || 'your care recipient'; });
 
   for (const appt of appointments) {
-    if (appt.status === 'cancelled') continue;
+    if (appt.status === 'cancelled' || appt.reminders === false) continue;
     const daysOut = appt.date === in7 ? 7 : appt.date === in1 ? 1 : null;
     if (!daysOut) continue;
 
@@ -478,11 +499,45 @@ exports.answerHelpRequest = functions.https.onCall(data => help.answer(data));
 // Tells the signed-in person whether they may see the Business upgrade. The list
 // is BUSINESS_BETA_EMAILS in functions/.env (comma-separated, not in git). It is
 // never returned or logged, and a missing list means nobody.
+function inBusinessBeta(context) {
+  return (process.env.BUSINESS_BETA_EMAILS || '')
+    .split(',').map(e => e.trim().toLowerCase()).filter(Boolean)
+    .includes(String(context.auth.token.email || '').toLowerCase());
+}
 exports.businessBetaAccess = functions.https.onCall(async (data, context) => {
   await requireVerifiedUser(context);
-  const allowed = (process.env.BUSINESS_BETA_EMAILS || '')
-    .split(',').map(e => e.trim().toLowerCase()).filter(Boolean);
-  return { allowed: allowed.includes(String(context.auth.token.email || '').toLowerCase()) };
+  return { allowed: inBusinessBeta(context) };
+});
+
+// The only way to start a business account. The security rules refuse it from
+// the app, so hiding the button isn't what keeps the beta closed.
+const ORG_TYPES = ['personal_care_home', 'assisted_living', 'skilled_nursing', 'home_care_agency', 'other'];
+exports.createOrganization = functions.https.onCall(async (data, context) => {
+  await requireVerifiedUser(context);
+  const fail = (code, message) => { throw new functions.https.HttpsError(code, message); };
+  if (!inBusinessBeta(context)) fail('permission-denied', "Business accounts aren't open yet.");
+  const uid  = context.auth.uid;
+  const name = typeof data?.name === 'string' ? data.name.trim() : '';
+  if (!name || name.length > 120) fail('invalid-argument', 'Enter a name for your organization.');
+  if (!ORG_TYPES.includes(data.type)) fail('invalid-argument', 'Choose a type of organization.');
+
+  const fs      = admin.firestore();
+  const userRef = fs.doc(`users/${uid}`);
+  const orgRef  = fs.collection('organizations').doc();
+  const now     = admin.firestore.FieldValue.serverTimestamp();
+  await fs.runTransaction(async tx => {
+    const profile = (await tx.get(userRef)).data() || {};
+    if (typeof profile.orgId === 'string' && profile.orgId) {
+      const member = await tx.get(fs.doc(`organizations/${profile.orgId.replace(/\//g, '')}/members/${uid}`));
+      if (member.exists) fail('failed-precondition', 'You already belong to an organization.');
+    }
+    tx.set(orgRef, { name, type: data.type, ownerId: uid, plan: 'business', createdAt: now });
+    tx.set(orgRef.collection('members').doc(uid), {
+      uid, email: context.auth.token.email, name: profile.name || '', role: 'owner', addedAt: now, addedBy: uid,
+    });
+    tx.set(userRef, { orgId: orgRef.id, orgRole: 'owner', plan: 'business' }, { merge: true });
+  });
+  return { orgId: orgRef.id };
 });
 
 // The organization this person is working in, or null for a personal account.
@@ -494,14 +549,40 @@ async function currentOrgId(uid, profile) {
   return member.exists ? orgId : null;
 }
 
+// ── Remove a care recipient (see deleteRecipient.js) ──────────────────────────
+const removeRecipient = require('./deleteRecipient')({ fs: admin.firestore(), bucket: () => admin.storage().bucket() });
+exports.deleteRecipient = functions
+  .runWith({ timeoutSeconds: 300 })
+  .https.onCall(async (data, context) => {
+    await requireVerifiedUser(context);
+    const uid = context.auth.uid;
+    const recipientId = data?.recipientId;
+    if (typeof recipientId !== 'string' || !recipientId || recipientId.includes('/') || recipientId.length > 128) {
+      throw new functions.https.HttpsError('invalid-argument', 'Invalid care recipient');
+    }
+    const orgId = await currentOrgId(uid, (await admin.firestore().doc(`users/${uid}`).get()).data());
+    // The app says which side it is showing, so nothing is removed from the other one
+    if ((data.orgId || null) !== orgId) {
+      throw new functions.https.HttpsError('failed-precondition', 'Your account has changed. Please refresh and try again.');
+    }
+    if (orgId) {
+      const me = await admin.firestore().doc(`organizations/${orgId}/members/${uid}`).get();
+      if (!['owner', 'admin', 'caregiver'].includes(me.get('role'))) {
+        throw new functions.https.HttpsError('permission-denied', "You don't have permission to do this.");
+      }
+    }
+    return removeRecipient({ uid, orgId, recipientId });
+  });
+
 // ── Ask Aiden (Claude-powered chat) ───────────────────────────────────────────
 exports.askAiden = functions
   .runWith({ secrets: ['ANTHROPIC_API_KEY'] })
   .https.onCall(async (data, context) => {
-    await requireVerifiedUser(context);
+    await requireAiConsent(context);
 
     const uid = context.auth.uid;
     const { messages = [], conversationId = 'askaiden', skipSave = false, toolConfirmation = null, scopedRecipientId = null, actions = true } = data;
+    const today = localDate(data.today);
 
     // Load user context from Firestore
     // Someone using a business account must never have their own family's records
@@ -599,9 +680,8 @@ exports.askAiden = functions
           const myChanges = careChanges
             .filter(c => c.recipientId === r.id)
             .slice(0, 15);
-          const today = new Date();
           const upcoming = appointments
-            .filter(a => a.recipientId === r.id && a.date >= today.toISOString().slice(0, 10))
+            .filter(a => a.recipientId === r.id && a.date >= today)
             .sort((a, b) => a.date.localeCompare(b.date))
             .slice(0, 10);
 
@@ -715,7 +795,7 @@ exports.askAiden = functions
 
     const systemPrompt = `You are Aiden, a knowledgeable and compassionate AI caregiving assistant. You bring together the perspective of a seasoned care navigator, an experienced nurse practitioner, a healthcare insurance specialist, and a generalist attorney — helping family caregivers make sense of complex medical, legal, and insurance situations so they can ask better questions and advocate more effectively for the people they care for.
 
-The caregiver you're speaking with is named ${caregiverName}.
+The caregiver you're speaking with is named ${caregiverName}. Today is ${fmtDate(today)} (${today}).
 
 Here is the full profile for the people they care for, including recent care changes:
 
@@ -929,7 +1009,7 @@ For aging adults, this means being familiar with:
 exports.parseMedicationsPDF = functions
   .runWith({ secrets: ['ANTHROPIC_API_KEY'], timeoutSeconds: 120, memory: '512MB' })
   .https.onCall(async (data, context) => {
-    await requireVerifiedUser(context);
+    await requireAiConsent(context);
     const { pdfBase64, existingMedications = [] } = data;
     if (!pdfBase64) throw new functions.https.HttpsError('invalid-argument', 'pdfBase64 required');
 
@@ -972,7 +1052,7 @@ exports.parseMedicationsPDF = functions
 exports.parseMedicationsImage = functions
   .runWith({ secrets: ['ANTHROPIC_API_KEY'], timeoutSeconds: 120, memory: '512MB' })
   .https.onCall(async (data, context) => {
-    await requireVerifiedUser(context);
+    await requireAiConsent(context);
     const { imageBase64, mediaType = 'image/jpeg', existingMedications = [] } = data;
     if (!imageBase64) throw new functions.https.HttpsError('invalid-argument', 'imageBase64 required');
 
@@ -1016,7 +1096,7 @@ exports.parseMedicationsImage = functions
 exports.readInsuranceCard = functions
   .runWith({ secrets: ['ANTHROPIC_API_KEY'], timeoutSeconds: 120, memory: '512MB' })
   .https.onCall(async (data, context) => {
-    await requireVerifiedUser(context);
+    await requireAiConsent(context);
     await checkRateLimit(context.auth.uid, 'cardReads', 20, 60 * 60 * 1000, 'You have scanned a lot of cards in the last hour. Please type the details in, or try again later.');
     const fail = (code, message) => { throw new functions.https.HttpsError(code, message); };
     try {
@@ -1415,7 +1495,7 @@ exports.cleanupDemoData = functions
 exports.careGuidance = functions
   .runWith({ secrets: ['ANTHROPIC_API_KEY'], timeoutSeconds: 120 })
   .https.onCall(async (data, context) => {
-    await requireVerifiedUser(context);
+    await requireAiConsent(context);
     const profile = String(data?.profile || '').slice(0, 6000);
     const settingContext = String(data?.settingContext || '').slice(0, 1500);
     if (!profile.trim()) throw new functions.https.HttpsError('invalid-argument', 'Missing profile');
@@ -1645,7 +1725,7 @@ exports.adminUpdateUser = functions.https.onCall(async (data, context) => {
 exports.buildDigest = functions
   .runWith({ secrets: ['ANTHROPIC_API_KEY'], timeoutSeconds: 60 })
   .https.onCall(async (data, context) => {
-    await requireVerifiedUser(context);
+    await requireAiConsent(context);
 
     const {
       recipientName = '',
@@ -1724,7 +1804,7 @@ INSTRUCTIONS:
 exports.buildAppeal = functions
   .runWith({ secrets: ['ANTHROPIC_API_KEY'], timeoutSeconds: 60 })
   .https.onCall(async (data, context) => {
-    await requireVerifiedUser(context);
+    await requireAiConsent(context);
 
     const {
       recipientName = '',
@@ -1784,7 +1864,7 @@ Write a formal appeal letter in full. Include:
 5. Request for expedited review if the denial affects ongoing care
 6. Closing with contact request and professional sign-off
 
-Write the letter as if it is being sent by the caregiver. Use the caregiver name "${caregiverName || 'The caregiver'}" for the signature. Use today's date for the letter date. Do NOT include placeholders like [INSERT X] — if information is missing, write around it naturally. Return ONLY the letter text with no preamble or explanation.`;
+Write the letter as if it is being sent by the caregiver. Use the caregiver name "${caregiverName || 'The caregiver'}" for the signature. Date the letter ${new Date(`${localDate(data.today)}T12:00:00`).toLocaleDateString('en-US', { dateStyle: 'long' })}. Do NOT include placeholders like [INSERT X] — if information is missing, write around it naturally. Return ONLY the letter text with no preamble or explanation.`;
 
     const anthropic = new Anthropic.default({ apiKey: process.env.ANTHROPIC_API_KEY });
     const response = await anthropic.messages.create({
