@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import EmptyState from '../../components/EmptyState';
 import InsuranceCards from '../../InsuranceCards';
+import { EpicButton } from '../../EpicImport';
 import { plansWithoutCard } from '../../insuranceCard';
 import SectionSelect from '../../SectionSelect';
 import PlacesInput from '../../components/PlacesInput';
@@ -725,7 +726,7 @@ function RecipientForm({ values, onChange, errors = {}, adding = null }) {
 
 // ─── Add Recipient Modal ────────────────────────────────────────────────────────
 // onAdd(record, { physician, photo }) resolves to the new id, or false if it wasn't saved
-export function AddRecipientModal({ onClose, onAdd, doctors = [], orgMembers = [], orgRole = null }) {
+export function AddRecipientModal({ onClose, onAdd, onEpicImport = null, doctors = [], orgMembers = [], orgRole = null }) {
   const { org } = useAuth();
   const [form, setForm] = useState({ name: '', nickname: '', birthdate: '', sex: '', relationship: '', room: '', careLevels: [], physician: '', email: '', phone: '', street: '', city: '', state: '', zip: '', emergencyContacts: [{ ...BLANK_CONTACT }], conditions: [], allergies: [], insurancePlans: [], assignedTo: [], notes: '' });
   const [photo, setPhoto] = useState(null); // { file, preview }
@@ -768,6 +769,7 @@ export function AddRecipientModal({ onClose, onAdd, doctors = [], orgMembers = [
   return (
     <ModalWrap onClose={onClose} maxWidth={550} dismissable={false}>
       <ModalHeader title={org ? 'Add resident' : 'Add care recipient'} onClose={onClose} dismissable={false} />
+      {onEpicImport && <EpicButton onClick={onEpicImport} style={{ marginBottom: 20 }}>Fill in from MyChart</EpicButton>}
       <PhotoPicker photo={photo?.preview} error={photoProblem} onPick={pickPhoto} />
       <RecipientForm values={form} onChange={set} errors={errors} adding={{ doctors, orgMembers: canAssign ? orgMembers : [] }} />
       <FieldError msg={saveProblem} style={{ marginTop: 16 }} />
@@ -1683,7 +1685,7 @@ function InsuranceCardModal({ recipient, onClose }) {
 const PROFILE_SECTIONS = [['overview','Overview'],['team','Care Team'],['guidance','Guidance'],['changes','Changes'],['insurance','Insurance'],['notes','Notes'],['docs','Documents'],['digest','Digest']];
 
 // ─── Recipient detail view ──────────────────────────────────────────────────────
-function RecipientDetail({ r, onBack, onEdit, onSaveFields, onDelete, doctors, onAddDoctor, onUpdateDoctor, onDeleteDoctor, appointments, onAddAppointment, onDeleteAppointment, onUpdateAppointment, recipients, changes = [], onAddChange, onDeleteChange, resources = [], onAddResource, onUpdateResource, onDeleteResource, claims = [], onAddClaim, onUpdateClaim, onDeleteClaim, priorAuths = [], onAddPriorAuth, onUpdatePriorAuth, onDeletePriorAuth, refills = [], onAddRefill, onUpdateRefill, onDeleteRefill, orgMembers = [], orgRole = null, medications = [], onAddMedication, onUpdateMedication, onDeleteMedication }) {
+function RecipientDetail({ r, onEpicImport, onBack, onEdit, onSaveFields, onDelete, doctors, onAddDoctor, onUpdateDoctor, onDeleteDoctor, appointments, onAddAppointment, onDeleteAppointment, onUpdateAppointment, recipients, changes = [], onAddChange, onDeleteChange, resources = [], onAddResource, onUpdateResource, onDeleteResource, claims = [], onAddClaim, onUpdateClaim, onDeleteClaim, priorAuths = [], onAddPriorAuth, onUpdatePriorAuth, onDeletePriorAuth, refills = [], onAddRefill, onUpdateRefill, onDeleteRefill, orgMembers = [], orgRole = null, medications = [], onAddMedication, onUpdateMedication, onDeleteMedication }) {
   const { user, profile, org } = useAuth();
   const [tab, setTab]               = useState('overview');
   const [insuranceTab, setInsuranceTab] = useState('refills');
@@ -1894,7 +1896,12 @@ function RecipientDetail({ r, onBack, onEdit, onSaveFields, onDelete, doctors, o
             <ChevronLeft size={15} /> Back
           </button>
           {canEdit && (
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              {onEpicImport && !r.isSample && (
+                <button onClick={() => onEpicImport(r.id)} style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'rgba(255,255,255,0.85)', border: `1px solid ${col}30`, borderRadius: 10, padding: '6px 14px', fontSize: 13, fontWeight: 600, color: col, cursor: 'pointer' }}>
+                  <Download size={13} /> Import from MyChart
+                </button>
+              )}
               <button onClick={() => setShowEdit(true)} title={`Edit ${r.nickname || r.name.split(' ')[0]}'s profile: name, photo, contact details, conditions, allergies, medications and notes`} style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'rgba(255,255,255,0.85)', border: `1px solid ${col}30`, borderRadius: 10, padding: '6px 14px', fontSize: 13, fontWeight: 600, color: col, cursor: 'pointer' }}>
                 <Pencil size={13} /> Edit profile
               </button>
@@ -2560,6 +2567,7 @@ export default function Care({
   orgRole = null,
   onViewRecipient = null,
   medications = [], onAddMedication, onUpdateMedication, onDeleteMedication,
+  onEpicImport = null, // (a recipient's id or 'new'): personal accounts, when MyChart is on offer
   renderPersonal = null, // personal accounts: draws the merged Home and Care page instead of the list below
 }) {
   const [selected, setSelected] = useState(
@@ -2629,6 +2637,7 @@ export default function Care({
       <div className="care-profile">
         <RecipientDetail
           r={currentSelected}
+          onEpicImport={onEpicImport}
           onBack={() => setSelected(null)}
           onEdit={handleEdit}
           onSaveFields={handleSaveFields}
@@ -2720,7 +2729,7 @@ export default function Care({
   if (renderPersonal) {
     return (
       <>
-        {showModal && <AddRecipientModal onClose={() => setShowModal(false)} onAdd={handleAddRecipient} doctors={doctors} orgMembers={orgMembers} orgRole={orgRole} />}
+        {showModal && <AddRecipientModal onEpicImport={onEpicImport && (() => { setShowModal(false); onEpicImport('new'); })} onClose={() => setShowModal(false)} onAdd={handleAddRecipient} doctors={doctors} orgMembers={orgMembers} orgRole={orgRole} />}
         {renderPersonal({
           notices, viewMode, searchQuery, canAddRecipient,
           onViewMode: toggleViewMode,

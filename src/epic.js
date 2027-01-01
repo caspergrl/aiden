@@ -1,4 +1,8 @@
-import { isoDate, todayISO } from './localDate';
+import { doc, setDoc } from 'firebase/firestore';
+import { db } from './firebase';
+import { saveTokens } from './secureTokens';
+import { fetchEpicPatientProfile } from './epicProfile';
+
 /**
  * Epic SMART on FHIR OAuth (PKCE, public client — no client secret).
  * Uses Epic's sandbox by default; swap the base URL for a specific org's endpoint in production.
@@ -9,31 +13,31 @@ const EPIC_AUTH_URL  = `${EPIC_BASE}/oauth2/authorize`;
 const EPIC_TOKEN_URL = `${EPIC_BASE}/oauth2/token`;
 export const EPIC_FHIR_R4 = `${EPIC_BASE}/api/FHIR/R4`;
 
+// Only what EpicImport.jsx offers to save. No offline_access: staying signed in
+// would stop Epic from sending Aiden to health systems automatically, so people
+// sign in again to refresh. Appointment isn't on Epic's automatic list either
+// and has to go before Aiden is marked ready for production there.
+// Epic refuses the whole request if 'launch/patient' is asked for.
 const EPIC_SCOPES = [
   'openid',
   'fhirUser',
-  'offline_access',
   'patient/Patient.read',
-  'patient/Appointment.read',
   'patient/MedicationRequest.read',
-  'patient/Condition.read',
   'patient/AllergyIntolerance.read',
-  'patient/Observation.read',
+  'patient/Condition.read',
+  'patient/Coverage.read',
+  'patient/Appointment.read',
 ].join(' ');
 
 export function epicClientId() {
   return import.meta.env.VITE_EPIC_CLIENT_ID || '';
 }
 
-export function epicRedirectUri() {
+function epicRedirectUri() {
   return window.location.origin + '/account';
 }
 
-export function epicAccountKey(patientId) {
-  return patientId
-    ? 'epic_' + patientId.replace(/[^a-zA-Z0-9]/g, '_')
-    : 'epic_anon_' + Date.now();
-}
+const epicAccountKey = patientId => 'epic_' + patientId.replace(/[^a-zA-Z0-9]/g, '_');
 
 function pkceGenerateVerifier() {
   const arr = new Uint8Array(32);
@@ -48,11 +52,14 @@ async function pkceChallenge(verifier) {
     .replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
 }
 
-export async function startEpicOAuth(uid) {
+/** `forWho` comes back from finishEpicSignIn: a care recipient's id, 'new' or ''. */
+export async function startEpicOAuth(uid, forWho = '') {
+  if (!epicClientId()) throw new Error('Epic client ID not configured');
   const verifier  = pkceGenerateVerifier();
   const challenge = await pkceChallenge(verifier);
   sessionStorage.setItem('epic_verifier', verifier);
   sessionStorage.setItem('epic_uid', uid);
+  sessionStorage.setItem('epic_for', forWho || '');
   // Build the query string manually so forward slashes in scope values are not percent-encoded
   const params = new URLSearchParams({
     client_id:             epicClientId(),
@@ -67,7 +74,7 @@ export async function startEpicOAuth(uid) {
   window.location.href = `${EPIC_AUTH_URL}?${params}&scope=${scopeParam}`;
 }
 
-export async function exchangeEpicCode(code, uid) {
+async function exchangeEpicCode(code, uid) {
   const startedBy = sessionStorage.getItem('epic_uid');
   sessionStorage.removeItem('epic_uid');
   const verifier = sessionStorage.getItem('epic_verifier') || '';
@@ -88,47 +95,28 @@ export async function exchangeEpicCode(code, uid) {
   return resp.json();
 }
 
-export async function refreshEpicToken(refreshToken) {
-  const resp = await fetch(EPIC_TOKEN_URL, {
-    method:  'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type:    'refresh_token',
-      refresh_token: refreshToken,
-      client_id:     epicClientId(),
-    }),
-  });
-  return resp.json();
-}
-
-export async function fetchEpicAppointments(accessToken, patientId) {
-  const today = todayISO();
-  const url   = `${EPIC_FHIR_R4}/Appointment?patient=${patientId}&date=ge${today}&_count=100`;
-  const resp  = await fetch(url, {
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      Accept:        'application/fhir+json',
-    },
-  });
-  if (!resp.ok) throw new Error(`Epic FHIR error ${resp.status}`);
-  const bundle = await resp.json();
-  return (bundle.entry || []).map(e => e.resource).filter(r => r?.resourceType === 'Appointment');
-}
-
-export function epicAppointmentToAiden(resource) {
-  const start       = resource.start ? new Date(resource.start) : null;
-  const practitioner = (resource.participant || []).find(p =>
-    p.actor?.reference?.startsWith('Practitioner')
-  );
-  const title = resource.description
-    || (practitioner?.actor?.display ? `With ${practitioner.actor.display}` : 'Epic Appointment');
-  return {
-    title,
-    date:        start ? isoDate(start) : '',
-    time:        start ? start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '',
-    notes:       '',
-    recipientId: '',
-    source:      'epic_fhir',
-    epicId:      resource.id || '',
-  };
+/**
+ * Finishes signing in after MyChart sends the person back, and remembers the
+ * connection. Returns what to open next: { key, forWho } or { error, forWho }.
+ */
+export async function finishEpicSignIn(code, uid) {
+  const forWho = sessionStorage.getItem('epic_for') || '';
+  sessionStorage.removeItem('epic_for');
+  try {
+    if (!code) throw new Error('No code returned'); // they chose not to share, or backed out
+    const tokens = await exchangeEpicCode(code, uid);
+    if (!tokens.access_token || !tokens.patient) throw new Error(tokens.error || 'No patient returned');
+    const key = epicAccountKey(tokens.patient);
+    await saveTokens(uid, key, { accessToken: tokens.access_token, expiresAt: Date.now() + (tokens.expires_in || 3600) * 1000, patientId: tokens.patient });
+    const profile = await fetchEpicPatientProfile(EPIC_FHIR_R4, tokens.access_token, tokens.patient);
+    // Only metadata here, never tokens. Merging keeps who the record is linked to.
+    await setDoc(doc(db, 'users', uid, 'connections', 'status'), { epicAccounts: { [key]: {
+      connectedAt: Date.now(), patientId: tokens.patient,
+      ...Object.fromEntries(Object.entries(profile).filter(([, v]) => v)),
+    } } }, { merge: true });
+    return { key, forWho };
+  } catch (e) {
+    console.error('Epic sign-in:', e?.message);
+    return { error: true, forWho };
+  }
 }

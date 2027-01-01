@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   collection, doc, getDocs, getDoc, addDoc, updateDoc,
@@ -10,6 +10,7 @@ import Home        from './dashboard/Home';
 import Care        from './dashboard/Care';
 import FamilyCare        from './dashboard/FamilyCare';
 import HelpCard          from '../HelpCard';
+import EpicImport, { useEpicAccounts } from '../EpicImport';
 import { spaceCol, spaceDoc, authorMark, isPersonal } from '../space';
 import CalendarView from './dashboard/CalendarView';
 import StaffChats from './dashboard/StaffChats';
@@ -109,6 +110,25 @@ function AccountDashboard() {
   const [medications,  setMedications]  = useState([]); // one doc per medication (same model as the mobile app)
   const [orgMembers,   setOrgMembers]   = useState([]);
 
+  // ── MyChart import: personal accounts only ──────────────────────────────────
+  const personal = !org && !!profile && !profile.orgId;
+  const [epicStart, setEpicStart] = useState(null); // what the import was opened for
+  const [epicChanges, setEpicChanges] = useState(0);
+  const epicSaved = useRef(null);
+  const { accounts: epicAccounts, offered: epicOffered } = useEpicAccounts(user.uid, personal, epicChanges);
+  useEffect(() => {
+    if (!location.state?.epic) return;
+    setEpicStart(location.state.epic); // back from signing in to MyChart
+    navigate(location.pathname + location.search, { replace: true, state: null });
+  }, [location.state]); // eslint-disable-line react-hooks/exhaustive-deps
+  async function closeEpic() {
+    setEpicStart(null);
+    setEpicChanges(n => n + 1);
+    const saved = epicSaved.current;
+    epicSaved.current = null;
+    if (saved) { await saved.loaded; navigate(`/care?r=${saved.id}`); }
+  }
+
   // ── Load from Firestore on login or org change ───────────────────────────────
   useEffect(() => {
     if (!user) return;
@@ -164,9 +184,9 @@ function AccountDashboard() {
     });
   }
 
-  async function loadData(uid) {
+  async function loadData(uid, { quiet = false } = {}) {
     const mine = r => !!org || isPersonal(r);
-    setDataLoading(true);
+    if (!quiet) setDataLoading(true);
     try {
       const [userSnap, checkRecSnap, checkLogSnap] = await Promise.all([
         getDoc(doc(db, 'users', uid)),
@@ -784,6 +804,7 @@ function AccountDashboard() {
             )}
             recipients={recipientsView}
             initialRecipientId={initialRecipientId}
+            onEpicImport={epicOffered ? forWho => setEpicStart({ forWho }) : null}
             canAddRecipient={canAddRecipient}
             orgMembers={orgMembers}
             orgRole={orgRole}
@@ -890,7 +911,14 @@ function AccountDashboard() {
           />
         );
       case 'settings':
-        return <SettingsPage />;
+        return (
+          <SettingsPage epic={{
+            offered: epicOffered, uid: user.uid, accounts: epicAccounts, recipients: recipientsView,
+            onImport: key => setEpicStart({ key, forWho: '' }),
+            onConnect: () => setEpicStart({ connect: true, forWho: '' }),
+            onDisconnected: () => { setEpicChanges(n => n + 1); loadData(user.uid, { quiet: true }); },
+          }} />
+        );
       default:
         return null;
     }
@@ -899,6 +927,10 @@ function AccountDashboard() {
   return (
     <DashboardLayout active={active} fullWidth={active === 'chat'}>
       {renderContent()}
+      {epicStart && personal && (
+        <EpicImport uid={user.uid} start={epicStart} recipients={recipientsView} medications={allMedications} doctors={doctors} appointments={appointments}
+          canAdd={canAddRecipient} onClose={closeEpic} onSaved={id => { epicSaved.current = { id, loaded: loadData(user.uid, { quiet: true }) }; }} />
+      )}
       {saveError && (
         <div style={{
           position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)',

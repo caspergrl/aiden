@@ -1,12 +1,10 @@
-import { SHOW_EPIC } from '../../epicProfile';
 import { useState, useEffect } from 'react';
-import { doc, getDoc, setDoc, getDocs, collection, query, where, writeBatch } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteField, FieldPath } from 'firebase/firestore';
 import { Calendar, Activity, RefreshCw, Unlink, RotateCcw, Eye, Type, Zap, Info } from 'lucide-react';
 import { db } from '../../firebase';
 import { useAuth } from '../../App';
-import { gcalClientId, gcalTokenKey, startGoogleCalendarOAuth, refreshGCalToken, fetchGCalEvents } from '../../gcal';
-import { epicClientId, epicAccountKey, startEpicOAuth, refreshEpicToken, fetchEpicAppointments, epicAppointmentToAiden, EPIC_FHIR_R4 } from '../../epic';
-import { fetchEpicPatientProfile, epicInitials } from '../../epicProfile';
+import { gcalClientId, startGoogleCalendarOAuth, refreshGCalToken, fetchGCalEvents } from '../../gcal';
+import { EpicAccounts } from '../../EpicImport';
 import { saveTokens, loadTokens, clearTokens } from '../../secureTokens';
 import { useAccessibility, DEFAULT_SETTINGS } from '../../contexts/AccessibilityContext';
 import { C, serif, sans, card } from '../../theme';
@@ -41,7 +39,7 @@ function TabBar({ active, onChange }) {
 
 // ── Integrations tab ───────────────────────────────────────────────────────────
 
-function IntegrationsTab() {
+function IntegrationsTab({ epic }) {
   const { user } = useAuth();
 
   const [connStatus,     setConnStatus]     = useState({});
@@ -49,9 +47,6 @@ function IntegrationsTab() {
   const [gcalError,      setGcalError]      = useState('');
   const [gcalSyncing,    setGcalSyncing]    = useState({});
   const [gcalExchanging, setGcalExchanging] = useState(false);
-  const [epicError,      setEpicError]      = useState('');
-  const [epicSyncing,    setEpicSyncing]    = useState({});
-  const [epicExchanging, setEpicExchanging] = useState(false);
 
   // Load connection metadata from Firestore
   useEffect(() => {
@@ -61,8 +56,7 @@ function IntegrationsTab() {
     });
   }, [user]);
 
-  // Handle OAuth callback — Google/Epic redirect back to /account, which then navigates to /settings
-  // The URL may carry ?connected=gcal or ?connected=epic after exchange
+  // Handle OAuth callback — Google redirects back to /account, which then navigates to /settings?connected=gcal
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get('connected')) {
@@ -80,10 +74,6 @@ function IntegrationsTab() {
     .map(([key, meta]) => ({ key, ...meta }))
     .sort((a, b) => (a.connectedAt || 0) - (b.connectedAt || 0));
 
-  const epicAccounts = Object.entries(connStatus.epicAccounts || {})
-    .map(([key, meta]) => ({ key, ...meta }))
-    .sort((a, b) => (a.connectedAt || 0) - (b.connectedAt || 0));
-
   async function handleConnectGoogleCalendar() {
     if (!gcalClientId()) {
       setGcalError('Google Calendar client ID not configured — add VITE_GOOGLE_CALENDAR_CLIENT_ID to .env');
@@ -97,9 +87,8 @@ function IntegrationsTab() {
     setConnLoading(true);
     try {
       await clearTokens(user.uid, key);
-      const updated = { ...(connStatus.googleCalendars || {}) };
-      delete updated[key];
-      await setDoc(doc(db, 'users', user.uid, 'connections', 'status'), { googleCalendars: updated }, { merge: true });
+      // Merging a shorter list would leave this one in place, so remove it by name
+      await updateDoc(doc(db, 'users', user.uid, 'connections', 'status'), new FieldPath('googleCalendars', key), deleteField());
       setConnStatus(p => {
         const cals = { ...(p.googleCalendars || {}) };
         delete cals[key];
@@ -128,72 +117,6 @@ function IntegrationsTab() {
       setConnStatus(p => ({ ...p, googleCalendars: { ...(p.googleCalendars || {}), [key]: meta } }));
     } catch (e) { setGcalError(e.message || 'Sync failed — try reconnecting.'); }
     setGcalSyncing(p => ({ ...p, [key]: false }));
-  }
-
-  async function handleConnectEpic() {
-    if (!epicClientId()) {
-      setEpicError('Epic client ID not configured — add VITE_EPIC_CLIENT_ID to .env');
-      return;
-    }
-    setEpicError('');
-    await startEpicOAuth(user.uid);
-  }
-
-  async function handleDisconnectEpic(key) {
-    setConnLoading(true);
-    try {
-      await clearTokens(user.uid, key);
-      const snap  = await getDocs(query(collection(db, 'users', user.uid, 'appointments'), where('epicKey', '==', key)));
-      const batch = writeBatch(db);
-      snap.docs.forEach(d => batch.delete(d.ref));
-      await batch.commit();
-      const updated = { ...(connStatus.epicAccounts || {}) };
-      delete updated[key];
-      await setDoc(doc(db, 'users', user.uid, 'connections', 'status'), { epicAccounts: updated }, { merge: true });
-      setConnStatus(p => {
-        const accs = { ...(p.epicAccounts || {}) };
-        delete accs[key];
-        return { ...p, epicAccounts: accs };
-      });
-    } catch { setEpicError('Could not disconnect Epic — try again.'); }
-    setConnLoading(false);
-  }
-
-  async function handleSyncEpic(key, patientId) {
-    setEpicSyncing(p => ({ ...p, [key]: true })); setEpicError('');
-    try {
-      const stored = await loadTokens(user.uid, key);
-      if (!stored?.accessToken) throw new Error('Not connected — please reconnect Epic.');
-      let { accessToken, refreshToken, expiresAt } = stored;
-      if (Date.now() > (expiresAt || 0) - 60_000) {
-        const refreshed = await refreshEpicToken(refreshToken);
-        if (!refreshed.access_token) throw new Error('Session expired — please reconnect Epic.');
-        accessToken = refreshed.access_token;
-        expiresAt   = Date.now() + (refreshed.expires_in || 3600) * 1000;
-        await saveTokens(user.uid, key, { accessToken, refreshToken, expiresAt, patientId });
-      }
-      const resources = await fetchEpicAppointments(accessToken, patientId);
-      const aidenAppts = resources
-        .filter(r => ['booked', 'arrived', 'fulfilled'].includes(r.status))
-        .map(r => ({ ...epicAppointmentToAiden(r), epicKey: key }));
-      const existingSnap = await getDocs(query(collection(db, 'users', user.uid, 'appointments'), where('epicKey', '==', key)));
-      const batch = writeBatch(db);
-      existingSnap.docs.forEach(d => batch.delete(d.ref));
-      aidenAppts.forEach(appt => batch.set(doc(collection(db, 'users', user.uid, 'appointments')), appt));
-      await batch.commit();
-      const prev = connStatus.epicAccounts?.[key] || {};
-      // Refresh the patient's name/photo on each sync (also backfills older connections)
-      const profile = await fetchEpicPatientProfile(EPIC_FHIR_R4, accessToken, patientId);
-      const meta = {
-        ...prev,
-        connectedAt: prev.connectedAt || Date.now(), lastSync: Date.now(), appointmentCount: aidenAppts.length, patientId,
-        patientName:  profile.patientName  || prev.patientName  || '',
-        patientPhoto: profile.patientPhoto || prev.patientPhoto || '',
-      };
-      await setDoc(doc(db, 'users', user.uid, 'connections', 'status'), { epicAccounts: { [key]: meta } }, { merge: true });
-      setConnStatus(p => ({ ...p, epicAccounts: { ...(p.epicAccounts || {}), [key]: meta } }));
-    } catch (e) { setEpicError(e.message || 'Epic sync failed — try reconnecting.'); }
-    setEpicSyncing(p => ({ ...p, [key]: false }));
   }
 
   const cardStyle = { ...card, marginBottom: 16 };
@@ -256,63 +179,15 @@ function IntegrationsTab() {
       </div>
 
       {/* Epic Health Records */}
-      {(SHOW_EPIC || epicAccounts.length > 0) && <div style={cardStyle}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
-          <Activity size={17} color={C.primary} />
-          <h2 style={{ fontSize: 15, fontWeight: 800, color: C.text, margin: 0 }}>Epic Health Records</h2>
-          {epicAccounts.length > 0 && (
-            <span style={{ marginLeft: 'auto', background: '#f0f7f4', color: '#3a6e58', border: '1px solid #8ab5a040', borderRadius: 20, padding: '3px 10px', fontSize: 11, fontWeight: 800 }}>
-              {epicAccounts.length === 1 ? 'Connected' : `${epicAccounts.length} accounts`}
-            </span>
-          )}
+      {epic?.offered && (
+        <div style={cardStyle}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+            <Activity size={17} color={C.primary} />
+            <h2 style={{ fontSize: 15, fontWeight: 800, color: C.text, margin: 0 }}>MyChart</h2>
+          </div>
+          <EpicAccounts {...epic} />
         </div>
-        <p style={{ fontSize: 13, color: C.muted, marginBottom: 14, lineHeight: 1.65 }}>
-          Pull upcoming appointments from your Epic MyChart accounts into Aiden. Nothing is written back.
-        </p>
-
-        {epicExchanging && (
-          <div style={{ background: '#f0f7f4', borderRadius: 10, padding: '12px 14px', marginBottom: 12, fontSize: 13, color: '#3a6e58' }}>
-            Connecting your Epic account…
-          </div>
-        )}
-        {epicError && <p style={{ fontSize: 13, color: C.coral, marginBottom: 12 }}>{epicError}</p>}
-
-        {epicAccounts.map(({ key, patientId, lastSync, appointmentCount, patientName, patientPhoto }) => (
-          <div key={key} style={{ background: C.bgWarm, borderRadius: 12, padding: '12px 14px', marginBottom: 10, border: `1px solid ${C.border}` }}>
-            <div style={{ marginBottom: 10, display: 'flex', alignItems: 'center', gap: 12 }}>
-              {patientPhoto
-                ? <img src={patientPhoto} alt="" style={{ width: 36, height: 36, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />
-                : <div aria-hidden="true" style={{ width: 36, height: 36, borderRadius: '50%', background: '#f3e3e3', color: '#c06060', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 800, flexShrink: 0 }}>
-                    {patientName ? epicInitials(patientName) : <Activity size={16} />}
-                  </div>}
-              <div style={{ minWidth: 0 }}>
-              <p style={{ fontSize: 14, fontWeight: 700, color: C.text, margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{patientName || 'Epic MyChart'}</p>
-              {patientName && <p style={{ fontSize: 12, color: C.muted, margin: '1px 0 0' }}>Epic MyChart</p>}
-              <p style={{ fontSize: 12, color: C.mutedLight, margin: '2px 0 0' }}>
-                {lastSync
-                  ? <>Synced {new Date(lastSync).toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}{appointmentCount != null && ` · ${appointmentCount} appointments`}</>
-                  : 'Connected — click Sync to import appointments'}
-              </p>
-              </div>
-            </div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button onClick={() => handleSyncEpic(key, patientId)} disabled={!!epicSyncing[key]}
-                style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, background: '#fff', border: `1px solid ${C.border}`, borderRadius: 9, padding: '9px 0', fontSize: 13, fontWeight: 600, color: C.text, cursor: 'pointer', opacity: epicSyncing[key] ? 0.6 : 1 }}>
-                <RefreshCw size={13} /> {epicSyncing[key] ? 'Syncing…' : 'Sync now'}
-              </button>
-              <button onClick={() => handleDisconnectEpic(key)} disabled={connLoading}
-                style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'none', border: `1px solid ${C.border}`, borderRadius: 9, padding: '9px 14px', fontSize: 13, color: C.muted, cursor: 'pointer' }}>
-                <Unlink size={13} /> Disconnect
-              </button>
-            </div>
-          </div>
-        ))}
-
-        {SHOW_EPIC && <button onClick={handleConnectEpic}
-          style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, background: '#fff', color: '#444', border: `1px solid ${C.border}`, borderRadius: 10, padding: '11px 0', fontSize: 13, fontWeight: 700, cursor: 'pointer', marginTop: epicAccounts.length ? 4 : 0 }}>
-          <Activity size={15} color="#c06060" /> {epicAccounts.length ? 'Add another Epic account' : 'Connect with Epic MyChart'}
-        </button>}
-      </div>}
+      )}
     </div>
   );
 }
@@ -509,7 +384,7 @@ function AccessibilityTab() {
 
 // ── Main page ──────────────────────────────────────────────────────────────────
 
-export default function Settings() {
+export default function Settings({ epic }) {
   const [activeTab, setActiveTab] = useState('integrations');
 
   return (
@@ -520,7 +395,7 @@ export default function Settings() {
 
       <TabBar active={activeTab} onChange={setActiveTab} />
 
-      {activeTab === 'integrations' && <IntegrationsTab />}
+      {activeTab === 'integrations' && <IntegrationsTab epic={epic} />}
       {activeTab === 'accessibility' && <AccessibilityTab />}
     </div>
   );
