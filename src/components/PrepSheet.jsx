@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ChevronLeft, Printer, Plus, Trash2, Check } from 'lucide-react';
 import { C, serif, sans } from '../theme';
 import { memberAppliesTo } from '../careTeam';
+import PrintCopy from './PrintCopy';
 
 function fmtDate(ds) {
   if (!ds) return '';
@@ -50,29 +51,8 @@ export default function PrepSheet({ appt, recipient, changes = [], doctors = [],
     typeof m === 'string' ? { name: m, dosage: '', frequency: '', instructions: '' } : m
   );
 
-  return (
-    <>
-      {/* Print styles — hides everything except #prep-sheet-content */}
-      <style>{`
-        @media print {
-          body > * { display: none !important; }
-          #prep-sheet-print-root { display: block !important; }
-          #prep-sheet-print-root * { display: revert !important; }
-        }
-      `}</style>
-
-      {/* Screen header (hidden when printing) */}
-      <div className="no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 24px', borderBottom: `1px solid ${C.border}` }}>
-        <button onClick={onBack} style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'none', border: 'none', cursor: 'pointer', fontSize: 14, fontWeight: 600, color: C.muted, fontFamily: sans, padding: 0 }}>
-          <ChevronLeft size={16} /> Back
-        </button>
-        <button onClick={handlePrint} style={{ display: 'flex', alignItems: 'center', gap: 7, background: C.roseDark, border: 'none', borderRadius: 10, padding: '9px 18px', fontSize: 13, fontWeight: 700, color: '#fff', fontFamily: sans, cursor: 'pointer' }}>
-          <Printer size={14} /> Print / Save PDF
-        </button>
-      </div>
-
-      {/* Prep sheet content */}
-      <div id="prep-sheet-print-root" style={{ padding: '24px', overflowY: 'auto', maxHeight: 'calc(90vh - 120px)' }}>
+  const sheet = printing => (
+      <div style={printing ? undefined : { padding: '24px', overflowY: 'auto', maxHeight: 'calc(90vh - 120px)' }}>
 
         {/* Title */}
         <p style={{ fontSize: 11, fontWeight: 700, color: C.roseDark, letterSpacing: 1, textTransform: 'uppercase', fontFamily: sans, marginBottom: 4 }}>Appointment Prep Sheet</p>
@@ -150,7 +130,7 @@ export default function PrepSheet({ appt, recipient, changes = [], doctors = [],
                 <div key={i} style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
                   <div style={{ width: 6, height: 6, borderRadius: '50%', background: C.roseDark, marginTop: 6, flexShrink: 0 }} />
                   <div style={{ flex: 1 }}>
-                    <p style={{ fontSize: 13, color: C.text, fontFamily: sans, lineHeight: 1.5 }}>{c.note || c.description || c.text}</p>
+                    <p style={{ fontSize: 13, color: C.text, fontFamily: sans, lineHeight: 1.5 }}>{[c.title, c.details].filter(Boolean).join(': ') || c.note || c.description || c.text}</p>
                     {c.date && <p style={{ fontSize: 11, color: C.mutedLight, fontFamily: sans, marginTop: 2 }}>{fmtShortDate(c.date)}</p>}
                   </div>
                 </div>
@@ -185,35 +165,55 @@ export default function PrepSheet({ appt, recipient, changes = [], doctors = [],
           {questions.map((q, i) => (
             <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <div style={{ width: 16, height: 16, borderRadius: 4, border: `1.5px solid ${C.border}`, flexShrink: 0 }} />
+              {printing ? (
+                <p style={{ flex: 1, minHeight: 28, borderBottom: `1px solid ${C.border}`, padding: '6px 2px', fontSize: 13, fontFamily: sans, color: C.text, overflowWrap: 'anywhere' }}>{q}</p>
+              ) : (
               <input
                 value={q}
                 onChange={e => setQ(i, e.target.value)}
                 placeholder={`Question ${i + 1}…`}
                 style={{ flex: 1, border: 'none', borderBottom: `1px solid ${C.border}`, padding: '6px 2px', fontSize: 13, fontFamily: sans, color: C.text, background: 'transparent', outline: 'none' }}
               />
-              {questions.length > 1 && (
+              )}
+              {!printing && questions.length > 1 && (
                 <button onClick={() => removeQuestion(i)} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 2 }}>
                   <Trash2 size={13} color={C.border} />
                 </button>
               )}
             </div>
           ))}
-          <button onClick={addQuestion} style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'none', border: 'none', cursor: 'pointer', fontSize: 13, color: C.muted, fontFamily: sans, padding: '4px 0', marginTop: 2 }}>
+          {!printing && <button onClick={addQuestion} style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'none', border: 'none', cursor: 'pointer', fontSize: 13, color: C.muted, fontFamily: sans, padding: '4px 0', marginTop: 2 }}>
             <Plus size={13} /> Add question
-          </button>
+          </button>}
         </div>
 
         <div style={DIVIDER} />
 
         {/* Notes during visit */}
         <p style={SH}>Notes from visit</p>
-        <div style={{ border: `1px solid ${C.border}`, borderRadius: 10, padding: '12px 14px', minHeight: 80, background: '#faf8f6' }}>
-          <p style={{ fontSize: 12, color: C.mutedLight, fontFamily: sans, fontStyle: 'italic' }}>Space to write during your appointment…</p>
+        <div style={{ border: `1px solid ${C.border}`, borderRadius: 10, padding: '12px 14px', minHeight: printing ? 160 : 80, background: '#faf8f6' }}>
+          <p style={{ fontSize: 12, color: C.mutedLight, fontFamily: sans, fontStyle: 'italic' }}>{printing ? '' : 'Space to write during your appointment…'}</p>
         </div>
 
         {/* Footer */}
-        <p style={{ fontSize: 11, color: C.border, fontFamily: sans, textAlign: 'center', marginTop: 24 }}>Generated by Aiden · {new Date().toLocaleDateString()}</p>
+        <p style={{ fontSize: 11, color: C.muted, fontFamily: sans, textAlign: 'center', marginTop: 24 }}>Generated by Aiden · {new Date().toLocaleDateString()}</p>
       </div>
+  );
+
+  return (
+    <>
+      {/* Screen header */}
+      <div className="no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 24px', borderBottom: `1px solid ${C.border}` }}>
+        <button onClick={onBack} style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'none', border: 'none', cursor: 'pointer', fontSize: 14, fontWeight: 600, color: C.muted, fontFamily: sans, padding: 0 }}>
+          <ChevronLeft size={16} /> Back
+        </button>
+        <button onClick={handlePrint} style={{ display: 'flex', alignItems: 'center', gap: 7, background: C.roseDark, border: 'none', borderRadius: 10, padding: '9px 18px', fontSize: 13, fontWeight: 700, color: '#fff', fontFamily: sans, cursor: 'pointer' }}>
+          <Printer size={14} /> Print / Save PDF
+        </button>
+      </div>
+
+      {sheet(false)}
+      <PrintCopy>{sheet(true)}</PrintCopy>
     </>
   );
 }

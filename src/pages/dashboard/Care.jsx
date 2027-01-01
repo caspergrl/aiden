@@ -9,6 +9,7 @@ import { CareLevelFilter, CareLevelTags } from '../../components/CareLevels';
 import { CARE_LEVELS, hasCareLevel } from '../../careLevels';
 import NoResidents from '../../components/NoResidents';
 import AddedBy from '../../components/AddedBy';
+import PrintCopy from '../../components/PrintCopy';
 import { Dialog } from '@base-ui-components/react/dialog';
 import { Popover } from '@base-ui-components/react/popover';
 import { Tabs } from '@base-ui-components/react/tabs';
@@ -1350,36 +1351,50 @@ function CareTimelineModal({ changes, recipient, onClose }) {
   const name   = recipient.nickname || recipient.name;
   const printedOn = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 
-  function handlePrint(saveAsPdf) {
-    const style = document.createElement('style');
-    style.id = '__timeline-print__';
-    style.textContent = `
-      @media print {
-        body > *:not(#aiden-timeline-root) { display: none !important; }
-        #aiden-timeline-root { position: fixed; inset: 0; background: #fff; overflow: visible; padding: 40px 56px; }
-        #aiden-timeline-actions { display: none !important; }
-        #aiden-timeline-overlay { background: none !important; align-items: flex-start !important; }
-        #aiden-timeline-sheet { box-shadow: none !important; border-radius: 0 !important; max-height: none !important; overflow: visible !important; width: 100% !important; max-width: 760px !important; margin: 0 auto; }
-        @page { margin: 0.75in; size: letter portrait; }
-      }`;
-    document.head.appendChild(style);
-    window.print();
-    setTimeout(() => document.getElementById('__timeline-print__')?.remove(), 500);
-  }
+  const heading = (
+    <div>
+      <p style={{ fontSize: 12, fontWeight: 500, color: C.muted, marginBottom: 4 }}>Care timeline</p>
+      <h2 style={{ fontFamily: serif, fontSize: 22, color: C.text, marginBottom: 2 }}>{name}</h2>
+      <p style={{ fontSize: 13, color: C.muted }}>{sorted.length} entr{sorted.length === 1 ? 'y' : 'ies'} · Prepared {printedOn}</p>
+    </div>
+  );
+  const entries = (
+    <>
+      <p style={{ fontSize: 11, color: C.mutedLight, marginBottom: 24, lineHeight: 1.5 }}>
+        For informational purposes only · Share with your healthcare team
+      </p>
+      {sorted.map((c, i) => {
+        const meta = TYPE_META[c.type] || TYPE_META.other;
+        return (
+          <div key={c.id} style={{ display: 'flex', gap: 0, breakInside: 'avoid' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: 44, flexShrink: 0 }}>
+              <div style={{ width: 36, height: 36, borderRadius: '50%', background: meta.color + '22', border: `2px solid ${meta.color}40`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><span style={{ fontSize: 12, fontWeight: 800, color: meta.color }}>{meta.label[0]}</span></div>
+              {i < sorted.length - 1 && <div style={{ width: 2, background: C.border, flex: 1, minHeight: 20, margin: '4px 0' }} />}
+            </div>
+            <div style={{ flex: 1, paddingLeft: 16, paddingBottom: i < sorted.length - 1 ? 28 : 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+                <span style={{ fontSize: 11, fontWeight: 700, color: meta.color, background: meta.color + '18', borderRadius: 20, padding: '2px 10px' }}>{meta.label}</span>
+                <span style={{ fontSize: 12, color: C.mutedLight }}>{fmtLongDate(c.date)}</span>
+              </div>
+              <p style={{ fontSize: 14, fontWeight: 600, color: C.text, marginBottom: c.details ? 5 : 0 }}>{c.title || 'Untitled'}</p>
+              {c.details && <p style={{ fontSize: 13, color: C.muted, lineHeight: 1.65 }}>{c.details}</p>}
+            </div>
+          </div>
+        );
+      })}
+    </>
+  );
 
   return (
-    <div id="aiden-timeline-root" style={{ position: 'fixed', inset: 0, zIndex: 1200 }}>
-      <div id="aiden-timeline-overlay" onClick={onClose} style={{ position: 'absolute', inset: 0, background: 'rgba(44,32,24,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px 16px' }}>
-        <div id="aiden-timeline-sheet" onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 20, width: '100%', maxWidth: 680, maxHeight: 'min(85vh, 820px)', display: 'flex', flexDirection: 'column', boxShadow: '0 24px 64px rgba(44,32,24,0.18)', overflow: 'hidden' }}>
+    <div style={{ position: 'fixed', inset: 0, zIndex: 1200 }}>
+      <PrintCopy>{heading}<div style={{ marginTop: 20 }}>{entries}</div></PrintCopy>
+      <div onClick={onClose} style={{ position: 'absolute', inset: 0, background: 'rgba(44,32,24,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px 16px' }}>
+        <div onClick={e => e.stopPropagation()} style={{ background: '#fff', borderRadius: 20, width: '100%', maxWidth: 680, maxHeight: 'min(85vh, 820px)', display: 'flex', flexDirection: 'column', boxShadow: '0 24px 64px rgba(44,32,24,0.18)', overflow: 'hidden' }}>
 
           {/* Header */}
           <div style={{ padding: '24px 32px 20px', flexShrink: 0 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16 }}>
-              <div>
-                <p style={{ fontSize: 12, fontWeight: 500, color: C.muted, marginBottom: 4 }}>Care timeline</p>
-                <h2 style={{ fontFamily: serif, fontSize: 22, color: C.text, marginBottom: 2 }}>{name}</h2>
-                <p style={{ fontSize: 13, color: C.muted }}>{sorted.length} entr{sorted.length === 1 ? 'y' : 'ies'} · Prepared {printedOn}</p>
-              </div>
+              {heading}
               <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: C.mutedLight, padding: 4, flexShrink: 0 }}>
                 <X size={20} />
               </button>
@@ -1388,39 +1403,18 @@ function CareTimelineModal({ changes, recipient, onClose }) {
 
           {/* Scrollable timeline */}
           <div style={{ flex: 1, overflowY: 'auto', padding: '28px 32px' }}>
-            <p style={{ fontSize: 11, color: C.mutedLight, marginBottom: 24, lineHeight: 1.5 }}>
-              For informational purposes only · Share with your healthcare team
-            </p>
-            {sorted.map((c, i) => {
-              const meta = TYPE_META[c.type] || TYPE_META.other;
-              return (
-                <div key={c.id} style={{ display: 'flex', gap: 0 }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: 44, flexShrink: 0 }}>
-                    <div style={{ width: 36, height: 36, borderRadius: '50%', background: meta.color + '22', border: `2px solid ${meta.color}40`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><span style={{ fontSize: 12, fontWeight: 800, color: meta.color }}>{meta.label[0]}</span></div>
-                    {i < sorted.length - 1 && <div style={{ width: 2, background: C.border, flex: 1, minHeight: 20, margin: '4px 0' }} />}
-                  </div>
-                  <div style={{ flex: 1, paddingLeft: 16, paddingBottom: i < sorted.length - 1 ? 28 : 0 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
-                      <span style={{ fontSize: 11, fontWeight: 700, color: meta.color, background: meta.color + '18', borderRadius: 20, padding: '2px 10px' }}>{meta.label}</span>
-                      <span style={{ fontSize: 12, color: C.mutedLight }}>{fmtLongDate(c.date)}</span>
-                    </div>
-                    <p style={{ fontSize: 14, fontWeight: 600, color: C.text, marginBottom: c.details ? 5 : 0 }}>{c.title || 'Untitled'}</p>
-                    {c.details && <p style={{ fontSize: 13, color: C.muted, lineHeight: 1.65 }}>{c.details}</p>}
-                  </div>
-                </div>
-              );
-            })}
+            {entries}
           </div>
 
           {/* Actions */}
-          <div id="aiden-timeline-actions" style={{ padding: '16px 32px 24px', display: 'flex', gap: 10, justifyContent: 'flex-end', flexShrink: 0 }}>
+          <div style={{ padding: '16px 32px 24px', display: 'flex', gap: 10, justifyContent: 'flex-end', flexShrink: 0 }}>
             <button onClick={onClose} style={{ background: C.bgWarm, border: 'none', borderRadius: 12, padding: '10px 20px', fontSize: 14, color: C.muted, cursor: 'pointer', fontWeight: 500 }}>
               Close
             </button>
-            <button onClick={() => handlePrint(false)} style={{ display: 'flex', alignItems: 'center', gap: 7, background: C.bgWarm, border: 'none', borderRadius: 12, padding: '10px 20px', fontSize: 14, color: C.text, cursor: 'pointer', fontWeight: 600 }}>
+            <button onClick={() => window.print()} style={{ display: 'flex', alignItems: 'center', gap: 7, background: C.bgWarm, border: 'none', borderRadius: 12, padding: '10px 20px', fontSize: 14, color: C.text, cursor: 'pointer', fontWeight: 600 }}>
               Print
             </button>
-            <button onClick={() => handlePrint(true)} style={{ display: 'flex', alignItems: 'center', gap: 7, background: C.roseDark, border: 'none', borderRadius: 12, padding: '10px 20px', fontSize: 14, color: '#fff', cursor: 'pointer', fontWeight: 700 }}>
+            <button onClick={() => window.print()} style={{ display: 'flex', alignItems: 'center', gap: 7, background: C.roseDark, border: 'none', borderRadius: 12, padding: '10px 20px', fontSize: 14, color: '#fff', cursor: 'pointer', fontWeight: 700 }}>
               <Download size={14} /> Save as PDF
             </button>
           </div>
@@ -1639,42 +1633,45 @@ const SHARE_LINK_DAYS = 30;
 function InsuranceCardModal({ recipient, onClose }) {
   const firstName = recipient.nickname || recipient.name.split(' ')[0];
   const plans = recipient.insurancePlans || [];
+  const summary = (
+    <div>
+      <div style={{ background: '#f7f9fc', borderRadius: 14, padding: '18px 20px', marginBottom: 20 }}>
+        <p style={{ fontSize: 11, fontWeight: 700, color: C.muted, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 4 }}>Care recipient</p>
+        <p style={{ fontSize: 20, fontWeight: 700, color: C.text, fontFamily: serif, marginBottom: 2 }}>{recipient.name}</p>
+        {recipient.birthdate && <p style={{ fontSize: 13, color: C.muted }}>DOB: {new Date(recipient.birthdate + 'T00:00:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}</p>}
+      </div>
+      {plans.length === 0
+        ? <p style={{ fontSize: 14, color: C.mutedLight, textAlign: 'center', padding: '20px 0' }}>No insurance plans added yet.</p>
+        : plans.map((key, i) => {
+          const info = INSURANCE_INFO[key];
+          return (
+            <div key={key} style={{ border: `1.5px solid ${info ? info.color + '40' : C.border}`, borderRadius: 14, padding: '16px 20px', marginBottom: 12, background: info ? info.bg || '#f9f9f9' : '#f9f9f9' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+                <Shield size={18} color={info ? info.color : C.muted} />
+                <div>
+                  <p style={{ fontSize: 15, fontWeight: 700, color: C.text }}>{info ? info.name : key}</p>
+                  {info && <p style={{ fontSize: 12, color: info.color, fontWeight: 600 }}>{info.parts[0].name}</p>}
+                </div>
+              </div>
+              {info && info.parts[0].phone && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'rgba(255,255,255,0.7)', borderRadius: 8, padding: '8px 12px' }}>
+                  <Phone size={13} color={C.muted} />
+                  <span style={{ fontSize: 13, color: C.text, fontWeight: 600 }}>{info.parts[0].phone}</span>
+                  <span style={{ fontSize: 11, color: C.mutedLight }}>Member services</span>
+                </div>
+              )}
+            </div>
+          );
+        })
+      }
+      <p style={{ fontSize: 11, color: C.mutedLight, textAlign: 'center', marginTop: 8 }}>Generated by Aiden · {new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}</p>
+    </div>
+  );
   return (
     <ModalWrap onClose={onClose} maxWidth={500}>
       <ModalHeader title="Insurance summary" onClose={onClose} />
-      <style>{`@media print { body > * { display:none } #ins-card-print { display:block !important } }`}</style>
-      <div id="ins-card-print" style={{ display: 'block' }}>
-        <div style={{ background: '#f7f9fc', borderRadius: 14, padding: '18px 20px', marginBottom: 20 }}>
-          <p style={{ fontSize: 11, fontWeight: 700, color: C.muted, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 4 }}>Care recipient</p>
-          <p style={{ fontSize: 20, fontWeight: 700, color: C.text, fontFamily: serif, marginBottom: 2 }}>{recipient.name}</p>
-          {recipient.birthdate && <p style={{ fontSize: 13, color: C.muted }}>DOB: {new Date(recipient.birthdate + 'T00:00:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}</p>}
-        </div>
-        {plans.length === 0
-          ? <p style={{ fontSize: 14, color: C.mutedLight, textAlign: 'center', padding: '20px 0' }}>No insurance plans added yet.</p>
-          : plans.map((key, i) => {
-            const info = INSURANCE_INFO[key];
-            return (
-              <div key={key} style={{ border: `1.5px solid ${info ? info.color + '40' : C.border}`, borderRadius: 14, padding: '16px 20px', marginBottom: 12, background: info ? info.bg || '#f9f9f9' : '#f9f9f9' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
-                  <Shield size={18} color={info ? info.color : C.muted} />
-                  <div>
-                    <p style={{ fontSize: 15, fontWeight: 700, color: C.text }}>{info ? info.name : key}</p>
-                    {info && <p style={{ fontSize: 12, color: info.color, fontWeight: 600 }}>{info.parts[0].name}</p>}
-                  </div>
-                </div>
-                {info && info.parts[0].phone && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'rgba(255,255,255,0.7)', borderRadius: 8, padding: '8px 12px' }}>
-                    <Phone size={13} color={C.muted} />
-                    <span style={{ fontSize: 13, color: C.text, fontWeight: 600 }}>{info.parts[0].phone}</span>
-                    <span style={{ fontSize: 11, color: C.mutedLight }}>Member services</span>
-                  </div>
-                )}
-              </div>
-            );
-          })
-        }
-        <p style={{ fontSize: 11, color: C.mutedLight, textAlign: 'center', marginTop: 8 }}>Generated by Aiden · {new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}</p>
-      </div>
+      {summary}
+      <PrintCopy>{summary}</PrintCopy>
       <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
         <button onClick={() => window.print()} style={{ flex: 1, background: C.roseDark, color: '#fff', border: 'none', borderRadius: 10, padding: 12, fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>Print / Save as PDF</button>
         <button onClick={onClose} style={{ flex: 1, background: C.bgWarm, color: C.muted, border: 'none', borderRadius: 10, padding: 12, fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>Done</button>
