@@ -373,7 +373,7 @@ const CHAT_TOOLS = [
     input_schema: {
       type: 'object',
       properties: {
-        recipientId: { type: 'string', description: 'ID of the care recipient' },
+        recipientId: { type: 'string', description: 'The number shown after "Person" for the care recipient, e.g. "1"' },
         title: { type: 'string', description: 'Title or description of the appointment, e.g. "Cardiology follow-up"' },
         date: { type: 'string', description: 'Date in YYYY-MM-DD format. Resolve relative dates like "next Tuesday" before calling.' },
         time: { type: 'string', description: 'Time in HH:MM 24-hour format (optional)' },
@@ -391,7 +391,7 @@ const CHAT_TOOLS = [
       properties: {
         title: { type: 'string', description: 'Title of the task, e.g. "Call Medicare about claim"' },
         note: { type: 'string', description: 'Additional notes or details (optional)' },
-        recipientId: { type: 'string', description: 'ID of the related care recipient, if applicable (optional)' },
+        recipientId: { type: 'string', description: 'The number shown after "Person" for the related care recipient, if applicable (optional)' },
       },
       required: ['title'],
     },
@@ -402,7 +402,7 @@ const CHAT_TOOLS = [
     input_schema: {
       type: 'object',
       properties: {
-        recipientId: { type: 'string', description: 'ID of the care recipient' },
+        recipientId: { type: 'string', description: 'The number shown after "Person" for the care recipient, e.g. "1"' },
         type: { type: 'string', enum: ['health', 'medication', 'location', 'other'], description: 'Type of change' },
         title: { type: 'string', description: 'Short title describing the change' },
         date: { type: 'string', description: 'Date in YYYY-MM-DD format' },
@@ -417,7 +417,7 @@ const CHAT_TOOLS = [
     input_schema: {
       type: 'object',
       properties: {
-        recipientId: { type: 'string', description: 'ID of the care recipient' },
+        recipientId: { type: 'string', description: 'The number shown after "Person" for the care recipient, e.g. "1"' },
         name: { type: 'string', description: 'Full name of the doctor or provider' },
         specialty: { type: 'string', description: 'Medical specialty (optional)' },
         phone: { type: 'string', description: 'Phone number (optional)' },
@@ -481,6 +481,7 @@ function buildToolSummary(toolName, args, recipients) {
 }
 
 // ── Helpers: ask family or friends for a hand (see helpRequests.js) ───────────
+const aiProfile = require('./aiProfile');
 const help = require('./helpRequests')({
   fs: admin.firestore(),
   serverTimestamp: () => admin.firestore.FieldValue.serverTimestamp(),
@@ -691,19 +692,13 @@ exports.askAiden = functions
           const pendingTasks = myLogistics.filter(l => !l.completed);
 
           const lines = [
-            `**${r.nickname || r.name.split(' ')[0]} (${r.name})**`,
+            `**${aiProfile.shortName(r)}** (Person ${recipients.indexOf(r) + 1})`,
             `Relationship: ${r.relationship || 'Care recipient'}`,
           ];
-          if (r.birthdate) {
-            const age = Math.floor((Date.now() - new Date(r.birthdate)) / (1000 * 60 * 60 * 24 * 365.25));
-            lines.push(`Age: ${age} (born ${r.birthdate})`);
-          }
-          if (r.phone || r.email) {
-            const contact = [r.phone, r.email].filter(Boolean).join(' · ');
-            lines.push(`Contact: ${contact}`);
-          }
-
-          if (r.location) lines.push(`Location: ${r.location}`);
+          const age   = aiProfile.ageOf(r, today);
+          const state = aiProfile.stateOf(r);
+          if (age !== null) lines.push(`Age: ${age}`);
+          if (state) lines.push(`State: ${state}`);
           if (r.conditions?.length)  lines.push(`Conditions: ${r.conditions.join(', ')}`);
           if (r.allergies?.length)   lines.push(`Allergies: ${r.allergies.join(', ')}`);
           // Medications live in their own collection; fall back to the old per-recipient
@@ -723,16 +718,12 @@ exports.askAiden = functions
           }
           lines.push(...insuranceCard.cardLines(r.insuranceCards));
 
-          if (r.importantNumbers?.length) {
-            lines.push('Important numbers: ' + r.importantNumbers.map(n => `${n.label}: ${n.number}`).join('; '));
-          }
-
           if (r.notes) lines.push(`Caregiver notes: ${r.notes}`);
 
           if (myDoctors.length) {
             lines.push('Care team:');
             myDoctors.forEach(d => {
-              const parts = [d.name, d.specialty, d.phone, d.address].filter(Boolean).join(' · ');
+              const parts = [d.name, d.specialty].filter(Boolean).join(' · ');
               const note  = d.notes ? ` (${d.notes})` : '';
               lines.push(`  - ${parts}${note}`);
             });
@@ -741,9 +732,8 @@ exports.askAiden = functions
           if (upcoming.length) {
             lines.push('Upcoming appointments:');
             upcoming.forEach(a => {
-              const loc = a.location ? ` at ${a.location}` : '';
               const doc = a.doctor ? ` with ${a.doctor}` : '';
-              lines.push(`  - ${a.date} ${a.time || ''}${doc}: ${a.title}${loc}`);
+              lines.push(`  - ${a.date} ${a.time || ''}${doc}: ${a.title}`);
             });
           }
 
@@ -766,8 +756,7 @@ exports.askAiden = functions
             lines.push('Recent care changes (newest first):');
             myChanges.forEach(c => {
               const when = c.date || '';
-              const who  = c.reportedBy ? ` (noted by ${c.reportedBy})` : '';
-              lines.push(`  - ${when}${who}: ${c.title || c.type || 'Change'}${c.details ? ` — ${c.details}` : ''}`);
+              lines.push(`  - ${when}: ${c.title || c.type || 'Change'}${c.details ? ` — ${c.details}` : ''}`);
             });
           }
 
@@ -786,20 +775,22 @@ exports.askAiden = functions
 
           return lines.join('\n');
         }).join('\n\n') + (scopedRecipient && recipients.length > 1
-          ? '\n\n---\nThe caregiver also cares for: ' + recipients.filter(r => r.id !== scopedRecipientId).map(r => r.nickname || r.name.split(' ')[0]).join(', ') + '. This conversation is specifically about ' + (scopedRecipient.nickname || scopedRecipient.name.split(' ')[0]) + '.'
+          ? '\n\n---\nThe caregiver also cares for: ' + recipients.filter(r => r.id !== scopedRecipientId).map(r => `${aiProfile.shortName(r)} (Person ${recipients.indexOf(r) + 1})`).join(', ') + '. This conversation is specifically about ' + aiProfile.shortName(scopedRecipient) + '.'
           : '');
 
     const scopingNote = scopedRecipient
-      ? `\n\nThis conversation is focused on ${scopedRecipient.nickname || scopedRecipient.name.split(' ')[0]}. When the caregiver says "they", "them", or uses a first name, assume they mean ${scopedRecipient.nickname || scopedRecipient.name.split(' ')[0]} unless stated otherwise.`
+      ? `\n\nThis conversation is focused on ${aiProfile.shortName(scopedRecipient)}. When the caregiver says "they", "them", or uses a first name, assume they mean ${aiProfile.shortName(scopedRecipient)} unless stated otherwise.`
       : '';
 
     const systemPrompt = `You are Aiden, a knowledgeable and compassionate AI caregiving assistant. You bring together the perspective of a seasoned care navigator, an experienced nurse practitioner, a healthcare insurance specialist, and a generalist attorney — helping family caregivers make sense of complex medical, legal, and insurance situations so they can ask better questions and advocate more effectively for the people they care for.
 
 The caregiver you're speaking with is named ${caregiverName}. Today is ${fmtDate(today)} (${today}).
 
-Here is the full profile for the people they care for, including recent care changes:
+Here is what you know about the people they care for, including recent care changes:
 
-${recipientContext}
+${aiProfile.withoutIdentifiers(recipientContext, recipients)}
+
+To protect their privacy, you are not given full names, dates of birth, contact details or addresses, including where appointments are. If one is needed, say where to find it in Aiden: the person's page in Care, or the appointment in Calendar. Don't ask the caregiver to type it here.
 
 ---
 
@@ -884,7 +875,8 @@ For aging adults, this means being familiar with:
 
     // ── Tool confirmation round-trip ──────────────────────────────────────────
     if (toolConfirmation) {
-      const { toolUseBlock, success, cancelled } = toolConfirmation;
+      const { toolUseBlock, cancelled } = toolConfirmation;
+      const summary = toolConfirmation.summary || toolUseBlock.name.replace(/_/g, ' ');
       let claudeMessages = messages.map(m => ({
         role: m.role === 'assistant' ? 'assistant' : 'user',
         content: m.text,
@@ -892,28 +884,30 @@ For aging adults, this means being familiar with:
       while (claudeMessages.length && claudeMessages[0].role === 'assistant') {
         claudeMessages = claudeMessages.slice(1);
       }
-      // Append the tool_use + tool_result to complete the cycle
-      claudeMessages.push({
-        role: 'assistant',
-        content: [{ type: 'tool_use', id: toolUseBlock.id, name: toolUseBlock.name, input: toolUseBlock.input }],
-      });
+      // Plain words rather than the original tool call, which the service only
+      // accepts together with the tools themselves
       claudeMessages.push({
         role: 'user',
-        content: [{ type: 'tool_result', tool_use_id: toolUseBlock.id,
-          content: cancelled ? 'The user cancelled this action.' : 'Action completed successfully.',
-        }],
+        content: cancelled
+          ? `(I chose not to go ahead with this: ${summary}. Nothing was saved.)`
+          : `(I confirmed this and Aiden has saved it: ${summary}. Reply in a sentence or two.)`,
       });
 
-      const ackResponse = await anthropic.messages.create({
-        model: 'claude-opus-5-5',
-        max_tokens: 1024,
-        system: activeSystemPromptBase,
-        messages: claudeMessages,
-      });
-      const ackText = ackResponse.content.find(b => b.type === 'text')?.text || (cancelled ? 'Got it, cancelled.' : 'Done!');
+      // It is already saved by now, so a problem here must not look like a failure
+      let ackText = cancelled ? 'Got it, cancelled.' : 'Done!';
+      try {
+        const ackResponse = await anthropic.messages.create({
+          model: 'claude-opus-5-5',
+          max_tokens: 1024,
+          system: activeSystemPromptBase,
+          messages: claudeMessages,
+        });
+        ackText = ackResponse.content.find(b => b.type === 'text')?.text || ackText;
+      } catch (e) {
+        console.error('askAiden acknowledgement failed:', e?.message);
+      }
 
       if (!skipSave) {
-        const summary = toolConfirmation.summary || toolUseBlock.name.replace(/_/g, ' ');
         const confirmMsg = cancelled
           ? `↩ Cancelled: ${summary}`
           : `✓ ${summary}`;
@@ -961,7 +955,20 @@ For aging adults, this means being familiar with:
     });
 
     // ── Tool call requested ───────────────────────────────────────────────────
-    const toolUseBlock = response.content.find(b => b.type === 'tool_use');
+    let toolUseBlock = response.content.find(b => b.type === 'tool_use');
+    let whoFor = '';
+    if (toolUseBlock) {
+      // Turn "Person 2" back into the record it stands for
+      const { recipientId: ref, ...input } = toolUseBlock.input || {};
+      const person = aiProfile.personFor(ref, recipients);
+      toolUseBlock = { ...toolUseBlock, input: { ...input, ...(person ? { recipientId: person.id } : {}) } };
+      if (!person && toolUseBlock.name !== 'create_logistic_item') {
+        toolUseBlock = null;
+        whoFor = recipients.length
+          ? `Who is this for: ${recipients.map(aiProfile.shortName).join(', ')}?`
+          : 'Add the person you care for on the Care page first, then I can save this for them.';
+      }
+    }
     if (toolUseBlock) {
       const summary = buildToolSummary(toolUseBlock.name, toolUseBlock.input, recipients);
       const preText = response.content.find(b => b.type === 'text')?.text || '';
@@ -987,7 +994,7 @@ For aging adults, this means being familiar with:
     }
 
     // ── Normal text response ──────────────────────────────────────────────────
-    const assistantText = response.content.find(b => b.type === 'text')?.text || 'Sorry, I had trouble generating a response.';
+    const assistantText = [response.content.find(b => b.type === 'text')?.text, whoFor].filter(Boolean).join('\n\n') || 'Sorry, I had trouble generating a response.';
 
     // Save conversation to Firestore unless caller opts out (e.g. one-off guidance calls)
     if (!skipSave) {
@@ -1739,11 +1746,12 @@ exports.buildDigest = functions
     } = data;
 
     if (!recipientName) throw new functions.https.HttpsError('invalid-argument', 'recipientName required');
+    const name = aiProfile.firstName(recipientName);
 
     const fmtDate = ds => ds ? new Date(ds + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'long', day: 'numeric' }) : '';
 
     const apptLines = appointments.length
-      ? appointments.map(a => `  - ${fmtDate(a.date)}${a.time ? ' at ' + a.time : ''}: ${a.title}${a.provider ? ' with ' + a.provider : ''}${a.location ? ' at ' + a.location : ''}`).join('\n')
+      ? appointments.map(a => `  - ${fmtDate(a.date)}${a.time ? ' at ' + a.time : ''}: ${a.title}${a.provider ? ' with ' + a.provider : ''}`).join('\n')
       : '  None in this period.';
 
     const changeLines = careChanges.length
@@ -1762,7 +1770,7 @@ exports.buildDigest = functions
 
 Write a friendly, conversational update. Use simple language — no medical jargon unless briefly explained. Be warm and human, not clinical. Organize into short sections with bolded headers. Aim for 250–400 words total.
 
-CARE RECIPIENT: ${recipientName}
+CARE RECIPIENT: ${name}
 CONDITIONS: ${condLines}
 PERIOD COVERED: ${sinceLabel}
 
@@ -1779,8 +1787,8 @@ PERSONAL NOTE FROM CAREGIVER:
 ${personalNote || 'None provided.'}
 
 INSTRUCTIONS:
-- Start with a brief warm opening (1–2 sentences about how ${recipientName.split(' ')[0]} is doing overall, based on the data above)
-- Use bolded section headers: **Appointments**, **What's Changed**, **Medications**, and if there's a personal note, **A Note from ${caregiverName || 'the caregiver'}**
+- Start with a brief warm opening (1–2 sentences about how ${name} is doing overall, based on the data above)
+- Use bolded section headers: **Appointments**, **What's Changed**, **Medications**, and if there's a personal note, **A Note from ${aiProfile.firstName(caregiverName) || 'the caregiver'}**
 - In **What's Changed**, summarize the care changes in plain language — group related items if possible
 - In **Medications**, briefly list what they're currently taking (keep it short)
 - End with a brief warm closing sentence

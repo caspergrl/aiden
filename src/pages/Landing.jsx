@@ -7,10 +7,10 @@ import { C, serif, shadow } from '../theme';
 
 const FEATURES = [
   { icon: Heart,          color: C.rose,     title: 'Care Profiles',       desc: 'Keep everything about your loved ones in one place — conditions, medications, doctors, and important contacts.' },
-  { icon: CalendarDays,   color: C.primary,  title: 'Appointment Calendar', desc: 'Never miss a check-up. Track every appointment across all your care recipients in a clear, color-coded calendar.' },
-  { icon: Shield,         color: C.lavender, title: 'Insurance Explained',  desc: 'Medicare, Medicaid, private plans — decoded into plain English so you always know what\'s covered.' },
-  { icon: ClipboardList,  color: C.sage,     title: 'Legal Checklist',      desc: 'Power of attorney, advance directives, HIPAA forms — a guided checklist so nothing critical falls through the cracks.' },
-  { icon: MessageCircle,  color: C.peach,    title: 'Ask Aiden AI',         desc: 'Get instant, compassionate answers to your caregiving questions — medical, legal, insurance, and emotional support.' },
+  { icon: CalendarDays,   color: C.primary,  title: 'Appointment Calendar', desc: 'Track every appointment across all your care recipients in a clear, color-coded calendar.' },
+  { icon: Shield,         color: C.lavender, title: 'Insurance Explained',  desc: 'Medicare, Medicaid, private plans — explained in plain English so you know what to ask.' },
+  { icon: ClipboardList,  color: C.sage,     title: 'Legal Checklist',      desc: 'Power of attorney, advance directives, HIPAA forms — a guided checklist to help you keep track.' },
+  { icon: MessageCircle,  color: C.peach,    title: 'Ask Aiden AI',         desc: 'Ask caregiving questions any time and get general information on health, insurance, and legal topics.' },
 ];
 
 const STEPS = [
@@ -21,8 +21,8 @@ const STEPS = [
 
 const FAQ_PREVIEW = [
   { q: 'Who is Aiden for?', a: 'Aiden is designed for family caregivers — people caring for an aging parent, a sibling with a disability, or any loved one who needs regular support and coordination.' },
-  { q: 'Is my data private and secure?', a: 'Yes. All data is encrypted and stored securely via Firebase. We never sell or share your personal or health information.' },
-  { q: 'What devices does Aiden support?', a: 'Aiden is available as an iOS app and a web app that works on any modern browser.' },
+  { q: 'Is my data private and secure?', a: 'Your information is encrypted and stored with Google Firebase. We never sell it or use it for advertising. We share only what\'s needed with the companies that help us run Aiden, listed in our Privacy Policy.' },
+  { q: 'What devices does Aiden support?', a: 'Aiden works in any modern browser on your phone, tablet, or computer.' },
 ];
 
 export default function Landing() {
@@ -51,7 +51,7 @@ export default function Landing() {
               Learn more
             </Link>
           </div>
-          <p style={{ fontSize: 12, color: C.mutedLight, marginTop: 16 }}>Available on iOS & web</p>
+          <p style={{ fontSize: 12, color: C.mutedLight, marginTop: 16 }}>Works on your phone, tablet, and computer</p>
         </div>
       </section>
 
@@ -99,9 +99,9 @@ export default function Landing() {
       <section style={{ padding: '80px 24px', background: '#fff' }}>
         <div style={{ maxWidth: 900, margin: '0 auto', textAlign: 'center' }}>
           <p style={{ fontSize: 12, fontWeight: 800, letterSpacing: 1, color: C.roseDark, textTransform: 'uppercase', marginBottom: 12 }}>Take it everywhere</p>
-          <h2 style={{ fontFamily: serif, fontSize: 'clamp(26px, 4vw, 40px)', color: C.text, marginBottom: 16, letterSpacing: -0.5 }}>Available on iOS & coming to Android</h2>
+          <h2 style={{ fontFamily: serif, fontSize: 'clamp(26px, 4vw, 40px)', color: C.text, marginBottom: 16, letterSpacing: -0.5 }}>Works on your phone</h2>
           <p style={{ fontSize: 16, color: C.muted, lineHeight: 1.7, maxWidth: 520, margin: '0 auto 48px' }}>
-            Install Aiden on your iPhone for a full native-feeling experience — no app store required. Android support is on the way.
+            Use Aiden in your phone's browser, or add it to your Home Screen to open it like an app. No app store needed.
           </p>
 
           <div style={{ display: 'flex', gap: 20, justifyContent: 'center', flexWrap: 'wrap' }}>
@@ -114,7 +114,7 @@ export default function Landing() {
               <p style={{ fontSize: 11, fontWeight: 700, color: C.roseDark, letterSpacing: 1, textTransform: 'uppercase', marginBottom: 8 }}>Available now</p>
               <h3 style={{ fontFamily: serif, fontSize: 22, color: C.text, marginBottom: 10 }}>iPhone & iPad</h3>
               <p style={{ fontSize: 14, color: C.muted, lineHeight: 1.7, marginBottom: 24 }}>
-                Open Aiden in Safari, tap the Share button, and choose <strong>"Add to Home Screen"</strong> — it installs like a native app instantly.
+                Open Aiden in Safari, tap the Share button, and choose <strong>"Add to Home Screen"</strong> to open it like an app.
               </p>
               <a
                 href="https://aidencare.co"
@@ -127,7 +127,7 @@ export default function Landing() {
             </div>
 
             {/* Android card */}
-            <div style={{ background: C.bgWarm, border: `1px solid ${C.border}`, borderRadius: 20, padding: '32px 36px', maxWidth: 320, flex: '1 1 280px', opacity: 0.7 }}>
+            <div style={{ background: C.bgWarm, border: `1px solid ${C.border}`, borderRadius: 20, padding: '32px 36px', maxWidth: 320, flex: '1 1 280px' }}>
               <div style={{ width: 52, height: 52, borderRadius: 14, background: '#f0f4f0', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
                   <path d="M17.523 15.341 20 11H4l2.477 4.341A2 2 0 0 0 8.237 16.5h7.526a2 2 0 0 0 1.76-1.159Z" fill="#5e8a78" opacity="0.7"/>
@@ -136,15 +136,15 @@ export default function Landing() {
                   <circle cx="15" cy="18.5" r="1.5" fill="#5e8a78" opacity="0.7"/>
                 </svg>
               </div>
-              <p style={{ fontSize: 11, fontWeight: 700, color: C.sage, letterSpacing: 1, textTransform: 'uppercase', marginBottom: 8 }}>Coming soon</p>
+              <p style={{ fontSize: 11, fontWeight: 700, color: C.sage, letterSpacing: 1, textTransform: 'uppercase', marginBottom: 8 }}>In your browser</p>
               <h3 style={{ fontFamily: serif, fontSize: 22, color: C.text, marginBottom: 10 }}>Android</h3>
               <p style={{ fontSize: 14, color: C.muted, lineHeight: 1.7, marginBottom: 24 }}>
-                We're working on an Android app and it'll be ready soon. Sign up to be notified when it launches.
+                There's no Android app yet, but Aiden works in Chrome and other browsers on your phone.
               </p>
               <Link
                 to="/login?mode=signup"
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: '#fff', color: C.muted, textDecoration: 'none', borderRadius: 10, padding: '11px 22px', fontSize: 14, fontWeight: 700, border: `1px solid ${C.border}` }}>
-                Notify me
+                Create an account
               </Link>
             </div>
 
@@ -183,7 +183,7 @@ export default function Landing() {
           <Logo width={100} style={{ filter: 'brightness(0) invert(1)', opacity: 0.7, marginBottom: 20 }} />
           <h2 style={{ fontFamily: serif, fontSize: 'clamp(26px, 4vw, 40px)', color: '#fff', marginBottom: 16, letterSpacing: -0.5 }}>You don't have to do this alone</h2>
           <p style={{ fontSize: 16, color: 'rgba(255,255,255,0.75)', marginBottom: 32, lineHeight: 1.7 }}>
-            Join thousands of caregivers who use Aiden to stay organised, informed, and supported every day.
+            Keep appointments, medications, and paperwork in one place, and ask family for a hand when you need it.
           </p>
           <Link to="/login?mode=signup" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: '#fff', color: C.roseDark, textDecoration: 'none', borderRadius: 10, padding: '13px 28px', fontSize: 15, fontWeight: 700 }}>
             Start for free <ArrowRight size={16} />

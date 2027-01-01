@@ -6,7 +6,7 @@ import { db } from './firebase';
 
 // The effective date of the published terms and privacy policy. Everyone is
 // asked again when it changes.
-export const TERMS_VERSION = '2026-07-05';
+export const TERMS_VERSION = '2027-01-15';
 // Change this, here and in functions/index.js, whenever Aiden starts sending
 // something new to the AI service or uses another company for it.
 export const AI_VERSION = '2026-12-31';

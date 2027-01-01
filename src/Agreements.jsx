@@ -53,7 +53,7 @@ export function TermsGate({ uid, onAgreed, onSignOut, onOpen }) {
       <div style={{ width: '100%', maxWidth: 400 }}>
         <h1 style={{ fontFamily: serif, fontSize: 26, fontWeight: 400, lineHeight: 1.3, color: TEXT, marginBottom: 12 }}>Before you continue</h1>
         <p style={{ ...body, fontSize: 16, marginBottom: 24 }}>
-          Please read Aiden's <DocLink to="terms" onOpen={onOpen}>Terms of Service</DocLink> and <DocLink to="privacy" onOpen={onOpen}>Privacy Policy</DocLink>. You need to agree to them to use Aiden.
+          Please read Aiden's <DocLink to="terms" onOpen={onOpen}>Terms of Service</DocLink> and <DocLink to="privacy" onOpen={onOpen}>Privacy Policy</DocLink>, even if you agreed to an earlier version. They cover what we store, the companies that help us run Aiden, and what the AI features send. You need to agree to them to use Aiden.
         </p>
         {error && <p role="alert" style={{ ...body, color: ERROR_RED, marginBottom: 12 }}>{error}</p>}
         <button type="button" onClick={agree} disabled={busy} style={{ ...primary, opacity: busy ? 0.6 : 1 }}>{busy ? 'Saving…' : 'I agree'}</button>
@@ -68,8 +68,10 @@ const WhatIsSent = () => (
     <p style={{ ...body, color: TEXT }}>Aiden's AI features use Claude, a service run by another company, <strong>Anthropic</strong>. When you use one, we send Anthropic:</p>
     <ul style={{ ...body, color: TEXT, paddingLeft: 20, margin: '8px 0 12px', listStyle: 'disc' }}>
       <li style={{ marginBottom: 8 }}>What you type or upload for it, such as questions, insurance card photos and medication lists.</li>
-      <li>What you’ve saved about the people you care for. This can include their name, date of birth, contact details and address, health conditions, medications, insurance, care team, appointments, notes, and the names of files you’ve uploaded.</li>
+      <li style={{ marginBottom: 8 }}>What it needs from the profile of the person you care for. This can include their first name or nickname, age, state, health conditions, medications, insurance plan, care team, appointments, notes, and the names of files you’ve uploaded.</li>
+      <li>For an insurance appeal letter only, their full name, date of birth and member ID too.</li>
     </ul>
+    <p style={{ ...body, color: TEXT, marginBottom: 12 }}>We don’t send the email, phone number, street address or city saved in their profile. Anything you type or upload is sent as it is, so leave out details you don’t want to share.</p>
     <p style={{ ...body, color: TEXT }}>Nothing is sent unless you use an AI feature, and the rest of Aiden works without them. The AI can make mistakes, so check anything important with a professional.</p>
   </>
 );

@@ -6,10 +6,10 @@ import { C, serif, shadow } from '../theme';
 
 const FEATURES = [
   { icon: Users,        color: C.primary,  title: 'Unlimited care recipients',  desc: 'Add every resident or client to Aiden with no caps. Each person gets a complete profile — conditions, medications, emergency contacts, and more.' },
-  { icon: ShieldCheck,  color: C.sage,     title: 'Role-based team access',      desc: 'Owner, Admin, Caregiver, Viewer — assign the right level of access to each team member so everyone sees only what they need to.' },
+  { icon: ShieldCheck,  color: C.sage,     title: 'Role-based team access',      desc: 'Owner, Admin, Caregiver, Viewer — choose what each team member can add, change, and manage.' },
   { icon: Building2,    color: C.lavender, title: 'Organisation management',     desc: 'Invite staff by email, manage roles, and see your whole team from one central dashboard. No IT department required.' },
   { icon: BarChart2,    color: C.peach,    title: 'Shared calendar & tasks',     desc: 'Keep appointments, to-dos, and check-ins coordinated across your entire team — no more miscommunication between shifts.' },
-  { icon: Star,         color: C.rose,     title: 'Everything in the free plan',  desc: 'All individual features included — care profiles, insurance guidance, legal checklist, AI assistant — for every care recipient.' },
+  { icon: Star,         color: C.rose,     title: 'Everything in the free plan',  desc: 'Care profiles, insurance guidance, a legal checklist, and an AI assistant for general questions. Resident records are not shared with the AI.' },
 ];
 
 const ORG_TYPES = [
@@ -122,15 +122,13 @@ export default function ForBusinesses() {
           <p style={{ fontSize: 12, fontWeight: 800, letterSpacing: 1, color: C.primary, textTransform: 'uppercase', marginBottom: 12 }}>Pricing</p>
           <h2 style={{ fontFamily: serif, fontSize: 'clamp(24px, 4vw, 36px)', color: C.text, marginBottom: 16, letterSpacing: -0.5 }}>Free during beta</h2>
           <p style={{ fontSize: 16, color: C.muted, lineHeight: 1.7, marginBottom: 32 }}>
-            Aiden for Business is completely free while we're in beta. We'll notify you well in advance before introducing any paid plans, and early adopters will always receive preferential pricing.
+            Aiden for Business is completely free while we're in beta. We'll tell you well in advance before introducing any paid plans.
           </p>
           <div style={{ background: '#fff', borderRadius: 20, padding: '28px 32px', border: `1px solid ${C.border}`, textAlign: 'left' }}>
             {[
               'Unlimited care recipients',
               'Unlimited team members',
               'All business & individual features',
-              'Priority support during beta',
-              'Locked-in early adopter rate',
             ].map((item, i, arr) => (
               <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '9px 0', borderBottom: i < arr.length - 1 ? `1px solid ${C.border}` : 'none' }}>
                 <div style={{ width: 20, height: 20, borderRadius: '50%', background: '#4a9e7a', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>

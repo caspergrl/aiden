@@ -422,9 +422,11 @@ function AccountDashboard() {
       const ref = await addDoc(sharedCol('doctors'), firestoreData);
       setDoctors(prev => prev.map(d => d.id === tempId ? { ...d, id: ref.id } : d));
       logActivity('added', 'doctor', data.name);
+      return true;
     } catch (e) {
       fsError('addDoctor', e);
       setDoctors(prev => prev.filter(d => d.id !== tempId));
+      return false;
     }
   }
   async function deleteDoctor(id) {
@@ -504,9 +506,11 @@ function AccountDashboard() {
       setAppointments(prev => prev.map(a => a.id === tempId ? { ...a, id: ref.id } : a));
       const rName = recipients.find(r => r.id === data.recipientId)?.name || '';
       logActivity('added', 'appointment', data.title || data.type || 'Appointment', rName);
+      return true;
     } catch (e) {
       fsError('addAppointment', e);
       setAppointments(prev => prev.filter(a => a.id !== tempId));
+      return false;
     }
   }
   async function updateAppointment(id, updates) {
@@ -538,9 +542,11 @@ function AccountDashboard() {
       setChanges(prev => prev.map(c => c.id === tempId ? { ...c, id: ref.id } : c));
       const rName = recipients.find(r => r.id === data.recipientId)?.name || '';
       logActivity('added', 'careChange', data.title || data.type || 'Care change', rName);
+      return true;
     } catch (e) {
       fsError('addChange', e);
       setChanges(prev => prev.filter(c => c.id !== tempId));
+      return false;
     }
   }
   async function deleteChange(id) {
@@ -700,9 +706,11 @@ function AccountDashboard() {
       const { id: _localId, ...firestoreData } = data;
       const ref = await addDoc(sharedCol('logistics'), { ...firestoreData, ...author() });
       setLogistics(prev => prev.map(l => l.id === tempId ? { ...l, id: ref.id } : l));
+      return true;
     } catch (e) {
       fsError('addLogistic', e);
       setLogistics(prev => prev.filter(l => l.id !== tempId));
+      return false;
     }
   }
   async function updateLogistic(id, changes) {
