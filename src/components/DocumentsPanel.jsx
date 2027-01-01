@@ -6,6 +6,7 @@ import {
 } from 'firebase/storage';
 import { storage } from '../firebase';
 import { useAuth } from '../App';
+import { pendo } from '../pendo';
 import EmptyState from './EmptyState';
 import { C, card } from '../theme';
 
@@ -90,6 +91,13 @@ export default function DocumentsPanel({ recipients = [] }) {
       const customMetadata = { originalName: file.name };
       if (uploadRecipId) customMetadata.recipientId = String(uploadRecipId);
       await uploadBytes(storageRef(storage, `users/${user.uid}/documents/${Date.now()}_${file.name}`), file, { customMetadata });
+      // Never send file names
+      pendo.track('document_uploaded', {
+        file_type: fileTypeMeta(file.name, file.type).label,
+        file_size_bytes: file.size,
+        has_recipient_tag: !!uploadRecipId,
+        total_documents: docs.length + 1,
+      });
       await loadDocs();
     } catch {
       setError('Upload failed — please try again.');

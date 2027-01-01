@@ -10,6 +10,7 @@ import { Confetti, TodoDone } from '../../components/Celebration';
 import { SAMPLE_BADGE_STYLE } from '../../sampleData';
 import { FieldError, ERROR_RED, requiredError } from '../../validation';
 import { C, serif, card, cardOutline } from '../../theme';
+import { pendo } from '../../pendo';
 
 // ─── Helpers ────────────────────────────────────────────────────────────────────
 const AVATAR_COLORS = [C.rose, C.primary, C.sage, C.lavender, C.peach];
@@ -131,6 +132,16 @@ export default function MyList({ logistics: myItems, teamLogistics = null, owner
       const othersOpen = logistics.some(l => !l.completed && l.id !== item.id);
       if (!othersOpen) setConfettiKey(Date.now());
       onUpdateLogistic(item.id, { completed: true });
+      const doneAfter = allComplete.length + 1;
+      pendo.track('todo_item_completed', {
+        item_id: item.id,
+        has_recipient: !!item.recipientId,
+        has_note: !!item.note,
+        completed_count_after: doneAfter,
+        total_items: logistics.length,
+        completion_pct_after: Math.round((doneAfter / logistics.length) * 100),
+        checklist_now_complete: doneAfter === logistics.length,
+      });
     } else {
       setRestoreId(item.id);
     }
@@ -144,6 +155,13 @@ export default function MyList({ logistics: myItems, teamLogistics = null, owner
     if (!newItem.trim()) return;
     setAddTried(false);
     onAddLogistic({ title: newItem.trim(), completed: false, note: '', partnerLink: null, recipientId: newItemRecipId ?? null });
+    // Never send the title (free text)
+    pendo.track('todo_item_added', {
+      has_recipient: newItemRecipId != null,
+      total_items_after: logistics.length + 1,
+      open_items_after: logistics.filter(l => !l.completed).length + 1,
+      filter_active: filterRecipId != null,
+    });
     setNewItem('');
     setNewItemRecipId(null);
     setAdding(false);
@@ -162,6 +180,18 @@ export default function MyList({ logistics: myItems, teamLogistics = null, owner
   function onDrop(e, targetId) {
     e.preventDefault();
     if (!dragId.current || dragId.current === targetId) { setDragOverId(null); return; }
+    const open      = logistics.filter(l => !l.completed);
+    const fromIndex = open.findIndex(l => l.id === dragId.current);
+    const toIndex   = open.findIndex(l => l.id === targetId);
+    // Only when an item actually moves (the reorder below is a no-op otherwise)
+    if (fromIndex !== -1 && toIndex !== -1) {
+      pendo.track('todo_items_reordered', {
+        from_index: fromIndex,
+        to_index: toIndex,
+        open_items_count: open.length,
+        filter_active: filterRecipId != null,
+      });
+    }
     setLogistics(prev => {
       const inc  = prev.filter(l => !l.completed);
       const comp = prev.filter(l => l.completed);

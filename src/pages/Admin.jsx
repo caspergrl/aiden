@@ -5,9 +5,10 @@ import {
   Users, Search, Plus, Edit2, Trash2, X, Check, Shield,
   ChevronDown, AlertCircle, RefreshCw,
 } from 'lucide-react';
-import { db } from '../firebase';
+import { db, auth } from '../firebase';
 import PasswordInput from '../components/PasswordInput';
 import { useAuth } from '../App';
+import { pendo } from '../pendo';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import { C, serif, shadow } from '../theme';
@@ -83,11 +84,29 @@ function UserModal({ user: u, onClose, onSave }) {
         const { data } = await httpsCallable(getFunctions(), 'adminCreateUser')({
           email: email.trim(), password, name: name.trim(), role, status, notes: notes.trim(),
         });
+        pendo.track('admin_user_created', {
+          admin_uid: auth.currentUser?.uid,
+          new_user_uid: data.uid,
+          role,
+          status,
+          has_name: !!name.trim(),
+          has_notes: !!notes.trim(),
+        });
         onSave({ uid: data.uid, email: email.trim().toLowerCase(), name: name.trim(), role, status, notes: notes.trim(), createdAt: new Date() });
       } else {
         // On the server, because Disabled also has to block the sign-in account
         await httpsCallable(getFunctions(), 'adminUpdateUser')({
           uid: u.uid, name: name.trim(), role, status, notes: notes.trim(),
+        });
+        pendo.track('admin_user_updated', {
+          target_uid: u.uid,
+          previous_role: u.role || 'user',
+          new_role: role,
+          previous_status: u.status || 'active',
+          new_status: status,
+          role_changed: (u.role || 'user') !== role,
+          status_changed: (u.status || 'active') !== status,
+          notes_changed: (u.notes || '') !== notes.trim(),
         });
         onSave({ ...u, name: name.trim(), role, status, notes: notes.trim() });
       }
@@ -195,6 +214,12 @@ function DeleteModal({ user: u, onClose, onDelete }) {
     setDeleting(true); setError('');
     try {
       await httpsCallable(getFunctions(), 'adminDeleteUser', { timeout: 300000 })({ uid: u.uid });
+      pendo.track('admin_user_deleted', {
+        target_uid: u.uid,
+        target_role: u.role || 'user',
+        target_status: u.status || 'active',
+        target_account_age_days: u.createdAt?.toDate ? Math.floor((Date.now() - u.createdAt.toDate()) / 86400000) : null,
+      });
       onDelete(u.uid);
       onClose();
     } catch (e) {

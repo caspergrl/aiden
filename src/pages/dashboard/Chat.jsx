@@ -11,6 +11,7 @@ import { C, serif } from '../../theme';
 import { SUGGESTIONS } from '../../data';
 import { spaceDoc, spacePath, authorMark, chatDocId, isPersonal } from '../../space';
 import { useAuth } from '../../App';
+import { pendo } from '../../pendo';
 import { checkEmergency } from '../../lib/emergencyCheck';
 import EmergencyBanner from '../../components/chat/EmergencyBanner';
 import ConfirmActionCard from '../../components/chat/ConfirmActionCard';
@@ -201,6 +202,14 @@ export default function Chat({ conversationId: propConvId, onNewChat, services }
     try {
       const fn = httpsCallable(getFunctions(), 'askAiden');
       const result = await fn({ messages: updated, conversationId: convId, scopedRecipientId: recipientId || null, today: todayISO() });
+      // Never send the question text: it often contains health details
+      pendo.track('ask_aiden_question_asked', {
+        input_method: SUGGESTIONS.includes(text) ? 'suggestion' : 'typed',
+        suggestion_index: SUGGESTIONS.indexOf(text),
+        proposed_action: !!result.data.pendingAction,
+        message_length: text.length,
+        is_first_question: messages.length <= 1,
+      });
 
       if (result.data.pendingAction) {
         // Claude wants to call a tool — show confirm card

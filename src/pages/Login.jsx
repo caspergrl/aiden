@@ -10,6 +10,7 @@ import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import PasswordInput from '../components/PasswordInput';
 import { useAuth, DISABLED_NOTE } from '../App';
+import { pendo } from '../pendo';
 import { serif, sans } from '../theme';
 import { sendBrandedVerification } from '../sendVerification';
 import { completeProfileOnServer } from '../profileRepair';
@@ -93,9 +94,18 @@ export default function Login() {
     setLoading(true); setError('');
     try {
       if (mode === 'signin') {
-        await signInWithEmailAndPassword(auth, email.trim(), password);
+        const { user: u } = await signInWithEmailAndPassword(auth, email.trim(), password);
+        pendo.track('user_signed_in', { uid: u.uid, method: 'email_password' });
       } else {
         const { user: u } = await createUserWithEmailAndPassword(auth, email.trim(), password);
+        // Track as soon as the account exists: the profile and email steps that
+        // follow can fail on their own without undoing the sign-up
+        pendo.track('user_signed_up', {
+          uid: u.uid,
+          signup_method: 'email_password',
+          has_name: !!name.trim(),
+          entry_point: params.get('mode') === 'signup' ? 'signup_link' : 'in_page_toggle',
+        });
         // Save the profile BEFORE sending the email. The email function writes to
         // the same document, and the security rules only let role/status be set
         // when the document is created, so the other order is rejected.
@@ -126,6 +136,11 @@ export default function Login() {
       }
       navigate('/home');
     } catch (e) {
+      pendo.track('auth_failed', {
+        mode, // 'signin' | 'signup'
+        error_code: e.code || 'unknown',
+        is_mapped_error: !!ERR[e.code],
+      });
       showAuthError(e.code);
     }
     setLoading(false);
@@ -138,9 +153,15 @@ export default function Login() {
     setLoading(true); setError('');
     try {
       await sendPasswordResetEmail(auth, email.trim());
+      pendo.track('password_reset_requested', { source: 'login_forgot_password' });
     } catch (e) {
       // Treat user-not-found the same as success to prevent email enumeration
       if (e.code !== 'auth/user-not-found') {
+        pendo.track('auth_failed', {
+          mode, // 'forgot'
+          error_code: e.code || 'unknown',
+          is_mapped_error: !!ERR[e.code],
+        });
         showAuthError(e.code);
         setLoading(false);
         return;
