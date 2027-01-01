@@ -38,7 +38,7 @@ export default function PrivacyPolicy() {
         <p style={p}><strong>Accounts you connect.</strong> Connecting another account is optional, and you can disconnect it at any time.</p>
         <ul style={ul}>
           <li><strong>Google Calendar:</strong> Aiden reads your upcoming events on your device. We store the email address of the connected calendar and the number of events found, not the events themselves.</li>
-          <li><strong>Epic MyChart:</strong> Aiden reads upcoming appointments and saves them to your account with the patient's name. Disconnecting removes those appointments.</li>
+          <li><strong>Epic MyChart:</strong> When you import from MyChart, Aiden reads the patient's contact details, medications, allergies, conditions, insurance, doctors and upcoming appointments on your device, and saves only what you choose. We also save the patient's name, photo and MyChart patient ID to remember the connection. We don't keep your MyChart password. Disconnecting removes the imported appointments; anything else you imported stays until you delete it.</li>
           <li><strong>Apple Health or Health Connect (mobile app):</strong> Aiden reads health data on your device. We store only that it is connected, not the health data.</li>
         </ul>
         <p style={p}><strong>Technical data.</strong> Like most online services, our systems and hosting provider record technical information when you use Aiden, such as your IP address, browser or device type, and errors. We use it to run Aiden, fix problems, and keep it secure. We do not use analytics or advertising trackers.</p>

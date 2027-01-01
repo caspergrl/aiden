@@ -14,8 +14,7 @@ import { C, serif, card, cardOutline } from '../theme';
 import { useFieldErrors, FieldError, errBorder, requiredError, emailError, phoneError, firstError } from '../validation';
 import { saveTokens } from '../secureTokens';
 import { gcalTokenKey, exchangeGCalCode, fetchGCalUserEmail } from '../gcal';
-import { epicAccountKey, exchangeEpicCode, EPIC_FHIR_R4 } from '../epic';
-import { fetchEpicPatientProfile } from '../epicProfile';
+import { finishEpicSignIn } from '../epic';
 import { UpgradeModal, RoleBadge, ORG_TYPES } from './Org';
 import { useBusinessAllowed } from '../businessBeta';
 import { serverMessage } from '../serverMessage';
@@ -131,21 +130,10 @@ export default function Account() {
     const params = new URLSearchParams(window.location.search);
     const code   = params.get('code');
     const state  = params.get('state');
-    if (!code || state !== 'epic_connect' || !user) return;
+    if (state !== 'epic_connect' || !user) return;
     window.history.replaceState({}, '', window.location.pathname);
-    (async () => {
-      try {
-        const tokens = await exchangeEpicCode(code, user.uid);
-        if (tokens.access_token) {
-          const patientId = tokens.patient || '';
-          const key       = epicAccountKey(patientId);
-          await saveTokens(user.uid, key, { accessToken: tokens.access_token, refreshToken: tokens.refresh_token || null, expiresAt: Date.now() + (tokens.expires_in || 3600) * 1000, patientId });
-          const profile   = await fetchEpicPatientProfile(EPIC_FHIR_R4, tokens.access_token, patientId);
-          await setDoc(doc(db, 'users', user.uid, 'connections', 'status'), { epicAccounts: { [key]: { connectedAt: Date.now(), patientId, ...profile } } }, { merge: true });
-        }
-      } catch (e) { console.error('Epic exchange error:', e); }
-      navigate('/settings?connected=epic');
-    })();
+    // Dashboard opens the import for whoever they were connecting it for
+    finishEpicSignIn(code, user.uid).then(epic => navigate('/care', { state: { epic } }));
   }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function resizeImage(file, maxSize = 200) {
