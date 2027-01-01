@@ -108,6 +108,28 @@ async function resolveAccount(u, current) {
   };
 }
 
+// createdAt is a Firestore Timestamp, but the legacy seeding path in Dashboard.jsx wrote an
+// ISO string — accept both so Pendo always receives an ISO 8601 date (or nothing).
+function toIsoDate(ts) {
+  if (!ts) return undefined;
+  const d = ts.toDate ? ts.toDate() : new Date(ts);
+  return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
+}
+
+// Tell Pendo who signed in, with what the profile says about them
+function identifyVisitor(u, profile) {
+  pendo.identify({
+    visitor: {
+      id:        u.uid,
+      email:     u.email,
+      full_name: profile?.name,
+      role:      profile?.role,
+      status:    profile?.status,
+      createdAt: toIsoDate(profile?.createdAt),
+    },
+  });
+}
+
 function AuthProvider({ children }) {
   const [user,    setUser]    = useState(undefined); // undefined = loading
   const [profile, setProfile] = useState(null);
@@ -137,13 +159,22 @@ function AuthProvider({ children }) {
   // family records inside their employer's account.
   useEffect(() => {
     let run = 0;
+    let signedIn = false;
     const stop = onAuthStateChanged(auth, async (u) => {
       const mine = ++run;
       const current = () => mine === run;
       setAccountError(false);
       setProfile(null); setOrg(null); setOrgRole(null);
       setUser(u ? undefined : null); // undefined clears every page of the last account
-      if (!u) return;
+      if (!u) {
+        // Only on an actual sign-out: resetting on every signed-out page load would turn each
+        // anonymous visit into a new visitor. clearSession isn't part of the snippet's stub, so
+        // it only exists once the agent has loaded (it may never load behind an ad blocker).
+        if (signedIn && typeof pendo.clearSession === 'function') pendo.clearSession();
+        signedIn = false;
+        return;
+      }
+      signedIn = true;
       await ensureVerifiedToken(u);
       let account;
       try {
@@ -152,10 +183,12 @@ function AuthProvider({ children }) {
         console.error('Could not load the account:', e?.code, e?.message);
         if (!current()) return;
         // Unverified accounts only see the verify screen, which needs no profile
-        if (u.emailVerified) { setAccountError(true); return; }
+        if (u.emailVerified) { setAccountError(true); identifyVisitor(u, null); return; }
         account = { profile: null, org: null, orgRole: null };
       }
       if (!current()) return;
+      // Skipped above if the user signed out (or another user signed in) while the account was loading
+      identifyVisitor(u, account.profile);
       setProfile(account.profile);
       setOrg(account.org);
       setOrgRole(account.orgRole);
