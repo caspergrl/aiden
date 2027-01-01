@@ -1,3 +1,4 @@
+import { isoDate, todayISO } from './localDate';
 /**
  * Epic SMART on FHIR OAuth (PKCE, public client — no client secret).
  * Uses Epic's sandbox by default; swap the base URL for a specific org's endpoint in production.
@@ -101,7 +102,7 @@ export async function refreshEpicToken(refreshToken) {
 }
 
 export async function fetchEpicAppointments(accessToken, patientId) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayISO();
   const url   = `${EPIC_FHIR_R4}/Appointment?patient=${patientId}&date=ge${today}&_count=100`;
   const resp  = await fetch(url, {
     headers: {
@@ -123,7 +124,7 @@ export function epicAppointmentToAiden(resource) {
     || (practitioner?.actor?.display ? `With ${practitioner.actor.display}` : 'Epic Appointment');
   return {
     title,
-    date:        start ? start.toISOString().slice(0, 10) : '',
+    date:        start ? isoDate(start) : '',
     time:        start ? start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '',
     notes:       '',
     recipientId: '',

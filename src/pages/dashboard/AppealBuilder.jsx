@@ -1,3 +1,5 @@
+import { todayISO } from '../../localDate';
+import { aiAllowed } from '../../consent';
 import { useState, useRef, useEffect } from 'react';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { ChevronLeft, Wand2, Copy, Printer, Check, AlertCircle, FileEdit } from 'lucide-react';
@@ -268,11 +270,12 @@ export default function AppealBuilder({ recipients = [], claims = [], priorAuths
   const [lastCtx, setLastCtx] = useState(null);
 
   async function handleGenerate(ctx) {
+    if (!(await aiAllowed())) return;
     setLastCtx(ctx);
     setStep('loading');
     try {
       const fn = httpsCallable(getFunctions(), 'buildAppeal');
-      const result = await fn(ctx);
+      const result = await fn({ ...ctx, today: todayISO() });
       setLetter(result.data.letter || '');
       setStep('letter');
     } catch (e) {

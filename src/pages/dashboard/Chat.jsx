@@ -1,3 +1,5 @@
+import { todayISO } from '../../localDate';
+import { aiAllowed } from '../../consent';
 import { useState, useRef, useEffect } from 'react';
 import { Send, Heart, Plus, ThumbsUp, ThumbsDown, Paperclip, X } from 'lucide-react';
 import { ScrollArea } from '@base-ui-components/react/scroll-area';
@@ -117,6 +119,7 @@ export default function Chat({ conversationId: propConvId, onNewChat, services }
     let text = input.trim();
     const currentAttachment = attachment;
     if (!text && !currentAttachment) return;
+    if (!(await mayAsk(text))) return; // what they wrote stays in the box
 
     setInput('');
     setAttachment(null);
@@ -165,14 +168,17 @@ export default function Chat({ conversationId: propConvId, onNewChat, services }
     await send(text);
   }
 
+  // Shows emergency numbers at once, before asking to use AI or waiting for it
+  function mayAsk(text) {
+    const emergency = checkEmergency(text);
+    setEmergencyState(emergency.isEmergency ? emergency : null);
+    return aiAllowed();
+  }
+
   async function send(text) {
     if (!text.trim() || waiting || !messages || pendingAction) return;
     setError(null);
-    setEmergencyState(null);
-
-    // Client-side emergency check — show banner immediately
-    const emergency = checkEmergency(text);
-    if (emergency.isEmergency) setEmergencyState(emergency);
+    if (!(await mayAsk(text))) return;
 
     const userMsg = { role: 'user', text, ts: Date.now() };
     const updated = [...messages, userMsg];
@@ -194,7 +200,7 @@ export default function Chat({ conversationId: propConvId, onNewChat, services }
 
     try {
       const fn = httpsCallable(getFunctions(), 'askAiden');
-      const result = await fn({ messages: updated, conversationId: convId, scopedRecipientId: recipientId || null });
+      const result = await fn({ messages: updated, conversationId: convId, scopedRecipientId: recipientId || null, today: todayISO() });
 
       if (result.data.pendingAction) {
         // Claude wants to call a tool — show confirm card
@@ -231,6 +237,7 @@ export default function Chat({ conversationId: propConvId, onNewChat, services }
         messages: pendingAction.sentMessages,
         conversationId: convId,
         scopedRecipientId: recipientId || null,
+        today: todayISO(),
         toolConfirmation: {
           toolUseBlock: pendingAction.toolUseBlock,
           summary: pendingAction.summary,
@@ -264,6 +271,7 @@ export default function Chat({ conversationId: propConvId, onNewChat, services }
         messages: pendingAction.sentMessages,
         conversationId: convId,
         scopedRecipientId: recipientId || null,
+        today: todayISO(),
         toolConfirmation: {
           toolUseBlock: pendingAction.toolUseBlock,
           summary: pendingAction.summary,

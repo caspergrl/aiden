@@ -1,3 +1,4 @@
+import { AiSetting } from '../Agreements';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { updatePassword, updateEmail, deleteUser, EmailAuthProvider, reauthenticateWithCredential, sendPasswordResetEmail, signOut } from 'firebase/auth';
@@ -447,7 +448,7 @@ export default function Account() {
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14, padding: '12px 14px', background: C.bgWarm, borderRadius: 12, border: `1px solid ${C.border}` }}>
             <div>
               <p style={{ fontSize: 14, fontWeight: 700, color: C.text, margin: 0 }}>Email reminders</p>
-              <p style={{ fontSize: 12, color: C.mutedLight, margin: '2px 0 0' }}>Sent to {user?.email}</p>
+              <p style={{ fontSize: 12, color: C.mutedLight, margin: '2px 0 0' }}>A week before and the day before, to {user?.email}</p>
             </div>
             <Switch.Root checked={notifEmail} onCheckedChange={setNotifEmail}
               style={{ width: 44, height: 24, borderRadius: 12, background: notifEmail ? C.roseDark : C.border, border: 'none', cursor: 'pointer', position: 'relative', flexShrink: 0, padding: 0 }}>
@@ -488,6 +489,11 @@ export default function Account() {
             style={{ display: 'flex', alignItems: 'center', gap: 6, background: notifSaved ? '#4a9e7a' : C.roseDark, color: '#fff', border: 'none', borderRadius: 10, padding: '11px 20px', fontSize: 13, fontWeight: 700, cursor: notifSaving ? 'default' : 'pointer', transition: 'background 0.3s' }}>
             {notifSaved ? <><Check size={14} /> Saved</> : notifSaving ? 'Saving…' : <><Save size={14} /> Save settings</>}
           </button>
+        </Card>
+
+        {/* AI features */}
+        <Card style={{ marginBottom: 16 }}>
+          <AiSetting uid={user.uid} />
         </Card>
 
         {/* Account type — only shown for individual accounts (org users see the Organization card above) */}

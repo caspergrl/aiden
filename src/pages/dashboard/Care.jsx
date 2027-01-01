@@ -1,3 +1,5 @@
+import { todayISO } from '../../localDate';
+import { aiAllowed } from '../../consent';
 import { useState, useRef, useEffect, useId } from 'react';
 import { Link } from 'react-router-dom';
 import ImportRecipientsModal from './ImportRecipientsModal';
@@ -24,7 +26,7 @@ import SectionSelect from '../../SectionSelect';
 import PlacesInput from '../../components/PlacesInput';
 import { careTeamPlaces } from '../../places';
 import { CARE_TEAM_ROLES, isSharedWithAll, memberRecipientIds, memberAppliesTo, sharingFields, withoutRecipient, sharingLabel } from '../../careTeam';
-import { C, serif, radius, card, cardOutline } from '../../theme';
+import { C, serif, sans, radius, card, cardOutline } from '../../theme';
 import { INSURANCE_INFO, CAREGIVING_RECS, COMMON_MEDICATIONS } from '../../data';
 import { US_STATES, addressParts, addressRecord } from '../../address';
 import TransportSection, { MOBILITY_OPTIONS, EMPTY_TRANSPORT, detectMobility } from '../../components/TransportSection';
@@ -662,7 +664,7 @@ function RecipientForm({ values, onChange, errors = {}, adding = null }) {
         <div>{lbl('Nickname')}<input value={values.nickname} onChange={e => onChange('nickname', e.target.value)} placeholder="Mom" style={inp} /></div>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'var(--form-cols)', gap: 12, alignItems: 'start' }}>
-        <div>{lbl('Date of birth *')}<input type="date" aria-label="Date of birth" aria-required="true" value={values.birthdate} onChange={e => onChange('birthdate', e.target.value)} max={new Date().toISOString().slice(0, 10)} style={{ ...inp, ...errBorder(errors.birthdate) }} /><FieldError msg={errors.birthdate} /></div>
+        <div>{lbl('Date of birth *')}<input type="date" aria-label="Date of birth" aria-required="true" value={values.birthdate} onChange={e => onChange('birthdate', e.target.value)} max={todayISO()} style={{ ...inp, ...errBorder(errors.birthdate) }} /><FieldError msg={errors.birthdate} /></div>
         <div>{lbl('Sex *')}
           <select aria-label="Sex" aria-required="true" value={values.sex} onChange={e => onChange('sex', e.target.value)} style={{ ...inp, color: values.sex ? C.text : C.mutedLight, cursor: 'pointer', ...errBorder(errors.sex) }}>
             <option value="">Select</option>
@@ -846,6 +848,7 @@ function EditRecipientModal({ recipient, onClose, onSave, onDelete }) {
 
 // ─── Delete Confirm Modal ───────────────────────────────────────────────────────
 function DeleteConfirmModal({ recipient, onClose, onDelete }) {
+  const { org } = useAuth();
   const [typed, setTyped] = useState('');
   const firstName = recipient.name.split(' ')[0];
   const confirmed = typed.trim().toLowerCase() === recipient.name.trim().toLowerCase();
@@ -857,7 +860,7 @@ function DeleteConfirmModal({ recipient, onClose, onDelete }) {
         </div>
         <h2 style={{ fontFamily: serif, fontSize: 22, color: C.text }}>Remove {firstName}?</h2>
         <p style={{ fontSize: 14, color: C.muted, lineHeight: 1.65, maxWidth: 360 }}>
-          This will permanently delete <strong>{recipient.name}</strong> and <strong>all</strong> of their information — appointments, care team, medications, documents, and history. <strong>This cannot be undone.</strong>
+          This will permanently delete <strong>{recipient.name}</strong> and <strong>all</strong> of their information: appointments, medications, insurance, documents, and history. Care team members who also look after someone else stay. {org && 'So do handoff notes, to-dos, and staff chats, which are your work records. '}<strong>This cannot be undone.</strong>
         </p>
       </div>
       <div style={{ marginBottom: 20 }}>
@@ -1436,7 +1439,7 @@ const CHANGE_TYPES = [
 
 
 export function AddChangeModal({ recipient, recipientId, onClose, onAdd }) {
-  const today = new Date().toISOString().split('T')[0];
+  const today = todayISO();
 
   function renderMarkdown(text) {
     if (!text) return null;
@@ -1509,6 +1512,7 @@ export function AddChangeModal({ recipient, recipientId, onClose, onAdd }) {
   }
 
   async function handleGetGuidance() {
+    if (!(await aiAllowed())) return;
     setStep('guidance');
     setLoadingGuidance(true);
     setGuidanceError(null);
@@ -1525,7 +1529,7 @@ export function AddChangeModal({ recipient, recipientId, onClose, onAdd }) {
       ].filter(Boolean).join('\n');
       const fn = httpsCallable(getFunctions(), 'askAiden');
       const guidanceId = `_guidance_${savedChange.recipientId}_${savedChange.type}_${savedChange.date}`;
-      const result = await fn({ messages: [{ role: 'user', text: context }], conversationId: guidanceId, skipSave: true });
+      const result = await fn({ messages: [{ role: 'user', text: context }], conversationId: guidanceId, skipSave: true, today: todayISO() });
       setGuidanceText(result.data.text);
     } catch (e) {
       console.error('askAiden guidance error:', e);
@@ -1790,7 +1794,7 @@ function RecipientDetail({ r, onBack, onEdit, onSaveFields, onDelete, doctors, o
   async function handlePdfImport(e) {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file) return;
+    if (!file || !(await aiAllowed())) return;
     setPdfError(''); setPdfImporting(true);
     try {
       const base64 = await new Promise((res, rej) => {
@@ -1817,6 +1821,7 @@ function RecipientDetail({ r, onBack, onEdit, onSaveFields, onDelete, doctors, o
       // Links expire after 30 days (enforced by security rules) and are owned
       // by the sharer so they're removed if the account is deleted
       await setDoc(doc(db, 'shareLinks', token), {
+        recipientId: r.id, // the link is removed with them
         recipientName: r.name,
         recipientNickname: r.nickname || r.name.split(' ')[0],
         medications: activeMeds.map(toLegacyShape),

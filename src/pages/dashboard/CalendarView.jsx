@@ -255,7 +255,7 @@ function AddAppointmentModal({ recipients, doctors, onSave, onClose, initialDate
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: '#f7f5f2', borderRadius: 12, padding: '14px 16px' }}>
             <div>
               <p style={{ fontSize: 14, fontWeight: 600, color: C.text, fontFamily: sans, margin: 0 }}>Receive reminders</p>
-              <p style={{ fontSize: 11, color: C.muted, fontFamily: sans, marginTop: 2 }}>Email reminder the day before</p>
+              <p style={{ fontSize: 11, color: C.muted, fontFamily: sans, marginTop: 2 }}>A week before and the day before</p>
             </div>
             <button onClick={() => setReminders(r => !r)} style={{ width: 48, height: 28, borderRadius: 14, background: reminders ? C.rose : C.border, border: 'none', cursor: 'pointer', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}>
               <div style={{ position: 'absolute', top: 3, left: reminders ? 23 : 3, width: 22, height: 22, borderRadius: '50%', background: 'white', boxShadow: '0 1px 4px rgba(0,0,0,0.2)', transition: 'left 0.2s' }} />
@@ -523,7 +523,7 @@ function DateClickModal({ selectedDate, appointments, recipients, doctors, onAdd
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: '#f7f5f2', borderRadius: 12, padding: '14px 16px' }}>
                     <div>
                       <p style={{ fontSize: 14, fontWeight: 600, color: C.text, fontFamily: sans, margin: 0 }}>Receive reminders</p>
-                      <p style={{ fontSize: 11, color: C.muted, fontFamily: sans, marginTop: 2 }}>Email reminder the day before</p>
+                      <p style={{ fontSize: 11, color: C.muted, fontFamily: sans, marginTop: 2 }}>A week before and the day before</p>
                     </div>
                     <button onClick={() => setReminders(r => !r)} style={{ width: 48, height: 28, borderRadius: 14, background: reminders ? C.rose : C.border, border: 'none', cursor: 'pointer', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}>
                       <div style={{ position: 'absolute', top: 3, left: reminders ? 23 : 3, width: 22, height: 22, borderRadius: '50%', background: 'white', boxShadow: '0 1px 4px rgba(0,0,0,0.2)', transition: 'left 0.2s' }} />

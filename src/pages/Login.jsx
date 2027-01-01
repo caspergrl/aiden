@@ -1,3 +1,5 @@
+import { TermsCheckbox } from '../Agreements';
+import { termsFields } from '../consent';
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import {
@@ -53,6 +55,7 @@ export default function Login() {
   const [email, setEmail]         = useState('');
   const [password, setPassword]   = useState('');
   const [name, setName]           = useState('');
+  const [agreed, setAgreed]       = useState(false);
   const [loading, setLoading]     = useState(false);
   // Set when the app signed someone out because their account was disabled
   const [error, setError]         = useState(() => {
@@ -74,6 +77,7 @@ export default function Login() {
       mode === 'signup' && sub && password && !pwMeetsRules ? 'Password doesn\'t meet the requirements below' : '',
       srv('password'),
     ),
+    terms: mode === 'signup' && sub && !agreed ? 'Please agree to the terms to create an account' : '',
   }));
   function showAuthError(code) {
     const msg = ERR[code] || 'Something went wrong. Please try again.';
@@ -99,7 +103,7 @@ export default function Login() {
         try {
           await setDoc(doc(db, 'users', u.uid), {
             uid: u.uid, email: u.email, name: name.trim() || '',
-            role: 'user', status: 'active', createdAt: serverTimestamp(),
+            role: 'user', status: 'active', createdAt: serverTimestamp(), ...termsFields(),
           });
         } catch (perr) {
           // Refused if the document already exists (the app's sign-in check may
@@ -260,6 +264,8 @@ export default function Login() {
                   </div>
                 )}
               </div>
+
+              {mode === 'signup' && <TermsCheckbox checked={agreed} onChange={setAgreed} error={errors.terms} />}
 
               {error && <p style={{ fontSize: 12, color: '#904848', background: '#fdf6f5', padding: '8px 12px', borderRadius: 8, fontFamily: sans, margin: 0 }}>{error}</p>}
 

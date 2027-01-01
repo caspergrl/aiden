@@ -1,3 +1,4 @@
+import { aiAllowed } from './consent';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Camera, ChevronRight, CreditCard, Loader2, Phone, Plus, Trash2, Upload } from 'lucide-react';
 import { Sheet, primary, secondary, quiet, label, body, field } from './HelpCard';
@@ -206,6 +207,7 @@ function EditCard({ card, who, onClose, onSave }) {
   }
 
   async function read() {
+    if (!(await aiAllowed())) return;
     setBusy('reading'); setError('');
     try {
       const { isCard, card: found } = await readCard(photos);

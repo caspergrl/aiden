@@ -1,3 +1,4 @@
+import { isoDate, todayISO } from '../../localDate';
 import { useState, useMemo } from 'react';
 import { Plus, X, Pill, AlertTriangle, CheckCircle, Clock, PauseCircle, XCircle, RefreshCw } from 'lucide-react';
 import useReadOnly from '../../useReadOnly';
@@ -47,7 +48,7 @@ function computeNextRefill(lastFilled, daysSupply) {
   if (!lastFilled || !daysSupply) return '';
   const d = new Date(lastFilled + 'T12:00:00');
   d.setDate(d.getDate() + parseInt(daysSupply, 10));
-  return d.toISOString().slice(0, 10);
+  return isoDate(d);
 }
 
 // Auto-derive status from nextRefill date (unless manually overridden)
@@ -314,7 +315,7 @@ export default function RefillTracker({ refills = [], recipients = [], onAdd, on
 
   // "Log refill" — updates lastFilled to today and recomputes nextRefill
   function logRefill(refill) {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayISO();
     const nextRefill = computeNextRefill(today, refill.daysSupply);
     const newRefillsRemaining = refill.refillsRemaining !== '' && parseInt(refill.refillsRemaining, 10) > 0
       ? String(parseInt(refill.refillsRemaining, 10) - 1)

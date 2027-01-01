@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Building2, Users, ShieldCheck, BarChart2, ArrowRight, Check, Star, ChevronRight } from 'lucide-react';
+import { Building2, Users, ShieldCheck, BarChart2, ArrowRight, Check, Star } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import { C, serif, shadow } from '../theme';
@@ -21,8 +21,8 @@ const ORG_TYPES = [
 ];
 
 const STEPS = [
-  { n: '1', title: 'Create your account', desc: 'Sign up for free at aidencare.co — takes under a minute.' },
-  { n: '2', title: 'Upgrade to Business', desc: 'Go to your Account settings and select "Upgrade to Business". Choose your organisation type and name.' },
+  { n: '1', title: 'Get in touch', desc: 'Aiden for Business is open by invitation. Tell us about your team and we\'ll set you up.' },
+  { n: '2', title: 'Set up your organisation', desc: 'Once you\'re invited, create your account and choose your organisation type and name.' },
   { n: '3', title: 'Invite your team', desc: 'Add team members by email and assign each person a role. They\'ll receive an invite and can join right away.' },
 ];
 
@@ -45,8 +45,8 @@ export default function ForBusinesses() {
             Built for personal care homes, assisted living facilities, and home care agencies who need a simple, organised way to manage care across their entire team.
           </p>
           <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
-            <Link to="/login?mode=signup" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: C.primary, color: '#fff', textDecoration: 'none', borderRadius: 10, padding: '13px 28px', fontSize: 15, fontWeight: 700 }}>
-              Get started free <ArrowRight size={16} />
+            <Link to="/contact" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: C.primary, color: '#fff', textDecoration: 'none', borderRadius: 10, padding: '13px 28px', fontSize: 15, fontWeight: 700 }}>
+              Contact us <ArrowRight size={16} />
             </Link>
             <Link to="/individuals" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: '#fff', color: C.text, textDecoration: 'none', borderRadius: 10, padding: '13px 24px', fontSize: 15, fontWeight: 600, border: `1px solid ${C.border}` }}>
               Individual caregivers →
@@ -140,8 +140,8 @@ export default function ForBusinesses() {
               </div>
             ))}
             <div style={{ marginTop: 24 }}>
-              <Link to="/login?mode=signup" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: C.primary, color: '#fff', textDecoration: 'none', borderRadius: 10, padding: '12px 24px', fontSize: 14, fontWeight: 700 }}>
-                Get started free <ArrowRight size={15} />
+              <Link to="/contact" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: C.primary, color: '#fff', textDecoration: 'none', borderRadius: 10, padding: '12px 24px', fontSize: 14, fontWeight: 700 }}>
+                Contact us <ArrowRight size={15} />
               </Link>
             </div>
           </div>
@@ -155,14 +155,11 @@ export default function ForBusinesses() {
             Ready to bring your team together?
           </h2>
           <p style={{ fontSize: 16, color: 'rgba(255,255,255,0.75)', marginBottom: 32, lineHeight: 1.7 }}>
-            Sign up free, upgrade to Business in settings, and invite your team — all in under five minutes.
+            Aiden for Business is open by invitation while we're in beta. Get in touch and we'll help you get started.
           </p>
           <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
-            <Link to="/login?mode=signup" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: '#fff', color: C.primary, textDecoration: 'none', borderRadius: 10, padding: '13px 28px', fontSize: 15, fontWeight: 700 }}>
-              Start free <ArrowRight size={16} />
-            </Link>
-            <Link to="/contact" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: 'rgba(255,255,255,0.12)', color: '#fff', textDecoration: 'none', borderRadius: 10, padding: '13px 24px', fontSize: 15, fontWeight: 600 }}>
-              Talk to us <ChevronRight size={16} />
+            <Link to="/contact" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: '#fff', color: C.primary, textDecoration: 'none', borderRadius: 10, padding: '13px 28px', fontSize: 15, fontWeight: 700 }}>
+              Contact us <ArrowRight size={16} />
             </Link>
           </div>
         </div>
