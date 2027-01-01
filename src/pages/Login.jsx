@@ -30,7 +30,7 @@ const ERR = {
   'auth/user-not-found':      'No account found with that email.',
   'auth/wrong-password':      'Incorrect password.',
   'auth/email-already-in-use':'An account with this email already exists.',
-  'auth/weak-password':       'Password must be at least 6 characters.',
+  'auth/weak-password':       'Please choose a stronger password.',
   'auth/invalid-email':       'Please enter a valid email address.',
   'auth/invalid-credential':  'Incorrect email or password.',
   'auth/user-disabled':       DISABLED_MSG,
@@ -226,7 +226,7 @@ export default function Login() {
               {mode === 'signup' && (
                 <div>
                   <label style={labelStyle}>Your name</label>
-                  <input type="text" value={name} onChange={e => setName(e.target.value)} placeholder="Holly Reynolds" autoComplete="name" style={inputStyle} />
+                  <input type="text" value={name} onChange={e => setName(e.target.value)} placeholder="Your full name" autoComplete="name" style={inputStyle} />
                 </div>
               )}
 

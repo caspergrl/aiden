@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from 'react';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { ChevronLeft, Wand2, Copy, Printer, Check, AlertCircle, FileEdit } from 'lucide-react';
 import { C, serif, sans, card } from '../../theme';
+import PrintCopy, { PrintText } from '../../components/PrintCopy';
 import { useAuth } from '../../App';
 import { serverMessage } from '../../serverMessage';
 import { cardTitle } from '../../insuranceCard';
@@ -214,14 +215,6 @@ function LetterView({ letter, onBack, onRegenerate }) {
 
   return (
     <>
-      <style>{`
-        @media print {
-          body > * { display: none !important; }
-          #appeal-print-root { display: block !important; }
-          #appeal-print-root * { display: revert !important; }
-        }
-      `}</style>
-
       <div className="no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 10 }}>
         <button onClick={onBack} style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'none', border: `1px solid ${C.border}`, borderRadius: 10, padding: '8px 16px', fontSize: 13, fontWeight: 600, color: C.muted, cursor: 'pointer', fontFamily: sans }}>
           <ChevronLeft size={15} /> Edit details
@@ -244,7 +237,9 @@ function LetterView({ letter, onBack, onRegenerate }) {
         <p style={{ fontSize: 12, color: C.muted, fontFamily: sans, lineHeight: 1.5 }}>Review carefully and edit before sending. Add specific medical record dates, doctor names, or other details the AI couldn't know.</p>
       </div>
 
-      <div id="appeal-print-root">
+      <PrintCopy><PrintText>{text}</PrintText></PrintCopy>
+
+      <div>
         <textarea
           ref={textRef}
           value={text}
